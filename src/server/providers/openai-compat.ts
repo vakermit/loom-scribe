@@ -67,9 +67,30 @@ export class OpenAICompatProvider implements Provider {
   }
 
   async chat(req: ChatRequest, signal?: AbortSignal): Promise<string> {
+    const first = await this.chatOnce(req, signal);
+    // The answer ran into the limit, or never started, because the model was still thinking: ask once more with room.
+    if (first.thought === 0 || !(first.cut || !first.content.trim()) || signal?.aborted) return first.content;
+    if (!first.raised) thinking.set(`${this.options.baseUrl}|${req.model}`, Math.min(MAX_ALLOWANCE, Math.max(1000, this.reasoningAllowance(req.model) * 2)));
+    return (await this.chatOnce(req, signal)).content;
+  }
+
+  private async chatOnce(req: ChatRequest, signal?: AbortSignal): Promise<{ content: string; thought: number; cut: boolean; raised: boolean }> {
     const res = await this.post(req, false, signal);
-    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    return body.choices?.[0]?.message?.content ?? "";
+    const body = (await res.json()) as {
+      choices?: { finish_reason?: string; message?: { content?: string; reasoning_content?: string; reasoning?: string } }[];
+      usage?: { completion_tokens_details?: { reasoning_tokens?: number } };
+    };
+    const choice = body.choices?.[0];
+    let content = choice?.message?.content ?? "";
+    let apart = choice?.message?.reasoning_content ?? choice?.message?.reasoning ?? "";
+    // Thinking written at the head of the answer is taken off it, finished or not.
+    const inline = content.trimStart().match(/^<think>([\s\S]*?)(<\/think>|$)/);
+    if (inline) {
+      apart += inline[1];
+      content = content.trimStart().slice(inline[0].length).trimStart();
+    }
+    const thought = Math.max(body.usage?.completion_tokens_details?.reasoning_tokens ?? 0, estimateTokens(apart));
+    return { content, thought, cut: choice?.finish_reason === "length", raised: this.learn(req.model, thought) };
   }
 
   async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {

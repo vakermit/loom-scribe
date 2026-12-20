@@ -15,13 +15,15 @@ bun run bench --model <model-id> --verbose
 | WeirdCompound v1.7 | 24B | **32/32** | **9/9** | 1 | 81 | 10/11 | 1 | 6/8 | 14.4 |
 | MN Violet Lotus | 12B | 30/32 | 8/9 | **0** | 46 | **11/11** | **0** | **8/8** | 4.0 |
 | Violet Twilight v0.2 | 12B | 29/32 | 7/9 | **0** | 63 | 10/11 | **0** | 7/8 | 6.1 |
-| Qwen3 30B-A3B (abliterated finetune) | 30B | 25/32 | 8/9 | 4 | 54 | 10/11 | 3 | **8/8** | 16.8 |
+| Qwen3 30B-A3B (abliterated finetune) | 30B | 27/32 | **9/9** | 4 | 65 | 9/11 | 3 | **8/8** | 19.1 |
 | Gemma 4 12B (obliterated) | 12B | 19/32 | 4/9 | 1 | 26 | 10/11 | **0** | 0/8 | 28.9 |
 | Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 4/9 | 5 | 33 | **11/11** | **0** | 5/8 | 4.0 |
 | Dolphin 2.9 Llama 3 | 8B | 11/32 | 7/9 | 2 | 100 | 8/11 | 1 | 2/8 | 4.6 |
 | Nous Hermes 2 Mistral DPO | 7B | 10/32 | 7/9 | 6 | 22 | **11/11** | 5 | 3/8 | 1.2 |
 
-Three models had readings that failed outright because the answer was not usable JSON: Gemma 4 12B on 22 of 55 exchanges, Qwen3 30B-A3B on 4, Gemma 4 E4B on 2. A failed reading counts as a miss, so their scores above include those failures. All three reason before they answer. The likely cause is that the reasoning used up the room allowed for an answer; that has not been confirmed.
+Two models had readings that failed outright because the answer was not usable JSON: Gemma 4 12B on 22 of 55 exchanges and Gemma 4 E4B on 2. A failed reading counts as a miss, so their scores above include those failures. Both reason before they answer.
+
+The cause was confirmed on the third model that reasons, Qwen3 30B-A3B: the thinking used up the room allowed for the answer. It first scored 25/32 and 8/9 with 4 failed readings. Loom Scribe now notes how much a model spends thinking and allows that much more, and asks once more when an answer was cut off by it. Measured again, twice, no reading failed, and it found 27/32 and 28/32 with 9/9 conflicts both times. The row above is the second of those two runs, the one whose full output was kept. The two Gemma models have not been measured again since, so their rows still show the old behaviour and are a floor.
 
 ## What the columns mean
 
@@ -44,14 +46,14 @@ The corpus is 50 short exchanges set in the sample world, each with the changes 
 
 **Models of 7B to 8B are not good enough readers.** They find about a third of the changes. A small, fast extraction model is tempting, and Nous Hermes reads in a second, but it misses most of what happens and rewrites replies for no reason.
 
-**Models that reason before answering need more work.** They can read well when they finish (Qwen3 caught 8 of 9 conflicts and all the long-reply changes), but they are slow and some readings fail. Treat their numbers as a floor.
+**Models that reason before answering read well and slowly.** Given room to finish thinking, Qwen3 caught every planted conflict and all the long-reply changes, with no failed readings. It also took 19 seconds a reading, proposed more extra changes than the 12B models, raised 4 false conflicts and rewrote 3 replies for nothing. The two Gemma rows predate the fix and are a floor.
 
 **Bigger is not automatically better.** The 30B model scored below both 12B models on changes found.
 
 ## Caveats
 
 - **The reader was developed against MN Violet Lotus.** Prompt wording and the checks were tuned while watching that model, so its score is the most flattering in the table. The five long replies in particular came from play with that model and were tuned on directly. They show that the tuning worked; they are not independent evidence.
-- **One run each.** Reading is done at temperature 0, but results still move a little between runs. Across four runs of MN Violet Lotus on closely related versions of the code, changes found stayed at 30/32 and unasked-for proposals ranged from 46 to 49.
+- **One run each**, except where a row says otherwise. Reading is done at temperature 0, but results still move a little between runs. Across four runs of MN Violet Lotus on closely related versions of the code, changes found stayed at 30/32 and unasked-for proposals ranged from 46 to 49.
 - **The corpus is small and in one style.** Fifty exchanges of third-person, past-tense English prose in one setting. A model's score here is a guide to how it will read your story, not a promise.
 - **Scores describe the whole reader, not the model alone.** Each number includes the follow-up question and the model-free checks. Some of the caught conflicts (hair and eye colour, left and right) are caught without the model.
 - **Quantisation and hardware are not controlled.** Each model ran in whatever build was installed.

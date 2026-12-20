@@ -160,6 +160,28 @@ describe("a model that thinks before it answers", () => {
     expect(seen[1]!.body.max_tokens).toBeGreaterThan(seen[0]!.body.max_tokens);
   });
 
+  test("an answer cut off by the thinking is asked for once more, with room for both", async () => {
+    let calls = 0;
+    const { baseUrl, seen } = fakeServer(() =>
+      ++calls === 1
+        ? Response.json({ choices: [{ finish_reason: "length", message: { content: '{"character_mood": [', reasoning_content: "Reading the exchange. ".repeat(60) } }], usage: { completion_tokens_details: { reasoning_tokens: 900 } } })
+        : Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"character_mood": []}', reasoning_content: "Short." } }] }),
+    );
+    const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
+    expect(await provider.chat({ model: "reader", messages: [{ role: "user", content: "Read." }], max_tokens: 2500 })).toBe('{"character_mood": []}');
+    expect(calls).toBe(2);
+    expect(seen[1]!.body.max_tokens).toBe(2500 + provider.reasoningAllowance!("reader"));
+    expect(provider.reasoningAllowance!("reader")).toBeGreaterThanOrEqual(1450);
+
+    // An answer that was cut without any thinking is the caller's to deal with: asking again would change nothing.
+    const plain = fakeServer(() => Response.json({ choices: [{ finish_reason: "length", message: { content: "{" } }] }));
+    expect(await createProvider("openai-compatible", { baseUrl: plain.baseUrl, apiKey: "" }).chat({ model: "m", messages: [], max_tokens: 10 })).toBe("{");
+    expect(plain.seen).toHaveLength(1);
+    // Inline thinking is taken off a plain answer too.
+    const inline = fakeServer(() => Response.json({ choices: [{ finish_reason: "stop", message: { content: "<think>Hmm.</think>\n{}" } }] }));
+    expect(await createProvider("openai-compatible", { baseUrl: inline.baseUrl, apiKey: "" }).chat({ model: "m2", messages: [] })).toBe("{}");
+  });
+
   test("thinking written at the head of the answer between <think> tags is dropped as well", async () => {
     const { baseUrl } = fakeServer(() => sse([{ content: "<th" }, { content: "ink>She would lie " }, { content: "here.</think>\n\n" }, { content: "Mara said nothing." }]));
     const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
