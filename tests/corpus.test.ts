@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CORPUS } from "../src/bench/corpus.ts";
+import { LONG } from "../src/bench/long.ts";
+import { UNTUNED } from "../src/bench/untuned.ts";
 import { sampleWorld } from "../src/bench/run.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { norm } from "../src/server/util.ts";
@@ -22,7 +24,7 @@ function problems(): string[] {
     return def;
   };
 
-  for (const c of CORPUS) {
+  for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
     for (const [entity, name, value] of c.setup ?? []) {
       const def = field(`${c.name} setup`, entity, name);
       if (def?.kind === "ref" && !byName(value)) out.push(`${c.name} setup: "${value}" is not an entity`);
@@ -57,7 +59,7 @@ describe("bench corpus", () => {
   });
 
   test("every case has a first-person player line and a reply", () => {
-    for (const c of CORPUS) {
+    for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
       expect(c.user).toMatch(/\bI\b/);
       expect(c.reply.length).toBeGreaterThan(0);
     }

@@ -25,6 +25,18 @@ Two models had readings that failed outright because the answer was not usable J
 
 The cause was confirmed on the third model that reasons, Qwen3 30B-A3B: the thinking used up the room allowed for the answer. It first scored 25/32 and 8/9 with 4 failed readings. Loom Scribe now notes how much a model spends thinking and allows that much more, and asks once more when an answer was cut off by it. Measured again, twice, no reading failed, and it found 27/32 and 28/32 with 9/9 conflicts both times. The row above is the second of those two runs, the one whose full output was kept. The two Gemma models have not been measured again since, so their rows still show the old behaviour and are a floor.
 
+## Long replies the reader was not tuned on
+
+The five long replies in the table were tuned on, as the caveats say. A second set was added later to check them: ten replies of 230 to 610 words that a 12B model wrote in the sample world when asked for five or six paragraphs, kept exactly as they came. One invents a boy in the lamp room, one calls a gallery a landing stage, one ignores the player's move, one ends on a menu of choices. The moves, handovers and arrivals in them (16 in all) were written down from a careful reading before the reader saw any of them, and the reader has not been changed since.
+
+| Model | Changes found | Wrong moves or handovers saved | Seconds per reading |
+| --- | --- | --- | --- |
+| MN Violet Lotus 12B | 14/16 | 2 | 8.3 |
+
+Both wrong ones came from a single reply, in which the keeper goes upstairs and comes back down within a paragraph and the reader left her upstairs. The other models have not been run on this set.
+
+**Reading a long reply in pieces does not help.** It seemed likely that a small model would miss less if a long reply were split at a paragraph break and each part read by itself. Tried on these ten replies: read whole, 14 of 16 found and 6 structural changes saved that were not on the list (a count that includes fair additions, such as a character the reply introduces); in two halves, 13 of 16 and 9; in three parts, 13 of 16 and 9, at twice the time. A part read without what came before it loses who is where, and the reader guesses. Replies are read whole.
+
 ## What the columns mean
 
 The corpus is 50 short exchanges set in the sample world, each with the changes a careful reader should record, followed by five long replies taken from real play and scored apart.
@@ -35,7 +47,7 @@ The corpus is 50 short exchanges set in the sample world, each with the changes 
 - **Unasked-for proposals.** Changes proposed beyond what the corpus lists, across all 50 exchanges. These are not all wrong. Many are reasonable (a mood the corpus did not bother to list); some are noise. Read them with `--verbose`. A high number means a busier chip strip and more to undo.
 - **Quiet turns left alone.** Eleven exchanges in which nothing structural happens. A model passes one when it records no move, handover or new arrival.
 - **Needless rewrites.** Times a reply would have been thrown away and rewritten for a contradiction that was not there. This is the mistake a player notices most.
-- **Long replies.** Of 8 changes buried in five long, busy replies, how many were found.
+- **Long replies.** Of 8 changes buried in five long, busy replies, how many were found. The benchmark also prints a line for the ten untuned long replies described above.
 - **Seconds per reading.** Average wall-clock time for one reading on the test machine, including the follow-up question on the turns that need one. Use it to compare models with each other, not as a prediction for your hardware.
 
 ## Reading the results

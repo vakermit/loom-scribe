@@ -79,11 +79,11 @@ bun run bench
 bun run bench --model <model-id> --verbose
 ```
 
-This runs 50 short sample exchanges through the extractor, then five long replies taken from real play, and reports how many expected changes were found, how many contradictions were caught, whether quiet turns were left alone, and how long a reading takes. Results for several models are in [BENCH.md](BENCH.md). You can set a separate model for extraction in Settings.
+This runs 50 short sample exchanges through the extractor, then fifteen long replies taken from real play (five the reader was tuned on and ten it was not), and reports how many expected changes were found, how many contradictions were caught, whether quiet turns were left alone, and how long a reading takes. Results for several models are in [BENCH.md](BENCH.md). You can set a separate model for extraction in Settings.
 
 ## What to expect from a small model
 
-- **The record is only as good as the reader.** A 12B model catches most moves and handovers in a short reply and fewer in a long, busy one. Keep replies short (the default style asks for two or three paragraphs), and correct the record by hand when a chip is missing: every field in the World tab is editable.
+- **The record is only as good as the reader.** A 12B model catches most moves and handovers: 30 of 32 in short replies, and 14 of 16 in ten long, busy ones it was never tuned on, where it also saved 2 that had not happened. Long replies take twice as long to read. Correct the record by hand when a chip is missing or wrong: every field in the World tab is editable, and every chip has an Undo.
 - **Some contradictions need no model.** A wrong hair or eye colour and a scar on the wrong side are caught by plain text checks, which read English only. Anything the reader reports about a dead character is treated as a contradiction. Subtler ones (the wrong person holding an item, a scene in the wrong room) depend on the model noticing.
 - **The narrator may still speak for you.** The rules tell the model to stop at your turn, and a reply is ended where it gives your character a spoken line or opens a paragraph with their name (a world setting, on by default). A bare "he said" is only taken for your character when everyone else in the scene is known to be a "she", or the other way round, so give your characters **Pronouns**. A small model can still describe what your character sees, feels or does without quoting them. Regenerate, or say so in the world's style.
 - **The summary is a small model's summary.** Once a story outgrows the context, older messages are folded into a short running summary, capped so that it cannot crowd out the record. It keeps the thread and drops detail. Facts that must survive belong in the record.

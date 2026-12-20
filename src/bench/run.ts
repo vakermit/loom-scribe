@@ -9,6 +9,7 @@ import { getTemplate } from "../server/templates.ts";
 import { norm } from "../server/util.ts";
 import { type BenchCase, CORPUS } from "./corpus.ts";
 import { LONG } from "./long.ts";
+import { UNTUNED } from "./untuned.ts";
 
 const template = getTemplate(SAMPLE_WORLD.templateId);
 
@@ -74,10 +75,16 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let totalMs = 0;
   let longWanted = 0;
   let longFound = 0;
+  let untunedWanted = 0;
+  let untunedFound = 0;
+  let untunedWrong = 0;
+  let untunedMs = 0;
 
-  for (const c of [...CORPUS, ...LONG]) {
-    const long = LONG.includes(c);
+  for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
+    const untuned = UNTUNED.includes(c);
+    const long = untuned || LONG.includes(c);
     if (c === LONG[0]) console.log("\nLong replies from real play");
+    if (c === UNTUNED[0]) console.log("\nLong replies the reader was never tuned on");
     const { world, entities } = prepare(c);
     const result = await runExtraction({ ...options, world, template, entities, userText: c.user, replyText: c.reply });
     if (!long) totalMs += result.ms;
@@ -89,7 +96,11 @@ export async function runBench(options: { provider: Provider; model: string; ver
     );
     const surplus = Math.max(0, result.events.length - hits.length);
     const falseClashes = Math.max(0, result.clashes.length - clashHits.length);
-    if (long) {
+    if (untuned) {
+      untunedWanted += c.expect?.length ?? 0;
+      untunedFound += hits.length;
+      untunedMs += result.ms;
+    } else if (long) {
       longWanted += c.expect?.length ?? 0;
       longFound += hits.length;
     } else {
@@ -104,6 +115,9 @@ export async function runBench(options: { provider: Provider; model: string; ver
       const kind = change.field ? template.types[entities.get(change.entityId)?.type ?? ""]?.fields[change.field]?.kind : undefined;
       return status === "applied" && (change.op === "create" || kind === "ref" || kind === "enum" || kind === "flag");
     });
+    // In the untuned set every move, handover and arrival is listed, so a saved one that is not on the list is a mistake.
+    // A character the reply names and the record lacks may fairly be added, and so may where that newcomer is.
+    if (untuned) untunedWrong += structural.filter((ev) => ev.change.op !== "create" && entities.has(ev.change.entityId) && !(c.expect ?? []).some((exp) => satisfied(exp, [ev], entities))).length;
     if (!long && !c.expect && !c.clash) {
       quiet++;
       if (structural.length === 0) quietClean++;
@@ -133,6 +147,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`Needless rewrites:        ${needlessRewrites}`);
   console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);
   console.log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
+  console.log(`In untuned long replies:  ${untunedFound}/${untunedWanted} expected changes found (${pct(untunedFound, untunedWanted)}), ${untunedWrong} wrong moves or handovers saved, ${Math.round(untunedMs / UNTUNED.length)} ms a reading`);
   if (failed) console.log(`Readings that failed:     ${failed}`);
   console.log("\nExtra proposals are not always wrong; run with --verbose to read them.");
   return failed === 0;
