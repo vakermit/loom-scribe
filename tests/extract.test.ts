@@ -48,6 +48,37 @@ describe("extraction validator", () => {
     expect(clashes("Mara opened the door. Ilse's grey eyes were fixed on Tom.")).toEqual(["Ilse Brandt eyes"]);
   });
 
+  test("an item said to be in the room where its carrier stands stays in their hands until the player agrees", () => {
+    // Mara carries the key and is in the kitchen.
+    const scene = resolve("Mara stood by the range, the brass key at her belt.", [
+      change({ entity: "Brass Key", field: "location", value: "Keeper's Kitchen", evidence: "the brass key at her belt" }),
+    ]);
+    expect(scene.events.map((e) => e.status)).toEqual(["pending"]);
+    // Shown being put down, it is taken at once.
+    const down = resolve("Mara unhooked the brass key and set it on the table.", [
+      change({ entity: "Brass Key", field: "location", value: "Keeper's Kitchen", evidence: "set it on the table" }),
+    ]);
+    expect(down.events.map((e) => e.status)).toEqual(["applied"]);
+    // An item nobody carries moves freely, and so does one sent to a room its carrier is not in.
+    const loose = resolve("Ilse carried the log up to the lamp room.", [change({ entity: "Keeper's Log", field: "location", value: "Lamp Room", evidence: "carried the log up to the lamp room" })]);
+    expect(loose.events.map((e) => e.status)).toEqual(["applied"]);
+    const away = resolve("The brass key was up in the lamp room now.", [change({ entity: "Brass Key", field: "location", value: "Lamp Room", evidence: "The brass key was up in the lamp room" })]);
+    expect(away.events.map((e) => e.status)).toEqual(["applied"]);
+  });
+
+  test("a \"shown\" answer written into the value is not stored with it", () => {
+    const { slots } = buildChecklist(template, sampleWorld().entities);
+    const raw = JSON.stringify({
+      character_mood: [
+        { name: "Mara Venn", value: "wary and tense (was already so before this exchange)", quote: "Mara" },
+        { name: "Tom Arden", value: "uneasy (changes during this exchange)", quote: "Tom" },
+      ],
+    });
+    const parsed = parseExtraction(raw, slots);
+    expect(parsed.changes.map((c) => [c.entity, c.value])).toEqual([["Tom Arden", "uneasy"]]);
+    expect(parsed.conflicts).toEqual([]);
+  });
+
   test("a different eye colour is a clash, never a change", () => {
     const r = resolve("Her green eyes narrowed.", [
       change({ entity: "Mara Venn", field: "appearance", key: "eye colour", value: "green", evidence: "Her green eyes narrowed" }),

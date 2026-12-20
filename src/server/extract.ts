@@ -246,12 +246,20 @@ function cutToLastEntry(text: string): string | undefined {
 const HAD = /\bhad (been|carried|kept|held|worn|lain|stood|sat|hung|waited|stayed|lived|had)\b/;
 const SPAN = /\b(all (morning|afternoon|evening|night|day|week|along|this time)|the whole (time|morning|evening|night|day)|since|for (hours|days|weeks|years)|always)\b/;
 export function claimsItWasAlreadySo(text: string, quote: string): boolean {
-  const start = norm(quote).split(" ").slice(0, 4).join(" ");
-  if (!start) return false;
-  const sentence = text.split(/(?<=[.!?])\s+/).find((s) => norm(s).includes(start));
-  const plain = sentence?.toLowerCase() ?? "";
+  const plain = sentenceWith(text, quote).toLowerCase();
   return HAD.test(plain) && SPAN.test(plain);
 }
+
+/** The sentence of the text that a quote was taken from, or "" when it cannot be found. */
+function sentenceWith(text: string, quote: string): string {
+  const start = norm(quote).split(" ").slice(0, 4).join(" ");
+  if (!start) return "";
+  return text.split(/(?<=[.!?])\s+/).find((s) => norm(s).includes(start)) ?? "";
+}
+
+/** Words for letting go of a thing. The check they serve fails open: a word missed here only means a put-down waits for review. */
+const PUT_DOWN =
+  /\b(sets?|setting|puts?|putting|lays?|laid|laying|places?|placed|placing|drops?|dropped|dropping|leaves?|left|leaving|hangs?|hung|hanging|toss(es|ed)?|rests?|rested|returns?|returned|slides?|slid|push(es|ed)?|throws?|threw|thrown|lies|lying|sits|sat|stows?|stowed|stores?|stored|abandons?|abandoned)\b/i;
 
 export function parseExtraction(raw: string, slots: Slot[]): RawExtraction {
   const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
@@ -281,8 +289,10 @@ export function parseExtraction(raw: string, slots: Slot[]): RawExtraction {
         out.conflicts.push({ entity, field: s(item.field), key: "", stated: s(item.text_says), evidence });
       } else if (slot.def && slot.field) {
         const base = { entity, field: slot.field, key: s(item.key), evidence };
-        if (item.shown === ASSUMED) out.conflicts.push({ ...base, stated: s(item.value) });
-        else out.changes.push({ ...base, op: slot.def.kind === "list" ? "add" : "set", entity_type: slot.type, value: s(item.value) });
+        // A model sometimes writes the "shown" answer into the value itself: "wary (was already so before this exchange)".
+        const value = s(item.value).replace(` (${HAPPENS})`, "").replace(HAPPENS, "").trim();
+        if (item.shown === ASSUMED) out.conflicts.push({ ...base, stated: value });
+        else if (!value.includes(ASSUMED)) out.changes.push({ ...base, op: slot.def.kind === "list" ? "add" : "set", entity_type: slot.type, value });
       } else {
         out.changes.push({ op: "create", entity, entity_type: slot.type, evidence });
         for (const [field, value] of Object.entries(item)) {
@@ -738,7 +748,12 @@ export function resolveExtraction(input: {
       drop(c, "the text says this was already so");
       continue;
     }
-    push({ ...base, risk, change: { op: "set", entityId: entity.id, field, key, value } }, gate(risk));
+    // "The key is in the lamp room", said of a key that somebody in the lamp room is carrying, is the model describing
+    // the scene. Unless the text shows it being put down, taking it out of their hands waits for the player's say-so.
+    const carrierId = (def.clears ?? []).map((f) => entity.data[f]).find((v) => typeof v === "string" && v !== "");
+    const carrier = typeof carrierId === "string" ? work.get(carrierId) : undefined;
+    const stillCarried = def.kind === "ref" && value !== "" && carrier?.data.location === value && !PUT_DOWN.test(sentenceWith(`${input.userText}\n${input.replyText}`, evidence));
+    push({ ...base, risk, change: { op: "set", entityId: entity.id, field, key, value } }, stillCarried ? "pending" : gate(risk));
   }
 
   const scene = sceneOf(world, template, input.entities);

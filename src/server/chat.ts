@@ -41,7 +41,7 @@ export function trimPrompting(text: string, player?: string): string {
     const s = sentence.trim();
     if (/^[\[(].*[\])]$/.test(s)) return true;
     if (spoken(s)) return false;
-    if (/\bchoice is (yours|his|hers|theirs)\b/i.test(s)) return true;
+    if (/\bchoice is (yours|his|hers|theirs)\b/i.test(s) || /\bthe story (now )?a?waits\b/i.test(s)) return true;
     return about(s) && (/\b(has|have) a choice\b/i.test(s) || /\b(\w+'s|your|his|her|their) turn( to (speak|act|respond|reply|decide|move|choose)\b|[.!]?$)/i.test(s));
   };
   /** Asks the player what comes next: "What does he do next?", "Will you follow her?" */

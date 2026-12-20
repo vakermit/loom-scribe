@@ -149,6 +149,8 @@ describe("tidying the end of a reply", () => {
       "Tom Arden's turn.",
       "What will be your response to Mara's invitation?",
       "Tom Arden has a choice to make: follow Mara Venn up to the Lamp Room or stay in the kitchen.",
+      "The story awaits his next action or question.",
+      "The story waits for Tom Arden's next move. Will he follow the path? Or return to the lamp room?",
     ]) {
       expect(trimPrompting(`${body}\n\n${tail}`, "Tom Arden")).toBe(body);
       expect(trimPrompting(`${body} ${tail}`, "Tom Arden")).toBe(body);
