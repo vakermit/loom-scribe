@@ -164,6 +164,20 @@ What does not, and is reported after the import:
 
 After importing into a new world, add a character for yourself and choose it as the player character.
 
+### Lorebooks
+
+**Import lorebook**, beside *Lore* on the World tab, reads a lorebook file into lore entries. It takes:
+
+- a SillyTavern World Info export (`.json`);
+- a character book as a V2 or V3 card carries it, or a card file itself, for the book inside it;
+- NovelAI and Agnai lorebook exports, which differ only in what the fields are called.
+
+Each usable entry becomes one lore entry: its title (or first keyword) as the name, its text (up to 1,200 characters) and up to twelve keywords. As with any lore, the narrator is shown an entry when one of its keywords comes up in the last few messages.
+
+An **always-on** entry has no keywords: it is the kind that holds the rules of the world. It is imported with **Always in view** ticked, and the narrator is shown it every turn. That room comes out of the world's budget for the record (*Inject budget* in World details), so a book with many of them crowds out the characters. Untick it on entries that only matter now and then, and give those a keyword. You can tick it on any lore entry of your own, too.
+
+What is left out, and reported after the import: disabled entries, entries with no text, entries with neither keywords nor always-on, entries whose keys are patterns (`/like this/i`), anything after the first 300, and names the world already has. A second set of keywords that the original requires as well is ignored: the first set alone brings the entry in.
+
 ### Openings
 
 A world keeps a list of openings: first passages a story can start from. Importing a card adds all of the card's greetings to it, and the sample world has its first scene there. Whenever a session is empty, the chat lists them under the blank-page note, each with where it came from. **Start here** puts that passage in as the narrator's first words, and the story goes on from your reply. **Remove** takes one off the list for good.

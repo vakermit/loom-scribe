@@ -162,6 +162,7 @@ export const api = {
   events: (id: string, limit = 200) => request<WorldEvent[]>("GET", `/api/worlds/${id}/events?limit=${limit}`),
   eventAction: (id: number, action: EventAction) =>
     request<WorldView & { event: WorldEvent }>("POST", `/api/events/${id}/${action}`),
+  importLorebook: (worldId: string, file: File) => request<WorldView & { lorebook: { name: string; added: number; notes: string[] } }>("POST", `/api/worlds/${worldId}/lorebook`, file),
   importCard: (worldId: string, sessionId: string, file: File) =>
     request<WorldView & { card: CardResult }>("POST", `/api/worlds/${worldId}/cards${sessionId ? `?session=${sessionId}` : ""}`, file),
 

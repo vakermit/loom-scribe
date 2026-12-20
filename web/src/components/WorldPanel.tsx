@@ -19,7 +19,7 @@ interface Props {
 
 const GAP_LABELS: Record<string, string> = { pronouns: "pronouns", wants: "what they want", voice: "example lines", secrets: "a secret in one block" };
 
-type CardOutcome = { title: string; notes: string[]; error?: string };
+type CardOutcome = { type: string; title: string; notes: string[]; error?: string };
 
 export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, onReview }: Props) {
   const { world, template, entities } = view;
@@ -36,6 +36,8 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
   const [drafted, setDrafted] = useState<{ count: number; failed: string[]; error?: string } | null>(null);
   const cardInput = useRef<HTMLInputElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
+  const bookInput = useRef<HTMLInputElement>(null);
+  const bookButton = useRef<HTMLButtonElement>(null);
   const open = entities.find((e) => e.id === openId);
 
   useEffect(() => {
@@ -79,9 +81,24 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
     setOutcome(null);
     try {
       const card = await onImportCard(file);
-      setOutcome({ title: `Imported ${card.name}`, notes: card.notes });
+      setOutcome({ type: "character", title: `Imported ${card.name}`, notes: card.notes });
     } catch (err) {
-      setOutcome({ title: "Could not import the card", notes: [], error: errorText(err) });
+      setOutcome({ type: "character", title: "Could not import the card", notes: [], error: errorText(err) });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const importLorebook = async (file: File) => {
+    setImporting(true);
+    setOutcome(null);
+    try {
+      const { lorebook, ...next } = await api.importLorebook(world.id, file);
+      onWorld(next);
+      const what = `${lorebook.added} lore ${lorebook.added === 1 ? "entry" : "entries"}`;
+      setOutcome({ type: "lore", title: lorebook.name ? `Imported ${what} from ${lorebook.name}` : `Imported ${what}`, notes: lorebook.notes });
+    } catch (err) {
+      setOutcome({ type: "lore", title: "Could not import the lorebook", notes: [], error: errorText(err) });
     } finally {
       setImporting(false);
     }
@@ -189,6 +206,24 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                     </button>
                   </>
                 )}
+                {type === "lore" && (
+                  <>
+                    <input
+                      ref={bookInput}
+                      type="file"
+                      accept=".json"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void importLorebook(file);
+                      }}
+                    />
+                    <button type="button" ref={bookButton} className="link-btn" disabled={importing} onClick={() => bookInput.current?.click()}>
+                      {importing ? "Importing" : "Import lorebook"}
+                    </button>
+                  </>
+                )}
                 {def.custom && (
                   <button type="button" className="link-btn" onClick={() => setTyping(typing === type ? null : type)}>
                     {typing === type ? "Cancel edit" : "Edit type"}
@@ -224,7 +259,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                 )}
               </span>
             </header>
-            {type === "character" && outcome && (
+            {outcome?.type === type && (
               <div className="card import-result" role="status">
                 <div className="group-head">
                   <p className="card-title">{outcome.title}</p>
@@ -234,7 +269,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                     aria-label="Dismiss"
                     onClick={() => {
                       setOutcome(null);
-                      cardButton.current?.focus();
+                      (type === "lore" ? bookButton : cardButton).current?.focus();
                     }}
                   >
                     &times;

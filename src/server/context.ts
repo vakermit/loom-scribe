@@ -63,7 +63,7 @@ export function renderEntity(e: Entity, template: Template, entities: EntityMap,
   if (!def) return "";
   const names = mode === "brief" ? def.brief : Object.keys(def.fields);
   const parts = names
-    .filter((f) => def.fields[f] && !isEmpty(e.data[f]) && !(forReader && def.fields[f]!.narratorOnly))
+    .filter((f) => def.fields[f] && !def.fields[f]!.unseen && !isEmpty(e.data[f]) && !(forReader && def.fields[f]!.narratorOnly))
     .map((f) => {
       const field = def.fields[f]!;
       const text = forReader ? (field.readerNote ?? field.narratorNote) : field.narratorNote;
@@ -216,6 +216,8 @@ export function assembleContext(input: {
     const def = template.types[e.type];
     if (def?.always && !used.has(e.id)) addEntity(`${def.label}: ${e.name}`, e);
   }
+  // Lore its owner marked as always in view: the rules of the world, as a lorebook's always-on entries are.
+  for (const e of entities.values()) if (e.type === "lore" && e.data.always === true && !used.has(e.id)) addEntity(`Lore: ${e.name}`, e);
   const recent = history
     .slice(-4)
     .map((m) => m.content)

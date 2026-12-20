@@ -154,6 +154,7 @@ for await (const chunk of res.body!) {
 | `POST /api/checkpoints/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world made from the checkpoint. The checkpoint's own world is not changed. |
 | `POST /api/worlds/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world copied from this one as it stands |
 | `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
+| `POST /api/worlds/:id/lorebook` | The lorebook file itself (JSON), as the raw request body | `{ lorebook: { name, added, notes } }` plus a world view. Entries become lore; names the world already has are skipped. |
 | `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view. The card's greetings are added to `world.settings.openings`. |
 
 `session` is optional. When it names a session with no messages, the card's first message becomes its opening.

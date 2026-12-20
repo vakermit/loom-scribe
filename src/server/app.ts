@@ -3,6 +3,7 @@ import { join, normalize, resolve, sep } from "node:path";
 import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
+import { parseLorebook } from "./lorebook.ts";
 import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
@@ -360,6 +361,26 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
 
+    [
+      // The request body is the lorebook file itself.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/lorebook$/,
+      async ({ req, p }) => {
+        const world = getWorld(db, p[0]!);
+        const template = templateOf(world);
+        const entities = loadEntities(db, world.id);
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        if (bytes.length > 16 * 1024 * 1024) throw new HttpError(413, "That file is larger than 16 MB, which is more than a lorebook should be.");
+        const book = parseLorebook(bytes, { playerName: world.playerId ? entities.get(world.playerId)?.name : undefined });
+        const taken = new Set([...entities.values()].filter((e) => e.type === "lore").map((e) => norm(e.name)));
+        const fresh = book.entities.filter((e) => !taken.has(norm(e.name)));
+        const notes = [...book.notes];
+        if (fresh.length < book.entities.length) notes.unshift(`${book.entities.length - fresh.length} entries were skipped because the world already has lore with those names.`);
+        if (book.entities.length === 0) notes.unshift("Nothing in this file could be used as lore.");
+        recordEvents(db, world.id, template, seedChanges(template, fresh, entities).map((change) => ({ change, source: "seed" as const })));
+        return { lorebook: { name: book.name, added: fresh.length, notes }, ...worldView(world.id) };
+      },
+    ],
     [
       // Starts an empty session from one of the world's openings.
       "POST",

@@ -138,6 +138,13 @@ const lore: EntityTypeDef = {
       hint: "Words that bring this entry into context when they appear in the story",
       extract: false,
     },
+    always: {
+      kind: "flag",
+      label: "Always in view",
+      hint: "Shown to the narrator every turn, not only when a keyword comes up. For the rules of the world; each one takes room from everything else",
+      extract: false,
+      unseen: true,
+    },
   },
 };
 
