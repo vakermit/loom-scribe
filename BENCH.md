@@ -1,0 +1,65 @@
+# Benchmark results
+
+How well different local models keep the record. These numbers are about **reading** a story for changes, not about how well a model writes one.
+
+Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in LM Studio at an 8,192-token context, one run per model:
+
+```sh
+bun run bench --model <model-id> --verbose
+```
+
+## Results
+
+| Model | Size | Changes found | Conflicts caught | False conflicts | Unasked-for proposals | Quiet turns left alone | Needless rewrites | Long replies | Seconds per reading |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| WeirdCompound v1.7 | 24B | **32/32** | **9/9** | 1 | 81 | 10/11 | 1 | 6/8 | 14.4 |
+| MN Violet Lotus | 12B | 30/32 | 8/9 | **0** | 46 | **11/11** | **0** | **8/8** | 4.0 |
+| Violet Twilight v0.2 | 12B | 29/32 | 7/9 | **0** | 63 | 10/11 | **0** | 7/8 | 6.1 |
+| Qwen3 30B-A3B (abliterated finetune) | 30B | 25/32 | 8/9 | 4 | 54 | 10/11 | 3 | **8/8** | 16.8 |
+| Gemma 4 12B (obliterated) | 12B | 19/32 | 4/9 | 1 | 26 | 10/11 | **0** | 0/8 | 28.9 |
+| Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 4/9 | 5 | 33 | **11/11** | **0** | 5/8 | 4.0 |
+| Dolphin 2.9 Llama 3 | 8B | 11/32 | 7/9 | 2 | 100 | 8/11 | 1 | 2/8 | 4.6 |
+| Nous Hermes 2 Mistral DPO | 7B | 10/32 | 7/9 | 6 | 22 | **11/11** | 5 | 3/8 | 1.2 |
+
+Three models had readings that failed outright because the answer was not usable JSON: Gemma 4 12B on 22 of 55 exchanges, Qwen3 30B-A3B on 4, Gemma 4 E4B on 2. A failed reading counts as a miss, so their scores above include those failures. All three reason before they answer. The likely cause is that the reasoning used up the room allowed for an answer; that has not been confirmed.
+
+## What the columns mean
+
+The corpus is 50 short exchanges set in the sample world, each with the changes a careful reader should record, followed by five long replies taken from real play and scored apart.
+
+- **Changes found.** Of 32 changes the corpus expects (a move, a handover, a new character, a change of mood), how many the model proposed.
+- **Conflicts caught.** Of 9 planted contradictions (the wrong eye colour, a dead character walking in, a key in the wrong hands), how many were flagged.
+- **False conflicts.** Contradictions reported where the reply did not contradict anything.
+- **Unasked-for proposals.** Changes proposed beyond what the corpus lists, across all 50 exchanges. These are not all wrong. Many are reasonable (a mood the corpus did not bother to list); some are noise. Read them with `--verbose`. A high number means a busier chip strip and more to undo.
+- **Quiet turns left alone.** Eleven exchanges in which nothing structural happens. A model passes one when it records no move, handover or new arrival.
+- **Needless rewrites.** Times a reply would have been thrown away and rewritten for a contradiction that was not there. This is the mistake a player notices most.
+- **Long replies.** Of 8 changes buried in five long, busy replies, how many were found.
+- **Seconds per reading.** Average wall-clock time for one reading on the test machine, including the follow-up question on the turns that need one. Use it to compare models with each other, not as a prediction for your hardware.
+
+## Reading the results
+
+**The 12B Mistral Nemo finetunes are the practical choice.** MN Violet Lotus and Violet Twilight find nine changes in ten, raise no false conflicts, never rewrite a reply for nothing, and read in four to six seconds.
+
+**The 24B model reads best and costs most.** WeirdCompound found every expected change and every planted conflict, but took over 14 seconds a reading, proposed nearly twice as many extra changes, and rewrote one reply needlessly. It is a good extraction model if you do not mind the wait.
+
+**Models of 7B to 8B are not good enough readers.** They find about a third of the changes. A small, fast extraction model is tempting, and Nous Hermes reads in a second, but it misses most of what happens and rewrites replies for no reason.
+
+**Models that reason before answering need more work.** They can read well when they finish (Qwen3 caught 8 of 9 conflicts and all the long-reply changes), but they are slow and some readings fail. Treat their numbers as a floor.
+
+**Bigger is not automatically better.** The 30B model scored below both 12B models on changes found.
+
+## Caveats
+
+- **The reader was developed against MN Violet Lotus.** Prompt wording and the checks were tuned while watching that model, so its score is the most flattering in the table. The five long replies in particular came from play with that model and were tuned on directly. They show that the tuning worked; they are not independent evidence.
+- **One run each.** Reading is done at temperature 0, but results still move a little between runs. Across four runs of MN Violet Lotus on closely related versions of the code, changes found stayed at 30/32 and unasked-for proposals ranged from 46 to 49.
+- **The corpus is small and in one style.** Fifty exchanges of third-person, past-tense English prose in one setting. A model's score here is a guide to how it will read your story, not a promise.
+- **Scores describe the whole reader, not the model alone.** Each number includes the follow-up question and the model-free checks. Some of the caught conflicts (hair and eye colour, left and right) are caught without the model.
+- **Quantisation and hardware are not controlled.** Each model ran in whatever build was installed.
+
+## Measuring your own model
+
+```sh
+bun run bench --model <model-id> --verbose
+```
+
+Load the model in your model server first. The run takes a few minutes for a 12B model. If you add a row here, give the model's name and size, and say if anything about your setup differs from the above.
