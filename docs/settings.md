@@ -27,7 +27,7 @@ Using a different extraction model means your model server must be able to serve
 | Extraction | Automatic after each reply | *Off* stops the second model call. You then keep the record by hand. |
 | Story summary | Automatic when needed | *Off* leaves older messages out once they no longer fit, with no summary in their place. |
 | Rewrite a reply once when it contradicts an established fact | on | Off turns every contradiction into a quiet reminder on the next turn. |
-| End a reply where the narrator starts a paragraph with the player character's name | on | Stops the model as it begins to write your character's part. Turn it off if your story is told from very close to your character and replies end too early. |
+| End a reply where the narrator starts a paragraph with the player character's name | on | Stops the model as it begins to write your character's part: a paragraph that opens with their name, or a quoted line given to them. Turn it off if your story is told from very close to your character and replies end too early. |
 | Ask the narrator to let something give when you have asked three questions in a row | on | When each of your last three messages asked a question, the turn carries a one-off request to let something give: a character lets go of part of what they are hiding, or acts on what they want. It is never sent twice within three replies. Turn it off for slow scenes you want left alone. |
 
 The premise, narration style and player character are on the **World** tab under **World details**, not here.

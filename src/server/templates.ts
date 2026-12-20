@@ -31,6 +31,12 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         extract: "once",
         clash: "ignore",
       },
+      pronouns: {
+        kind: "text",
+        label: "Pronouns",
+        hint: "he, she or they. Used to tell whose line a bare \"he said\" is",
+        extract: false,
+      },
       appearance: {
         kind: "map",
         label: "Appearance",

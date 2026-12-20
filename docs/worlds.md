@@ -22,6 +22,7 @@ Pick Full RPG when where people are and who holds what matters. Pick Characters 
 | Field | Holds | The reader may | If the story contradicts it |
 | --- | --- | --- | --- |
 | Description | Who they are, in a sentence or two | fill it once, while empty | nothing |
+| Pronouns | he, she or they. Used to tell whose line a bare "he said" is | not touch it | – |
 | Appearance | Permanent details by part: eyes, hair, build, height, age, skin, marks | fill each part once | the reply is rewritten when a plain text check confirms it (hair, eyes, left and right); otherwise a reminder on the next turn |
 | Outfit | What they are wearing now | change it | nothing |
 | Personality | Lasting traits | not touch it | – |

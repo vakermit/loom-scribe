@@ -42,6 +42,7 @@ export const SAMPLE_WORLD = {
       name: "Tom Arden",
       data: {
         description: "A harbour board surveyor in his thirties, methodical and politely stubborn.",
+        pronouns: "he",
         appearance: { hair: "brown, cropped short", eyes: "hazel", build: "lean" },
         outfit: "oilskin coat over a tweed suit",
         status: "alive",
@@ -53,6 +54,7 @@ export const SAMPLE_WORLD = {
       name: "Mara Venn",
       data: {
         description: "Keeper of Greywick Light for nineteen years. Proud, sparing with words, and a poor liar.",
+        pronouns: "she",
         appearance: { hair: "white, in a single long braid", eyes: "grey", build: "tall and spare", marks: "burn scar across the back of her left hand" },
         outfit: "a man's wool jersey and sea boots",
         personality: ["guarded", "dry", "proud of the light"],
@@ -75,6 +77,7 @@ export const SAMPLE_WORLD = {
       name: "Ilse Brandt",
       data: {
         description: "The harbour pilot who brings supplies out to the rock, and Mara's only regular visitor.",
+        pronouns: "she",
         appearance: { hair: "black, pinned under a cap", eyes: "brown", build: "short and broad-shouldered" },
         personality: ["cheerful", "talkative", "sharper than she lets on"],
         speech: "Runs her sentences together and laughs at her own remarks.",

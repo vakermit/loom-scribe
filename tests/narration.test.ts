@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { narratedTense, playerStops, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { cutPlayerSpeech, narratedTense, onlyPronoun, playerSpeaksAt, playerStops, pronounOf, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
 import { assembleContext, stripEcho } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
@@ -554,5 +554,70 @@ describe("the tense of the narration", () => {
     free.provider.narration.push(present);
     await free.turn(`/api/sessions/${free.sessionId}/turn`, { text: "I sit down." });
     expect(free.provider.streamCalls).toHaveLength(1);
+  });
+});
+
+describe("a narrator that speaks for the player", () => {
+  const mara = 'Mara Venn looked at the range. "It failed," she said. Her hand shook.';
+
+  test("a quoted line given to the player by name ends the reply there", () => {
+    expect(cutPlayerSpeech(`${mara}\n\n"Why?" Tom Arden asked. He leaned in.\n\n"No reason," she said.`, "Tom Arden")).toBe(mara);
+    expect(cutPlayerSpeech(`${mara} "Is that so?" said Tom. She shrugged.`, "Tom Arden")).toBe(mara);
+    expect(cutPlayerSpeech(`${mara} Arden said quietly, "Go on." She did.`, "Tom Arden")).toBe(mara);
+    expect(cutPlayerSpeech(`${mara} \u201cWhy?\u201d Tom asks gently.`, "Tom Arden")).toBe(mara);
+  });
+
+  test("what the player's character did just before the line goes with it", () => {
+    expect(cutPlayerSpeech(`${mara} Arden shook his head. He looked up at her. "Not like this," he said.`, "Tom Arden", "he")).toBe(mara);
+  });
+
+  test("someone else's line, and a mention of the player, are left alone", () => {
+    const other = `${mara} "Why?" Ilse asked. "Tell Tom the truth," she said to Mara.`;
+    expect(cutPlayerSpeech(other, "Tom Arden")).toBe(other);
+    const about = `${mara} She said nothing more to Tom Arden, and Tom Arden's tea went cold.`;
+    expect(cutPlayerSpeech(about, "Tom Arden")).toBe(about);
+    // The opening may repeat what the player just said; it is not a reason to throw the reply away.
+    const echo = '"Why?" Tom Arden asked. Mara Venn looked at the range. "It failed," she said.';
+    expect(playerSpeaksAt(echo, "Tom Arden")).toBe(-1);
+    expect(cutPlayerSpeech("She waited.", undefined)).toBe("She waited.");
+  });
+
+  test('"he said" counts only when "he" can be nobody else', () => {
+    const line = `${mara} "Maybe so," he said. "Show me the mechanism."`;
+    expect(cutPlayerSpeech(line, "Tom Arden")).toBe(line);
+    expect(cutPlayerSpeech(line, "Tom Arden", "he")).toBe(mara);
+
+    const who = (name: string, data: Record<string, unknown>) => ({ id: name, worldId: "w", type: "character", name, data }) as any;
+    const tom = who("Tom Arden", { description: "A surveyor in his thirties." });
+    const maraE = who("Mara Venn", { pronouns: "she" });
+    const jory = who("Jory Brandt", { description: "A smuggler, quick with his hands." });
+    const stranger = who("The Pilot", {});
+    expect(pronounOf(tom)).toBe("he");
+    expect(pronounOf(maraE)).toBe("she");
+    expect(pronounOf(stranger)).toBeUndefined();
+    expect(pronounOf(who("Sam", { pronouns: "they", description: "He said so." }))).toBeUndefined();
+    const all = [tom, maraE, jory, stranger];
+    expect(onlyPronoun(tom, all, new Set(["Mara Venn"]), line)).toBe("he");
+    // Another "he" in the scene, one named in the reply, or someone unknown, and the pronoun proves nothing.
+    expect(onlyPronoun(tom, all, new Set(["Mara Venn", "Jory Brandt"]), line)).toBeUndefined();
+    expect(onlyPronoun(tom, all, new Set(["Mara Venn"]), `${line} Jory laughed.`)).toBeUndefined();
+    expect(onlyPronoun(tom, all, new Set(["Mara Venn", "The Pilot"]), line)).toBeUndefined();
+    expect(onlyPronoun(tom, all, new Set(), "Nobody else is here.")).toBeUndefined();
+  });
+
+  test("in a turn, the reply is ended at the player's line and the rest is never stored", async () => {
+    const t = await sampleApp();
+    t.provider.narration.push(`${mara}\n\n"Why?" he asked. "Tell me."\n\n"I put it out myself," Mara Venn said.`);
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I sit down." });
+    const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.at(-1).content).toBe(mara);
+
+    // With the world's setting off, the reply is kept whole.
+    const off = await sampleApp();
+    await off.json("PATCH", `/api/worlds/${off.worldId}`, { settings: { stopAtPlayer: false } });
+    const whole = `${mara}\n\n"Why?" he asked. "Tell me."`;
+    off.provider.narration.push(whole);
+    await off.turn(`/api/sessions/${off.sessionId}/turn`, { text: "I sit down." });
+    expect((await off.json("GET", `/api/sessions/${off.sessionId}`)).messages.at(-1).content).toBe(whole);
   });
 });

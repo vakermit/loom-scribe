@@ -1,5 +1,5 @@
-import type { Message, TurnEvent, WorldEvent } from "../shared/types.ts";
-import { assembleContext, stripEcho, styleTense } from "./context.ts";
+import type { Entity, Message, TurnEvent, WorldEvent } from "../shared/types.ts";
+import { assembleContext, sceneOf, stripEcho, styleTense } from "./context.ts";
 import type { DB } from "./db.ts";
 import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
@@ -140,10 +140,95 @@ export function pressing(messages: Message[]): boolean {
   return asked.length === 3 && asked.every((m) => m.content.includes("?"));
 }
 
-const cleanReply = (text: string, rules: string, player?: string, stopped = false) => {
+const SPEECH_VERBS =
+  "said|says|asked|asks|replied|replies|answered|answers|pressed|presses|began|begins|continued|continues|went on|goes on|murmured|murmurs|whispered|whispers|added|adds|called|calls|told|tells|muttered|mutters|insisted|insists|repeated|repeats|demanded|demands|countered|counters|ventured|ventures|prompted|prompts|urged|urges|agreed|agrees|admitted|admits|remarked|remarks|observed|observes|interrupted|interrupts|snapped|snaps|sighed|sighs|shouted|shouts|cried|cries|spoke|speaks|offered|offers|suggested|suggests|persisted|persists|echoed|echoes";
+
+/**
+ * Where the narrator starts to speak for the player: the first quoted line attributed to the player's character
+ * ("Why?" Tom Arden asked. / "Why?" asked Tom. / Tom said, "Why?"). Returns where that line begins, or -1.
+ * A line at the very start of the reply is left alone, since the opening often repeats what the player just said.
+ * "he said" counts only when the caller passes a pronoun that can mean nobody else in the scene: see `onlyPronoun`.
+ */
+export function playerSpeaksAt(text: string, player?: string, pronoun?: string): number {
+  const words = (player ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return -1;
+  const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const cased = pronoun ? [pronoun, pronoun[0]!.toUpperCase() + pronoun.slice(1)] : [];
+  const name = [...new Set([words.join(" "), words[0]!, words.at(-1)!]), ...cased].map(esc).join("|");
+  const q = `["\u201c\u201d]`;
+  const quote = `(${q})[^"\u201c\u201d]*${q}`;
+  const found = [
+    new RegExp(`${quote},?\\s+(?:${name})\\s+(?:${SPEECH_VERBS})\\b`),
+    new RegExp(`${quote},?\\s+(?:${SPEECH_VERBS})\\s+(?:${name})\\b`),
+    new RegExp(`(?<=^|[.!?\u2026]["\u201d]?\\s+)(?:${name})\\s+(?:${SPEECH_VERBS})\\b[^.!?"\u201c\u201d\\n]{0,80}[,:]\\s*${q}`),
+  ]
+    .map((re) => text.match(re)?.index ?? -1)
+    .filter((i) => i > 0);
+  return found.length ? Math.min(...found) : -1;
+}
+
+const HE = /\b(he|his|him|himself)\b/gi;
+const SHE = /\b(she|her|hers|herself)\b/gi;
+
+/** "he" or "she" for a character, from an explicit Pronouns value or from how their own description speaks of them. */
+export function pronounOf(e: Entity | undefined): "he" | "she" | undefined {
+  if (!e) return undefined;
+  const stated = String(e.data.pronouns ?? "").toLowerCase();
+  if (/\bshe\b|\bher\b/.test(stated)) return "she";
+  if (/\bhe\b|\bhim\b/.test(stated)) return "he";
+  if (stated) return undefined; // "they", or anything else, is never guessed at
+  const about = String(e.data.description ?? "");
+  const he = (about.match(HE) ?? []).length;
+  const she = (about.match(SHE) ?? []).length;
+  return he > 0 && she === 0 ? "he" : she > 0 && he === 0 ? "she" : undefined;
+}
+
+/**
+ * The player's pronoun, when it can mean nobody else: every other character who is in the scene, or named in the text,
+ * is known to go by the other one. One unknown, or one character sharing it, and "he said" is left alone.
+ * `others` is every other character in the world; `presentIds` says which of them are in the scene.
+ */
+export function onlyPronoun(player: Entity | undefined, others: Entity[], presentIds: Set<string>, text: string): string | undefined {
+  const mine = pronounOf(player);
+  if (!mine) return undefined;
+  const lower = text.toLowerCase();
+  // A character is named by their full name, or by its first word unless that is a title or an article ("The Pilot").
+  const named = (c: Entity) => {
+    const first = (c.name.split(/\s+/)[0] ?? "").toLowerCase();
+    return lower.includes(c.name.toLowerCase()) || (first.length > 2 && !TITLES.has(first) && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(lower));
+  };
+  const around = others.filter((c) => c.id !== player!.id && (presentIds.has(c.id) || named(c)));
+  const clear = around.every((c) => {
+    const theirs = pronounOf(c);
+    return theirs !== undefined && theirs !== mine;
+  });
+  return around.length > 0 && clear ? mine : undefined;
+}
+
+/** The reply up to where the narrator starts to speak for the player. */
+export function cutPlayerSpeech(text: string, player?: string, pronoun?: string): string {
+  const at = playerSpeaksAt(text, player, pronoun);
+  if (at <= 0) return text;
+  // The sentence or two before the line are usually the player's too ("Arden shook his head."): they go with it.
+  const words = (player ?? "").trim().split(/\s+/).filter(Boolean);
+  const lead = new Set([words[0], words.at(-1), pronoun].filter(Boolean).map((w) => w!.toLowerCase()));
+  let kept = text.slice(0, at).trimEnd();
+  for (;;) {
+    const cut = Math.max(...[...kept.matchAll(/[.!?\u2026]["'\u201d\u2019)*_]*\s+(?=\S)/g)].map((m) => m.index! + m[0].length), 0);
+    const first = (kept.slice(cut).match(/^[A-Za-z']+/)?.[0] ?? "").toLowerCase();
+    if (cut === 0 || !lead.has(first)) break;
+    kept = kept.slice(0, cut).trimEnd();
+  }
+  return kept || text;
+}
+
+const cleanReply = (text: string, rules: string, player?: string, stopped = false, guard = true, pronoun?: string) => {
   const plain = stripEcho(text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim(), rules);
   // What the player stopped by hand is kept exactly as it stood.
-  return stopped ? plain : trimPrompting(trimToSentence(plain), player);
+  if (stopped) return plain;
+  const own = guard ? cutPlayerSpeech(plain, player, pronoun) : plain;
+  // A reply cut at the player's line ends where someone else finished, so it is not trimmed back to a sentence end again.
+  return trimPrompting(own === plain ? trimToSentence(plain) : own, player);
 };
 
 /** A player message in, a narrated reply out, with the world record updated from what was written. */
@@ -209,15 +294,22 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
         yield { type: "token", text: token };
         // A model server that keeps sending after a stop is not waited on.
         if (signal?.aborted) break;
+        // Nor is a narrator that has begun to speak for the player: what follows would be cut anyway.
+        if (world.settings.stopAtPlayer && playerSpeaksAt(out, playerName, onlyPronoun(player, cast, inScene, out)) > 0) break;
       }
     } catch (err) {
       // Stopping mid-reply keeps what was written so far.
       if (!signal?.aborted) throw err;
     }
-    return cleanReply(out, ctx.rules, world.playerId ? entities.get(world.playerId)?.name : undefined, signal?.aborted);
+    return cleanReply(out, ctx.rules, playerName, signal?.aborted, world.settings.stopAtPlayer, onlyPronoun(player, cast, inScene, out));
   }
 
   const entities = loadEntities(db, world.id);
+  const player = world.playerId ? entities.get(world.playerId) : undefined;
+  const playerName = player?.name;
+  // Whoever could be meant by a bare "he" or "she": the characters in the scene, and any other the reply names.
+  const cast = [...entities.values()].filter((e) => e.type === "character");
+  const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
   const nudge = world.settings.nudge && pressing(stored);
   const told = { world, template, entities, history, summary: session.summary, nudge };
   const ctx = assembleContext({ ...told, corrections: session.corrections });
