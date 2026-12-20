@@ -159,4 +159,4 @@ The source is public, but this is not an open source licence in the OSI sense: i
 
 ## Not yet
 
-A tree view of branches, and multi-user play.
+Multi-user play, and reaching the app from another machine.

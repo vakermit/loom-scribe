@@ -1,3 +1,7 @@
+import type { Origin } from "./tree.ts";
+
+export type { Origin };
+
 export type FieldKind = "text" | "list" | "map" | "ref" | "enum" | "flag";
 export type Risk = "low" | "high";
 export type ClashPolicy = "regenerate" | "remind" | "ignore";
@@ -192,6 +196,8 @@ export interface World {
   playerId: string | null;
   settings: WorldSettings;
   createdAt: string;
+  /** Set on a world that was branched from another. */
+  origin?: Origin;
 }
 
 export interface Session {

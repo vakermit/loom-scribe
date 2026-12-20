@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "../../src/shared/types.ts";
 import type { TurnOptions } from "./api.ts";
+import { worldTree } from "../../src/shared/tree.ts";
 import { api, errorText, portraitUrl } from "./api.ts";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
 import { Chat } from "./components/Chat.tsx";
@@ -464,8 +465,9 @@ export function App() {
               }
             }}
           >
-            {worlds.map((w) => (
+            {worldTree(worlds).map(({ world: w, depth }) => (
               <option key={w.id} value={w.id}>
+                {depth > 0 ? `${"\u00a0\u00a0".repeat(depth - 1)}\u21b3 ` : ""}
                 {w.name}
               </option>
             ))}
@@ -598,7 +600,17 @@ export function App() {
           <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {!view && <p className="muted pad">Loading</p>}
             {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} onReview={() => setTab("review")} />}
-            {view && tab === "saves" && <CheckpointsPanel worldId={view.world.id} onLoaded={afterCheckpointLoad} onBranched={adoptWorld} disabled={busy || acting} />}
+            {view && tab === "saves" && <CheckpointsPanel
+                worldId={view.world.id}
+                worlds={worlds}
+                onOpenWorld={(id) => {
+                  setWorldId(id);
+                  go("");
+                }}
+                onLoaded={afterCheckpointLoad}
+                onBranched={adoptWorld}
+                disabled={busy || acting}
+              />}
             {view && tab === "review" && <ReviewPanel pending={view.pending} onAction={eventAction} disabled={busy || acting} />}
             {view && tab === "log" && <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />}
             {view && tab === "debug" && <DebugPanel messages={messages} selectedId={selectedId} onSelect={setSelectedId} />}

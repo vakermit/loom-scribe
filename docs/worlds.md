@@ -138,7 +138,14 @@ The **Saves** tab keeps named copies of the whole world: the record, the log and
 - **Branch** starts a second world from a checkpoint and opens it. The world you were in is left exactly as it is, so you can play the same story two ways. **Branch a new world from here** does the same from where the world stands now, with no checkpoint needed.
 - **Delete** removes a checkpoint.
 
-A branch is a full, separate world: the record, every session and every message as they were saved. It is named after the world and the save, which you can change on the World tab. It starts with no checkpoints of its own, and nothing ties it back to the world it came from: deleting either leaves the other alone.
+A branch is a full, separate world: the record, every session and every message as they were saved. It is named after the world and the save, which you can change on the World tab. It starts with no checkpoints of its own, and deleting either world leaves the other alone.
+
+A branch remembers where it came from: which world, which checkpoint (or "as it stood"), and how far the story had got. That shows in three places:
+
+- The **world list** at the top and the **Manage** page put each branch under the world it was made from, indented, so a story played three ways reads as a tree. Manage adds a line such as *Branched from Greywick Light at the checkpoint "Before the storm", 12 messages in*.
+- The **Saves** tab of a branch says the same, with a button to open the parent. The Saves tab of a parent lists the worlds branched from it.
+
+If the parent is deleted, the branch moves to the top of the list and still names the world it came from. A world file you download and import again is a copy, not a branch, and carries no such note. Branches made before version 0.3 have none either.
 
 ## Backup and moving worlds
 

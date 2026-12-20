@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionBundle, Template, WorldBundle, WorldOverview } from "../../../src/shared/types.ts";
+import { originLine, worldTree } from "../../../src/shared/tree.ts";
 import { api, errorText } from "../api.ts";
 
 interface Props {
@@ -158,16 +159,23 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
               </tr>
             </thead>
             <tbody>
-              {worlds.map(({ world, sessions }) => {
+              {worldTree(worlds.map((w) => ({ ...w, id: w.world.id, createdAt: w.world.createdAt, origin: w.world.origin }))).map(({ world: { world, sessions }, depth }) => {
+                const parent = world.origin ? worlds.find((w) => w.world.id === world.origin!.worldId)?.world : undefined;
                 const total = sessions.reduce((n, s) => n + s.messages, 0);
                 const last = sessions.map((s) => s.lastAt).filter((x): x is string => x !== null).sort().at(-1) ?? null;
                 return (
                   <tr key={world.id}>
-                    <th scope="row">
+                    <th scope="row" style={depth > 0 ? { paddingLeft: `${12 + Math.min(depth, 6) * 18}px` } : undefined}>
+                      {depth > 0 && (
+                        <span className="branch-mark" aria-hidden="true">
+                          &#8627;{" "}
+                        </span>
+                      )}
                       <button type="button" className="link-btn name-btn" onClick={() => onOpen(world.id)}>
                         {world.name}
                       </button>
                       {world.id === currentWorldId && <span className="tag">open</span>}
+                      {world.origin && <span className="branch-note">{originLine(world.origin, parent?.name)}</span>}
                     </th>
                     <td className="col-wide muted">{templateName(world.templateId)}</td>
                     <td className="num">

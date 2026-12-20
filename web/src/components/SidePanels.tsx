@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { Checkpoint, Message, WorldEvent } from "../../../src/shared/types.ts";
+import type { Checkpoint, Message, World, WorldEvent } from "../../../src/shared/types.ts";
+import { originLine } from "../../../src/shared/tree.ts";
 import { api, errorText } from "../api.ts";
 import type { WorldView } from "../api.ts";
 import { EventActions } from "./EventChips.tsx";
@@ -82,11 +83,16 @@ export function LogPanel({
 
 export function CheckpointsPanel({
   worldId,
+  worlds,
+  onOpenWorld,
   onLoaded,
   onBranched,
   disabled,
 }: {
   worldId: string;
+  /** Every world, to show where this one came from and what was branched from it. */
+  worlds: World[];
+  onOpenWorld: (id: string) => void;
   /** Refetches the world and the open session after a load replaced them. */
   onLoaded: () => Promise<void>;
   /** Opens the new world a branch made. */
@@ -94,6 +100,9 @@ export function CheckpointsPanel({
   disabled: boolean;
 }) {
   const [list, setList] = useState<Checkpoint[] | null>(null);
+  const origin = worlds.find((w) => w.id === worldId)?.origin;
+  const parent = origin ? worlds.find((w) => w.id === origin.worldId) : undefined;
+  const branches = worlds.filter((w) => w.origin?.worldId === worldId && w.id !== worldId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const [name, setName] = useState("");
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
@@ -189,6 +198,35 @@ export function CheckpointsPanel({
           Branch a new world from here
         </button>
         <p className="field-hint">A branch is a second world that starts as a copy. This one stays as it is, so both can be played on.</p>
+        {(origin || branches.length > 0) && (
+          <div className="family" aria-label="Branches">
+            {origin && (
+              <p>
+                {originLine(origin, parent?.name)}.{" "}
+                {parent && (
+                  <button type="button" className="link-btn" onClick={() => onOpenWorld(parent.id)}>
+                    Open {parent.name}
+                  </button>
+                )}
+              </p>
+            )}
+            {branches.length > 0 && (
+              <>
+                <p className="field-label">Branched from this world</p>
+                <ul>
+                  {branches.map((b) => (
+                    <li key={b.id}>
+                      <button type="button" className="link-btn" onClick={() => onOpenWorld(b.id)}>
+                        {b.name}
+                      </button>
+                      <span className="muted"> {b.origin!.from ? `from "${b.origin!.from}"` : "from where it stood"}, {b.origin!.at.slice(0, 10)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         {error && <p className="banner-inline">{error}</p>}
         {notice && (
           <p className="notice-inline" id="checkpoint-notice" tabIndex={-1} role="status">

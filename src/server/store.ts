@@ -1,4 +1,4 @@
-import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
+import type { Message, MessageVersion, Origin, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -33,6 +33,7 @@ interface WorldRow {
   player_id: string | null;
   settings: string;
   created_at: string;
+  origin: string | null;
 }
 
 const toWorld = (r: WorldRow): World => ({
@@ -44,7 +45,25 @@ const toWorld = (r: WorldRow): World => ({
   playerId: r.player_id,
   settings: withCleanTypes({ ...DEFAULT_WORLD_SETTINGS, ...JSON.parse(r.settings) }, r.template_id),
   createdAt: r.created_at,
+  ...(originOf(r.origin) ? { origin: originOf(r.origin) } : {}),
 });
+
+function originOf(raw: string | null): Origin | undefined {
+  if (!raw) return undefined;
+  try {
+    const o = JSON.parse(raw) as Partial<Origin>;
+    if (typeof o.worldId !== "string" || typeof o.worldName !== "string") return undefined;
+    return { worldId: o.worldId, worldName: o.worldName, from: typeof o.from === "string" ? o.from : "", messages: typeof o.messages === "number" ? o.messages : 0, at: typeof o.at === "string" ? o.at : "" };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Notes on a new world where it was branched from. */
+export function setOrigin(db: DB, id: string, origin: Origin): World {
+  db.query("UPDATE worlds SET origin = ? WHERE id = ?").run(JSON.stringify(origin), id);
+  return getWorld(db, id);
+}
 
 /** Custom types can arrive in an imported file, so they are rebuilt from their checked parts every time a world is read. */
 function withCleanTypes(settings: WorldSettings, templateId: string): WorldSettings {

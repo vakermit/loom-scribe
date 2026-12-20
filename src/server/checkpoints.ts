@@ -1,7 +1,8 @@
 import type { Checkpoint, World, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld, restoreWorld } from "./bundle.ts";
 import type { DB } from "./db.ts";
-import { getWorld } from "./store.ts";
+import { exportPortraits } from "./portraits.ts";
+import { getWorld, setOrigin } from "./store.ts";
 import { clip, HttpError, newId, now } from "./util.ts";
 
 interface Row {
@@ -77,13 +78,22 @@ export function branchCheckpoint(db: DB, id: string, name?: string): World {
   const row = db.query<Row, [string]>("SELECT * FROM checkpoints WHERE id = ?").get(id);
   if (!row) throw new HttpError(404, "Checkpoint not found");
   const bundle = JSON.parse(row.bundle) as WorldBundle;
-  return importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, row.name, name) } });
+  // The parent is named as it is called now; the checkpoint may hold an older name.
+  const parent = getWorld(db, row.world_id);
+  return db.transaction(() => {
+    // A checkpoint holds no pictures, so the branch is given the ones the world has now.
+    const made = importWorld(db, { ...bundle, portraits: exportPortraits(db, parent.id), world: { ...bundle.world, name: branchName(parent.name, row.name, name) } });
+    return setOrigin(db, made.id, { worldId: parent.id, worldName: parent.name, from: row.name, messages: bundle.messages?.length ?? 0, at: now() });
+  })();
 }
 
 /** Starts a second world from where this one stands now. */
 export function branchWorld(db: DB, worldId: string, name?: string): World {
   const bundle = exportWorld(db, worldId, true);
-  return importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, "now", name) } });
+  return db.transaction(() => {
+    const made = importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, "now", name) } });
+    return setOrigin(db, made.id, { worldId, worldName: bundle.world.name, from: "", messages: bundle.messages.length, at: now() });
+  })();
 }
 
 export function deleteCheckpoint(db: DB, id: string): string {
