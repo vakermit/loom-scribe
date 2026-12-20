@@ -54,7 +54,11 @@ describe("recall of earlier passages", () => {
     // The reply itself is long gone from the chat that is sent…
     expect(sent.slice(1).some((m) => m.content.includes("painted blue"))).toBe(false);
     // …and is back in the system prompt, word for word.
-    expect(sent[0]!.content).toContain("# Earlier in the story, word for word");
+    // …under a heading that calls it settled, after the record and before the rules.
+    const system = sent[0]!.content;
+    expect(system).toContain("# Already told\nThe narrator wrote the following earlier in this story. It is settled:");
+    expect(system.indexOf("# Already told")).toBeGreaterThan(system.indexOf("Mara Venn"));
+    expect(system.indexOf("# Already told")).toBeLessThan(system.indexOf("# How to write"));
     expect(sent[0]!.content).toContain("a hive painted blue behind the oil store");
     const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
     expect(messages.at(-1).debug.recalled.map((p: any) => p.text)).toEqual([hive]);

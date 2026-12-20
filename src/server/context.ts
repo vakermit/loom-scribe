@@ -162,9 +162,6 @@ export function assembleContext(input: {
     world.premise ? `# Premise\n${world.premise}` : "",
     // A summary written before the cap existed, or by hand, is cut to it here as well.
     input.summary ? `# The story so far\n${fitSummary(input.summary, summaryCap(settings.contextLength))}` : "",
-    input.recalled?.length
-      ? `# Earlier in the story, word for word\nPassages from earlier in this session that bear on the newest message. They already happened.\n\n${input.recalled.join("\n\n---\n\n")}`
-      : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -259,7 +256,12 @@ export function assembleContext(input: {
   ]
     .filter(Boolean)
     .join("\n");
-  const system = [header, body.length > 0 ? `${intro}\n\n${body.join("\n\n")}` : "", rules ? `# How to write\n${rules}` : ""].filter(Boolean).join("\n\n");
+  // Recalled passages go last before the rules, worded as settled fact. Measured against a heading that only said
+  // they were from earlier, and against putting them beside the newest message: this kept the most detail (BENCH.md).
+  const told = input.recalled?.length
+    ? `# Already told\nThe narrator wrote the following earlier in this story. It is settled: every name, number and event in it stands exactly as written, and the newest message may be asking about it.\n\n${input.recalled.join("\n\n---\n\n")}`
+    : "";
+  const system = [header, body.length > 0 ? `${intro}\n\n${body.join("\n\n")}` : "", told, rules ? `# How to write\n${rules}` : ""].filter(Boolean).join("\n\n");
   const systemTokens = estimateTokens(system);
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.

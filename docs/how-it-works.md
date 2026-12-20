@@ -138,7 +138,7 @@ When a turn could not fit all of its chat history, the oldest messages are folde
 
 ### Recall
 
-A summary keeps the thread and loses the wording. So when the narrator can no longer see part of the session, either because it was folded into the summary or because it was left out for room, your newest message is compared with what the narrator wrote back then. Up to three passages that share uncommon words with it are put back into the system prompt, word for word and in story order, under **Earlier in the story, word for word**.
+A summary keeps the thread and loses the wording. So when the narrator can no longer see part of the session, either because it was folded into the summary or because it was left out for room, your newest message is compared with what the narrator wrote back then. Up to three passages that bear on it are put back into the system prompt, word for word and in story order, under **Already told**, with a line saying that every name, number and event in them stands as written.
 
 - No model is involved. The narrator's earlier replies are cut into pieces of a paragraph or two and scored with BM25 against the words of your message. A piece must share two content words with it, or one that is rare in the session: sharing "lamp" in a story about a lighthouse proves nothing.
 - Only the narrator's text is brought back, never your own lines, which are in your voice and not the story's.
@@ -146,7 +146,9 @@ A summary keeps the thread and loses the wording. So when the narrator can no lo
 - It matches words, not meaning. "The hive" finds the scene with the hive; "the bees' house" does not. Word endings are trimmed for English only.
 - The Debug tab lists what was recalled on a turn. A world setting turns it off.
 
-How much it helps was checked once, on a 12B model with the context cut to 2,500 tokens so that early replies dropped out. The narrator was asked to name a ship, seven unrelated turns followed, and it was asked for the name again. Five sessions each way: with recall the same name came back in 3, without it in none. That is a small sample, and recall is no guarantee: in one session the passage was put back in front of the model and it made up another name all the same. The running summary had kept the name in 2 of the 10 sessions.
+How the passages are shown matters. Three ways were tried on a 12B model, 24 replies each from the same three sessions, asking for a ship's name, home port and crew that the narrator had given eight turns earlier. Under a heading that only said the passages were from earlier, 68 of the 72 details came back right. Worded as settled fact and placed last before the writing rules, 72 of 72. Placed beside the newest message instead, 48 of 72. The second is what Loom Scribe does.
+
+How much recall helps at all was checked once, on a 12B model with the context cut to 2,500 tokens so that early replies dropped out. The narrator was asked to name a ship, seven unrelated turns followed, and it was asked for the name again. Five sessions each way: with recall the same name came back in 3, without it in none. That is a small sample, and recall is no guarantee: in one session the passage was put back in front of the model and it made up another name all the same. The running summary had kept the name in 2 of the 10 sessions.
 
 The summary carries the thread of the story. It is written by the extraction model (the chat model unless you set another), it is short, and it loses detail. Facts that must survive belong in the record, which is why the two are kept apart.
 
@@ -159,6 +161,6 @@ An earlier version asked the model for a free list of changes. Small models inve
 - It reads English. The model-free checks are English-only; the rest follows the model.
 - It does not understand the story. It tracks the fields a template defines and nothing else.
 - It cannot stop a model from describing what your character sees, feels or does, or from ignoring a move you made. It ends a reply where your character is given a spoken line, and no more than that. It can only make those slips visible and cheap to undo.
-- It does not search old chat. Once a message is folded into the summary, its detail is gone from the model's view unless it is in the record.
+- It does not remember everything. Once a message is folded into the summary, its detail is gone from the model's view unless it is in the record or [recall](#recall) brings the passage back, and recall only looks when your message touches on it.
 
 Measured behaviour for several models is in [BENCH.md](../BENCH.md).
