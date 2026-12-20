@@ -1,0 +1,169 @@
+import type { FieldValue } from "../shared/types.ts";
+import type { SeedSpec } from "./seed.ts";
+import { clip, HttpError, norm } from "./util.ts";
+
+/** A SillyTavern / TavernAI character card turned into seed specs. */
+export interface CardImport {
+  /** The character's name. */
+  name: string;
+  /** One character SeedSpec first, then one lore SeedSpec per usable character-book entry. */
+  entities: SeedSpec[];
+  /** The card's opening message, with placeholders filled in. Empty string when the card has none. */
+  greeting: string;
+  /** The card's scenario text, offered to the user as a world premise. Empty string when absent. */
+  scenario: string;
+  /** Plain sentences telling the user what could not be carried over cleanly. */
+  notes: string[];
+}
+
+const MAX_BYTES = 10 * 1024 * 1024;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+type Card = Record<string, unknown>;
+
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/** Reads the tEXt chunks of a PNG by hand, stopping safely at any malformed length. */
+function pngText(bytes: Uint8Array): Map<string, string> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const latin1 = new TextDecoder("latin1");
+  const found = new Map<string, string>();
+  let pos = 8;
+  while (pos + 12 <= bytes.length) {
+    const length = view.getUint32(pos);
+    const type = latin1.decode(bytes.subarray(pos + 4, pos + 8));
+    const start = pos + 8;
+    if (length > bytes.length - start - 4) break;
+    if (type === "tEXt") {
+      const data = bytes.subarray(start, start + length);
+      const zero = data.indexOf(0);
+      if (zero > 0) found.set(latin1.decode(data.subarray(0, zero)).toLowerCase(), latin1.decode(data.subarray(zero + 1)));
+    }
+    if (type === "IEND") break;
+    pos = start + length + 4;
+  }
+  return found;
+}
+
+function decodeBase64(text: string): string {
+  const clean = text.replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) throw new HttpError(400, "The card data in this image is not valid base64.");
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(clean, "base64"));
+  } catch {
+    throw new HttpError(400, "The card data in this image is not valid UTF-8 text.");
+  }
+}
+
+function readJson(bytes: Uint8Array): Card {
+  let text: string;
+  if (PNG_SIGNATURE.every((b, i) => bytes[i] === b)) {
+    const chunks = pngText(bytes);
+    const encoded = chunks.get("ccv3") ?? chunks.get("chara");
+    if (encoded === undefined) throw new HttpError(400, "This image does not contain a character card.");
+    text = decodeBase64(encoded);
+  } else {
+    try {
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      throw new HttpError(400, "The file is neither a PNG card nor UTF-8 JSON.");
+    }
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw new HttpError(400, "The card is not valid JSON.");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new HttpError(400, "The card is not a JSON object.");
+  const card = parsed as Card;
+  // V2 and V3 keep the fields under `data`; V1 is flat.
+  const data = card.data;
+  return data && typeof data === "object" && !Array.isArray(data) ? (data as Card) : card;
+}
+
+/** Turns a character card (JSON or PNG, V1 to V3) into seed specs for one character and its lore. */
+export function parseCard(bytes: Uint8Array, options?: { playerName?: string }): CardImport {
+  if (bytes.length === 0) throw new HttpError(400, "The card file is empty.");
+  if (bytes.length > MAX_BYTES) throw new HttpError(400, "The card file is larger than 10 MiB.");
+  const card = readJson(bytes);
+
+  const name = clip(str(card.name), 120);
+  if (!name) throw new HttpError(400, "The card has no character name.");
+  const player = options?.playerName?.trim() || "the player";
+  const fill = (v: unknown) =>
+    str(v)
+      .replace(/\{\{char\}\}|<bot>/gi, name)
+      .replace(/\{\{user\}\}|<user>/gi, player);
+  const notes: string[] = [];
+
+  const data: Record<string, FieldValue> = { status: "alive" };
+  const personality = fill(card.personality);
+  const pieces = personality
+    .split(/[,;]/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const isTraitList = pieces.length > 0 && pieces.length <= 12 && pieces.every((p) => p.length < 40) && !/\n/.test(personality);
+  if (isTraitList) data.personality = [...new Set(pieces)];
+
+  const full = [fill(card.description), isTraitList ? "" : personality].filter(Boolean).join("\n\n");
+  if (full) {
+    data.description = clip(full, 1500);
+    if (full.length > 1500) notes.push(`The description was cut from ${full.length} to 1500 characters.`);
+  }
+
+  const examples = fill(card.mes_example)
+    .replace(/<START>/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  if (examples) {
+    data.speech = `Example lines: ${clip(examples, 600)}`;
+    if (examples.length > 600) notes.push(`The example dialogue was cut from ${examples.length} to 600 characters.`);
+  }
+
+  const entities: SeedSpec[] = [{ type: "character", name, data }];
+
+  const book = card.character_book as { entries?: unknown } | undefined;
+  const entries = Array.isArray(book?.entries) ? book.entries : [];
+  const skipped = { disabled: 0, empty: 0, keys: 0 };
+  const used = new Set<string>();
+  for (const raw of entries) {
+    const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (e.enabled === false) {
+      skipped.disabled++;
+      continue;
+    }
+    const content = fill(e.content);
+    if (!content) {
+      skipped.empty++;
+      continue;
+    }
+    const keys = Array.isArray(e.keys) ? [...new Set(e.keys.map(fill).filter(Boolean))].slice(0, 12) : [];
+    if (keys.length === 0) {
+      skipped.keys++;
+      continue;
+    }
+    const base = clip(fill(e.name) || fill(e.comment) || keys[0]!, 60);
+    let entryName = base;
+    for (let n = 2; used.has(norm(entryName)); n++) entryName = `${base} (${n})`;
+    used.add(norm(entryName));
+    if (content.length > 1200) notes.push(`The lore entry "${entryName}" was cut from ${content.length} to 1200 characters.`);
+    entities.push({ type: "lore", name: entryName, data: { text: clip(content, 1200), keywords: keys } });
+  }
+  const reasons = [
+    skipped.disabled && `${skipped.disabled} disabled`,
+    skipped.empty && `${skipped.empty} with no content`,
+    skipped.keys && `${skipped.keys} with no keys`,
+  ].filter(Boolean);
+  if (reasons.length) notes.push(`Some character book entries were skipped: ${reasons.join(", ")}.`);
+
+  const alternates = Array.isArray(card.alternate_greetings) ? card.alternate_greetings.filter((g) => str(g)).length : 0;
+  if (alternates) notes.push(`${alternates} alternate greeting${alternates === 1 ? " was" : "s were"} not imported.`);
+
+  const ignored = ["system_prompt", "post_history_instructions", "creator_notes"].filter((k) => str(card[k]));
+  if (ignored.length) notes.push(`These card fields were ignored: ${ignored.join(", ")}.`);
+
+  notes.push("Cards are free prose, so appearance, outfit, mood and relationships were left for the story to fill in.");
+
+  return { name, entities, greeting: fill(card.first_mes), scenario: fill(card.scenario), notes };
+}
