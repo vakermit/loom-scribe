@@ -142,7 +142,7 @@ describe("moving a session's text between worlds", () => {
     expect(messages.map((m: any) => m.content)).toEqual(bundle.messages.map((m: any) => m.content));
     expect(messages.every((m: any) => !bundle.messages.some((b: any) => b.id === m.id))).toBe(true);
     // Only the text comes across: the other world's record is not written to.
-    expect((await t.json("GET", `/api/worlds/${other.world.id}`)).entities).toEqual([]);
+    expect((await t.json("GET", `/api/worlds/${other.world.id}`)).entities.map((e: any) => e.type)).toEqual(["clock"]);
     // Importing the same file twice makes two sessions.
     await t.json("POST", `/api/worlds/${other.world.id}/sessions/import`, bundle);
     expect((await t.json("GET", `/api/worlds/${other.world.id}`)).sessions).toHaveLength(3);

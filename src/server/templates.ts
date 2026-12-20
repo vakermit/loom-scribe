@@ -203,20 +203,56 @@ const item: EntityTypeDef = {
   },
 };
 
+export const TIMES_OF_DAY = ["dawn", "morning", "noon", "afternoon", "evening", "night"];
+
+/**
+ * When it is. A world has one entry of this type, which the narrator is always shown, so the sun does not set twice.
+ * There is no number kind, so the day is text: "Day 3" by default, or a weekday or a date if the world's owner prefers.
+ */
+const clock: EntityTypeDef = {
+  label: "Time",
+  plural: "Time",
+  always: true,
+  brief: ["day", "time_of_day"],
+  fields: {
+    day: {
+      kind: "text",
+      label: "Day",
+      hint: 'Which day of the story it is: "Day 2", or a weekday or a date. A counted day moves on by itself when a night passes',
+      // Kept by a question of its own (clock.ts), not by the reader's checklist.
+      extract: false,
+      ownQuestion: true,
+      clash: "ignore",
+    },
+    time_of_day: {
+      kind: "enum",
+      options: TIMES_OF_DAY,
+      label: "Time of day",
+      hint: "The part of the day it is now",
+      extract: false,
+      ownQuestion: true,
+      clash: "ignore",
+    },
+  },
+};
+
+/** The entry a new world starts with. */
+export const CLOCK_SEED = { type: "clock", name: "Now", data: { day: "Day 1" } };
+
 export const TEMPLATES: Record<string, Template> = {
   "full-rpg": {
     id: "full-rpg",
     name: "Full RPG",
     description: "Characters, locations, items and plot threads. Who is where and who holds what is tracked.",
     presence: { mode: "location" },
-    types: { character: character("location"), location, item, plot_thread: plotThread, lore },
+    types: { character: character("location"), location, item, plot_thread: plotThread, lore, clock },
   },
   "characters-narrative": {
     id: "characters-narrative",
     name: "Characters + Narrative",
     description: "Deep character sheets and plot threads, with no map or inventory to maintain.",
     presence: { mode: "flag", field: "in_scene" },
-    types: { character: character("flag"), plot_thread: plotThread, lore },
+    types: { character: character("flag"), plot_thread: plotThread, lore, clock },
   },
 };
 

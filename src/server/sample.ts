@@ -121,6 +121,7 @@ export const SAMPLE_WORLD = {
       name: "The boat with no lights",
       data: { summary: "Something was on the water that night that Mara did not want guided in.", status: "foreshadowed" },
     },
+    { type: "clock", name: "Now", data: { day: "Day 1", time_of_day: "afternoon" } },
     {
       type: "lore",
       name: "The harbour board",

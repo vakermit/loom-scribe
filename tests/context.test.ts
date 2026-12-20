@@ -158,7 +158,7 @@ describe("context: who gets described", () => {
           personality: ["steady", "quiet"],
         },
       }));
-      const things = Array.from({ length: 59 }, (_, i) => ({
+      const things = Array.from({ length: 58 }, (_, i) => ({
         type: "item",
         name: `Crate ${i}`,
         data: { description: `A crate stencilled ${i}.`, ...(i % 2 ? { holder: `Sailor${i} Holm` } : { location: `Quay ${i % 30}` }) },

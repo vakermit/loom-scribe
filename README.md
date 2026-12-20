@@ -113,8 +113,10 @@ A world is created from a template that decides what is tracked.
 
 | Template | Tracks |
 | --- | --- |
-| Full RPG | Characters, locations, items, plot threads, lore. Who is where and who holds what. |
-| Characters + Narrative | Characters, plot threads, lore. No map or inventory to maintain. |
+| Full RPG | Characters, locations, items, plot threads, lore, the time. Who is where and who holds what. |
+| Characters + Narrative | Characters, plot threads, lore, the time. No map or inventory to maintain. |
+
+**The time.** Every new world has one entry called *Now*, holding the day ("Day 1", or a weekday or a date if you prefer) and the time of day. The narrator is always told it, and it is shown beside the session picker. When a reply uses a word about time, the reader is asked one small extra question, and the clock moves if the narration shows evening coming on or a night going by. A counted day moves on by itself when the time of day goes back round. A time that is only talked about ("come back at dawn") does not move it. A world made before this existed keeps no time until you press **Start keeping time** under *Time* in the record.
 
 Templates are plain data in `src/server/templates.ts`. Each field says whether the extractor may change it, whether it is a hard fact, and what happens when the story contradicts it.
 

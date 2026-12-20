@@ -144,7 +144,8 @@ function FieldEditor({
   const id = `field-${field}`;
   const notes = [/[.!?]$/.test(def.hint) ? def.hint : `${def.hint}.`];
   if (def.hard) notes.push("Established fact: the story is held to it.");
-  if (def.extract === false) notes.push("Edited by hand only.");
+  if (def.ownQuestion) notes.push("The story moves it on; correct it here if it goes wrong.");
+  else if (def.extract === false) notes.push("Edited by hand only.");
   const hint = <span className="field-hint">{notes.join(" ")}</span>;
 
   if (def.kind === "flag") {

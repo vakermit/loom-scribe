@@ -9,13 +9,15 @@ import { getTemplate } from "../server/templates.ts";
 import { norm } from "../server/util.ts";
 import { type BenchCase, CORPUS } from "./corpus.ts";
 import { LONG } from "./long.ts";
+import { TIME } from "./time.ts";
 import { UNTUNED } from "./untuned.ts";
 
 const template = getTemplate(SAMPLE_WORLD.templateId);
 
-export function sampleWorld(): { world: World; entities: EntityMap } {
+/** The benchmark's world. Its record has no Time entry unless `clock` asks for one: the corpus was written without it. */
+export function sampleWorld(clock = false): { world: World; entities: EntityMap } {
   const entities: EntityMap = new Map();
-  const changes = seedChanges(template, SAMPLE_WORLD.entities);
+  const changes = seedChanges(template, [...SAMPLE_WORLD.entities, ...(clock ? [{ type: "clock", name: "Now", data: { day: "Day 1", time_of_day: "afternoon" } }] : [])]);
   for (const c of changes) applyChange(entities, "bench", c, template);
   const world: World = {
     id: "bench",
@@ -32,8 +34,8 @@ export function sampleWorld(): { world: World; entities: EntityMap } {
 
 const byName = (entities: EntityMap, name: string) => [...entities.values()].find((e) => norm(e.name) === norm(name));
 
-function prepare(c: BenchCase) {
-  const { world, entities } = sampleWorld();
+function prepare(c: BenchCase, clock: boolean) {
+  const { world, entities } = sampleWorld(clock);
   for (const [name, field, raw] of c.setup ?? []) {
     const e = byName(entities, name);
     if (!e) throw new Error(`Bench case "${c.name}": unknown entity ${name}`);
@@ -57,12 +59,16 @@ function satisfied(exp: NonNullable<BenchCase["expect"]>[number], events: NewEve
   });
 }
 
-export async function runBench(options: { provider: Provider; model: string; verbose?: boolean }): Promise<boolean> {
+/**
+ * `clock` puts the Time entry in the record for every exchange, to see what the two extra questions cost the rest of
+ * the reading. `timeOnly` reads just the exchanges written for it.
+ */
+export async function runBench(options: { provider: Provider; model: string; verbose?: boolean; clock?: boolean; timeOnly?: boolean }): Promise<boolean> {
   if (!options.model) {
     console.error("No model chosen. Pick one in Settings, or pass --model <id>.");
     return false;
   }
-  console.log(`Reading ${CORPUS.length} sample exchanges with ${options.model}\n`);
+  console.log(`Reading ${options.timeOnly ? TIME.length : CORPUS.length} sample exchanges with ${options.model}${options.clock ? ", with the Time entry on record" : ""}\n`);
   let wanted = 0;
   let found = 0;
   let clashWanted = 0;
@@ -79,13 +85,20 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let untunedFound = 0;
   let untunedWrong = 0;
   let untunedMs = 0;
+  let timeWanted = 0;
+  let timeFound = 0;
+  let timeStill = 0;
+  let timeMoved = 0;
+  let timeExtra = 0;
 
-  for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
+  for (const c of options.timeOnly ? TIME : [...CORPUS, ...LONG, ...UNTUNED, ...TIME]) {
+    const timed = TIME.includes(c);
     const untuned = UNTUNED.includes(c);
-    const long = untuned || LONG.includes(c);
+    const long = timed || untuned || LONG.includes(c);
+    if (c === TIME[0]) console.log("\nDay and time of day");
     if (c === LONG[0]) console.log("\nLong replies from real play");
     if (c === UNTUNED[0]) console.log("\nLong replies the reader was never tuned on");
-    const { world, entities } = prepare(c);
+    const { world, entities } = prepare(c, timed || options.clock === true);
     const result = await runExtraction({ ...options, world, template, entities, userText: c.user, replyText: c.reply });
     if (!long) totalMs += result.ms;
     if (result.error) failed++;
@@ -96,7 +109,16 @@ export async function runBench(options: { provider: Provider; model: string; ver
     );
     const surplus = Math.max(0, result.events.length - hits.length);
     const falseClashes = Math.max(0, result.clashes.length - clashHits.length);
-    if (untuned) {
+    if (timed) {
+      // Only the clock is scored here. A quiet exchange that moves it is the mistake that matters: the narrator would be told the wrong hour.
+      const onClock = result.events.filter((ev) => entities.get(ev.change.entityId)?.type === "clock");
+      timeWanted += c.expect?.length ?? 0;
+      timeFound += hits.length;
+      if (!c.expect) {
+        timeStill++;
+        if (onClock.length > 0) timeMoved++;
+      } else timeExtra += onClock.filter((ev) => !(c.expect ?? []).some((exp) => satisfied(exp, [ev], entities))).length;
+    } else if (untuned) {
       untunedWanted += c.expect?.length ?? 0;
       untunedFound += hits.length;
       untunedMs += result.ms;
@@ -117,7 +139,11 @@ export async function runBench(options: { provider: Provider; model: string; ver
     });
     // In the untuned set every move, handover and arrival is listed, so a saved one that is not on the list is a mistake.
     // A character the reply names and the record lacks may fairly be added, and so may where that newcomer is.
-    if (untuned) untunedWrong += structural.filter((ev) => ev.change.op !== "create" && entities.has(ev.change.entityId) && !(c.expect ?? []).some((exp) => satisfied(exp, [ev], entities))).length;
+    // The clock, when it is on record, is scored by its own exchanges and is neither a move nor a handover.
+    if (untuned)
+      untunedWrong += structural.filter(
+        (ev) => ev.change.op !== "create" && entities.has(ev.change.entityId) && entities.get(ev.change.entityId)!.type !== "clock" && !(c.expect ?? []).some((exp) => satisfied(exp, [ev], entities)),
+      ).length;
     if (!long && !c.expect && !c.clash) {
       quiet++;
       if (structural.length === 0) quietClean++;
@@ -140,6 +166,11 @@ export async function runBench(options: { provider: Provider; model: string; ver
   }
 
   const pct = (a: number, b: number) => (b === 0 ? "n/a" : `${Math.round((100 * a) / b)}%`);
+  const clockLine = `Day and time of day:      ${timeFound}/${timeWanted} changes found (${pct(timeFound, timeWanted)}), ${timeExtra} wrong changes to the clock, clock moved in ${timeMoved} of ${timeStill} exchanges where time is only spoken of`;
+  if (options.timeOnly) {
+    console.log(`\n${clockLine}`);
+    return failed === 0;
+  }
   console.log(`\nExpected changes found:   ${found}/${wanted} (${pct(found, wanted)})`);
   console.log(`Conflicts caught:         ${clashFound}/${clashWanted} (${pct(clashFound, clashWanted)})`);
   console.log(`Unasked-for proposals:    ${extra} across ${CORPUS.length} exchanges`);
@@ -148,6 +179,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);
   console.log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
   console.log(`In untuned long replies:  ${untunedFound}/${untunedWanted} expected changes found (${pct(untunedFound, untunedWanted)}), ${untunedWrong} wrong moves or handovers saved, ${Math.round(untunedMs / UNTUNED.length)} ms a reading`);
+  console.log(clockLine);
   if (failed) console.log(`Readings that failed:     ${failed}`);
   console.log("\nExtra proposals are not always wrong; run with --verbose to read them.");
   return failed === 0;

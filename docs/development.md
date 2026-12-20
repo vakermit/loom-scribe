@@ -36,6 +36,7 @@ src/server/
   context.ts             what is sent to the model each turn
   chat.ts                one turn: narrate, tidy, read, rewrite, record, fold
   extract.ts             the reader: checklist schema, follow-up question, checks
+  clock.ts               the day and the time of day: one small question of its own
   slips.ts               model-free contradiction checks (colours, left and right)
   summary.ts             the running summary and its cap
   checkpoints.ts         saving and loading whole-world copies
@@ -72,6 +73,8 @@ bun run bench --model <model-id> --verbose
 ```
 
 Compare all of: expected changes found, conflicts caught, unasked-for proposals, quiet turns left alone, and needless rewrites. A change that finds one more handover and triples the unasked-for proposals is a loss.
+
+`bun run bench --time` reads only the exchanges written for the story's clock (`src/bench/time.ts`), and `--clock` runs everything with a clock on record, which should leave the other figures where they were.
 
 `bun run bench --recall --model <embedding-model-id>` measures something else: how often an earlier passage is found again by words, and by words and meaning. Its messages are in `src/bench/recall.ts`.
 

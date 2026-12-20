@@ -26,6 +26,8 @@ export class ScriptedProvider implements Provider {
   summaries: string[] = [];
   /** Raw answers to the narrow follow-up question about who is where and who holds what. Empty means "nothing to add". */
   secondLooks: string[] = [];
+  /** Answers to the question about the day and the time of day, asked when an exchange uses a word about time. Empty means "no change". */
+  clock: { time_of_day?: string; day?: string; quote?: string }[] = [];
   /** When set, every summary call fails with this message. */
   summaryError?: string;
   /** Milliseconds to wait before each streamed piece, so a test can stop the reply part-way. */
@@ -59,6 +61,7 @@ export class ScriptedProvider implements Provider {
       return this.summaries.shift() ?? "Earlier, things happened.";
     }
     if (req.messages[0]?.content.startsWith("You check a story's record")) return this.secondLooks.shift() ?? "{}";
+    if (req.messages[0]?.content.startsWith("You keep the clock")) return JSON.stringify(this.clock.shift() ?? {});
     const next = this.extraction.shift() ?? {};
     return typeof next === "string" ? next : JSON.stringify(checklist(next as Script));
   }

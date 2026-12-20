@@ -17,6 +17,8 @@ export interface FieldDef {
   lines?: boolean;
   /** true: extractor may change it. "once": extractor may fill it while empty. false: edited by hand only. */
   extract?: boolean | "once";
+  /** Off the checklist, yet kept up from the story by a question of its own: the day and the time of day. */
+  ownQuestion?: boolean;
   /** An established fact. Implies extract "once"; a differing statement in the story is a clash, never a change. */
   hard?: boolean;
   /** What to do when the story conflicts with this field. Defaults to "regenerate" for hard fields, else "remind". */

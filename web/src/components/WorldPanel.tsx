@@ -199,16 +199,29 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                     Delete type
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => {
-                    setAdding(adding === type ? null : type);
-                    setNewName("");
-                  }}
-                >
-                  {adding === type ? "Cancel" : "+ Add"}
-                </button>
+                {type === "clock" ? (
+                  // One clock to a world. A world made before the Time entry existed has none until it is started here.
+                  group.length === 0 && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => void onChanges([{ op: "create", entityId: "", type, name: "Now", data: { day: "Day 1" } }]).then((events) => setOpenId(events[0]?.change.entityId ?? null))}
+                    >
+                      Start keeping time
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => {
+                      setAdding(adding === type ? null : type);
+                      setNewName("");
+                    }}
+                  >
+                    {adding === type ? "Cancel" : "+ Add"}
+                  </button>
+                )}
               </span>
             </header>
             {type === "character" && outcome && (
@@ -263,7 +276,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                 </button>
               </form>
             )}
-            {group.length === 0 && adding !== type && <p className="muted">None yet.</p>}
+            {group.length === 0 && adding !== type && <p className="muted">{type === "clock" ? "The day and the time of day are not being kept for this world." : "None yet."}</p>}
             <ul className="entity-list">
               {group.map((e) => (
                 <li key={e.id}>

@@ -30,7 +30,7 @@ import { setCustomTypes,
   setSummary,
   updateWorld,
 } from "./store.ts";
-import { MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
+import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
@@ -184,6 +184,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
           return worldView(world.id);
         }
         const world = createWorld(db, { name: b.name, templateId: b.templateId, premise: b.premise, style: b.style });
+        const template = templateOf(world);
+        recordEvents(db, world.id, template, seedChanges(template, [CLOCK_SEED]).map((change) => ({ change, source: "seed" as const })));
         createSession(db, world.id);
         return worldView(world.id);
       },

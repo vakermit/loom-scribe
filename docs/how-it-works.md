@@ -102,6 +102,22 @@ Small models miss things in long replies. After the first reading, Loom Scribe a
 
 Each answer must come with a quote from the exchange, and only an answer that differs from the record counts. The follow-up is a second, much smaller call, and it runs on a minority of turns. If it fails, the first reading stands.
 
+### The clock
+
+The day and the time of day live in one entry, *Now*, that the narrator is always shown. They are not on the checklist. The first version put them there, and in the one benchmark run made that way the rest of the reading came out slightly lower on every count. One run cannot tell that from chance, but there was no reason to risk it: who is where matters more than what hour it is.
+
+So the clock has a question of its own (`src/server/clock.ts`), asked only when the exchange uses a word about time. The model is shown the recorded day and time of day and the exchange, and answers with three things in this order: the words of the narration that show the time, the part of the day, and the day. The order matters. Asked for the hour first, a 12B model answered "evening" and then quoted "It was full night".
+
+The answer moves the clock only if:
+
+- it differs from the record;
+- the quoted words are in the exchange, outside anybody's speech (`"Come back at dawn," she said` is talk about a time);
+- the quote is not a length of time or another day's ("all morning", "since last night").
+
+Two things are done in code and not left to the model. If the quoted words name exactly one part of the day, that is the answer, whatever the model chose: it quoted "Dawn." and answered "morning". And if the time of day has gone back round, from night to morning, and the model left the day alone, a counted day moves on by one. Small models report the morning and forget the night: 1 of 3 day changes found before this rule.
+
+Changes to the clock show as chips under the reply like any others, and Undo takes them back.
+
 ### 4. Checking the reading
 
 The model's answer is a proposal. Before anything is recorded it goes through checks that use no model:

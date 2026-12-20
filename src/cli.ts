@@ -49,7 +49,7 @@ Usage:
   loom-scribe doctor [--port 4747] [--data <dir>]
   loom-scribe setup  [--data <dir>] [--yes]
   loom-scribe serve  [--port 4747] [--data <dir>]
-  loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--data <dir>]
+  loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--time] [--clock] [--data <dir>]
   loom-scribe bench  --recall [--model <embedding model id>]
 
 start   Start the app in the background. With LM Studio, also start its server and load the
@@ -322,7 +322,7 @@ if (command === "serve") {
   const model = flag("model") || saved.extractModel || saved.chatModel;
   const provider = createProvider(flag("base-url") ? "openai-compatible" : saved.provider, { baseUrl, apiKey: saved.apiKey });
   if (has("recall")) process.exit((await runRecallBench({ provider, model: flag("model") ?? saved.embedModel })) ? 0 : 1);
-  const ok = await runBench({ provider, model, verbose: rest.includes("--verbose") });
+  const ok = await runBench({ provider, model, verbose: rest.includes("--verbose"), clock: has("clock"), timeOnly: has("time") });
   process.exit(ok ? 0 : 1);
 } else {
   console.log(command === "--version" || command === "version" ? `Loom Scribe ${VERSION}` : HELP);

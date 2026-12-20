@@ -37,6 +37,20 @@ Both wrong ones came from a single reply, in which the keeper goes upstairs and 
 
 **Reading a long reply in pieces does not help.** It seemed likely that a small model would miss less if a long reply were split at a paragraph break and each part read by itself. Tried on these ten replies: read whole, 14 of 16 found and 6 structural changes saved that were not on the list (a count that includes fair additions, such as a character the reply introduces); in two halves, 13 of 16 and 9; in three parts, 13 of 16 and 9, at twice the time. A part read without what came before it loses who is where, and the reader guesses. Replies are read whole.
 
+## Day and time of day
+
+`bun run bench --time` reads fifteen exchanges written for the clock (`src/bench/time.ts`), with Day 1, afternoon on record. In eight the narration moves the time on, twice across a night and once by three days. In seven a time is only spoken of, remembered, planned for or given as a length of time.
+
+| Model | Changes found | Wrong changes to the clock | Clock moved when time was only spoken of |
+| --- | --- | --- | --- |
+| `mn-violet-lotus-12b` (Q4_K_M) | 10/10 | 0 | 0/7 |
+
+These exchanges are tuned on. They were written before the first run, which found 7 of 10 with the clock on the checklist, and three things were then changed with them in view: the clock got a question of its own, the question asks for the quoted words before the hour, and the day moves on in code when a night passes. Read the row as "it works on plain cases", not as a rate to expect in play. One real miss turned up outside them: in the main corpus a reply says a key had been in a pocket "all morning", and the clock went to morning. That is now refused in code and is the seventh still exchange here.
+
+`bun run bench --clock` runs the whole benchmark with the clock on record, to check that keeping it costs the rest of the reading nothing. On the 12B: 30/32 changes, 8/9 conflicts, 11/11 quiet turns, 8/8 and 14/16 in the long replies, the same as without it. The reader's own prompt is identical either way, and a test holds it to that.
+
+The narrator does follow the clock. With the sample world's clock set to night, 7 of 8 replies to "I go to the window and look out at the sea" wrote of darkness, night or stars, against 4 of 8 with no clock and 3 of 8 with the clock at noon.
+
 ## Finding an earlier passage again
 
 Not about reading for changes, but measured the same way: `bun run bench --recall --model <embedding-model-id>`. Twenty things a player might say many turns later are compared with the 140 passages of narration in this benchmark, all from one story in one place, so that many share the same few words. Eight messages name a scene in its own words, eight speak of it in other words ("Was there a bed?" for a passage about a cot), and four are about nothing that was told. Up to three passages come back, within 350 tokens.

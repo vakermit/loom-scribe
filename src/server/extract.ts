@@ -1,4 +1,5 @@
 import type { Clash, Entity, FieldDef, FieldValue, Template, World } from "../shared/types.ts";
+import { buildClockLook, parseClockLook } from "./clock.ts";
 import { mentionedIn, renderEntity, sceneOf } from "./context.ts";
 import { type EntityMap, type NewEvent, applyChange, displayValue, isEmpty } from "./events.ts";
 import type { ChatRequest, Provider } from "./providers/types.ts";
@@ -64,6 +65,9 @@ interface Slot {
   field?: string;
   def?: FieldDef;
 }
+
+/** Types the checklist never asks about and so never shows: background, and the clock, which has a question of its own. */
+const UNREAD = new Set(["lore", "clock"]);
 
 const asksHow = (def: FieldDef) => def.kind === "ref" && !def.hard && clashPolicy(def) !== "ignore";
 
@@ -152,7 +156,7 @@ export function buildChecklist(template: Template, entities: EntityMap): { slots
     }
   }
 
-  const everyone = [...entities.values()].filter((e) => e.type !== "lore").map((e) => e.name);
+  const everyone = [...entities.values()].filter((e) => !UNREAD.has(e.type)).map((e) => e.name);
   if (everyone.length > 0 && fieldNames.size > 0) {
     add(
       { key: "contradictions", type: "" },
@@ -186,9 +190,9 @@ export function buildExtractionRequest(input: {
   for (const e of [scene.location, ...scene.present, ...scene.items]) if (e) detailed.set(e.id, e);
   for (const e of entities.values()) if (e.type === "plot_thread" && e.data.status !== "resolved") detailed.set(e.id, e);
   for (const e of mentionedIn(`${userText}\n${replyText}`, entities, new Set(detailed.keys()))) detailed.set(e.id, e);
-  const others = [...entities.values()].filter((e) => !detailed.has(e.id) && e.type !== "lore");
+  const others = [...entities.values()].filter((e) => !detailed.has(e.id) && !UNREAD.has(e.type));
   const record = [
-    ...[...detailed.values()].filter((e) => e.type !== "lore").map((e) => renderEntity(e, template, entities, "full", true)),
+    ...[...detailed.values()].filter((e) => !UNREAD.has(e.type)).map((e) => renderEntity(e, template, entities, "full", true)),
     others.length > 0 ? `Also on record: ${others.map((e) => `${e.name} (${e.type})`).join(", ")}` : "",
   ]
     .filter(Boolean)
@@ -836,6 +840,18 @@ export async function runExtraction(input: {
       }
     }
     const resolved = resolveExtraction({ ...input, raw: reading });
+    // The clock is asked about apart from everything else: see clock.ts for why.
+    const clockLook = buildClockLook(input);
+    if (clockLook) {
+      try {
+        const answer = await input.provider.chat(clockLook.request, input.signal);
+        raw += `\n${answer}`;
+        resolved.events.push(...parseClockLook(answer, clockLook.clock, clockLook.options, input.userText, input.replyText));
+      } catch (err) {
+        // The story can go on without knowing the hour.
+        if (input.signal?.aborted) throw err;
+      }
+    }
     return { ...resolved, raw, ms: Math.round(performance.now() - started) };
   } catch (err) {
     if (input.signal?.aborted) throw err;

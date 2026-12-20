@@ -1,13 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { CORPUS } from "../src/bench/corpus.ts";
 import { LONG } from "../src/bench/long.ts";
+import { TIME } from "../src/bench/time.ts";
 import { UNTUNED } from "../src/bench/untuned.ts";
 import { sampleWorld } from "../src/bench/run.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { norm } from "../src/server/util.ts";
 
 const template = getTemplate("full-rpg");
-const { entities } = sampleWorld();
+const { entities } = sampleWorld(true);
 const byName = (name: string) => [...entities.values()].find((e) => norm(e.name) === norm(name));
 
 /** Problems with one case, as readable strings, so a failure names the case and the fault. */
@@ -24,7 +25,7 @@ function problems(): string[] {
     return def;
   };
 
-  for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
+  for (const c of [...CORPUS, ...LONG, ...UNTUNED, ...TIME]) {
     for (const [entity, name, value] of c.setup ?? []) {
       const def = field(`${c.name} setup`, entity, name);
       if (def?.kind === "ref" && !byName(value)) out.push(`${c.name} setup: "${value}" is not an entity`);
@@ -39,7 +40,8 @@ function problems(): string[] {
         continue;
       }
       const def = field(`${c.name} expect`, exp.entity, exp.field);
-      if (def?.extract === false) out.push(`${c.name} expect: "${exp.field}" is never extracted`);
+      // The clock is kept by a question of its own, so its fields are off the checklist and still expected to change.
+      if (def?.extract === false && byName(exp.entity)?.type !== "clock") out.push(`${c.name} expect: "${exp.field}" is never extracted`);
       if (def?.keyRefType && exp.key && !byName(exp.key)) out.push(`${c.name} expect: key "${exp.key}" is not an entity`);
       if (def?.kind === "ref" && exp.value && !byName(exp.value)) out.push(`${c.name} expect: "${exp.value}" is not an entity`);
     }
@@ -59,7 +61,7 @@ describe("bench corpus", () => {
   });
 
   test("every case has a first-person player line and a reply", () => {
-    for (const c of [...CORPUS, ...LONG, ...UNTUNED]) {
+    for (const c of [...CORPUS, ...LONG, ...UNTUNED, ...TIME]) {
       expect(c.user).toMatch(/\bI\b/);
       expect(c.reply.length).toBeGreaterThan(0);
     }

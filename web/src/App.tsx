@@ -396,6 +396,8 @@ export function App() {
   }
 
   const player = view?.entities.find((e) => e.id === view.world.playerId);
+  const clock = view?.entities.find((e) => e.type === "clock");
+  const storyTime = clock ? [clock.data.day, clock.data.time_of_day].filter((v) => typeof v === "string" && v.trim()).join(", ") : "";
   // Who could be asked to answer next: every character but the player's own, those in the scene first.
   const presence = view?.template.presence;
   const cast = (view?.entities ?? [])
@@ -475,6 +477,12 @@ export function App() {
             <option value={MANAGE}>Manage sessions…</option>
           </select>
         </label>
+
+        {storyTime && (
+          <span className="story-time" title="The story's clock. The narrator is told it, and it moves when the story does. Change it under Time in the record.">
+            {storyTime}
+          </span>
+        )}
 
         <span className="spacer" />
 

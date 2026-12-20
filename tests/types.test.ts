@@ -28,7 +28,7 @@ const add = async (t: Awaited<ReturnType<typeof sampleApp>>, type: string, name:
 describe("a world's own entity types", () => {
   test("a type is built from what was entered and listed after the built-in ones", async () => {
     const { view } = await setup();
-    expect(Object.keys(view.template.types)).toEqual(["character", "location", "item", "plot_thread", "lore", "faction"]);
+    expect(Object.keys(view.template.types)).toEqual(["character", "location", "item", "plot_thread", "lore", "clock", "faction"]);
     const def = view.template.types.faction;
     expect(def).toMatchObject({ label: "Faction", plural: "Factions", custom: true, always: true, discover: false, brief: ["leader", "standing_with_tom"] });
     expect(def.fields.leader).toMatchObject({ kind: "text", label: "Leader", hint: "Who gives the orders", extract: true });
