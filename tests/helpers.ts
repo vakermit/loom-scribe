@@ -32,12 +32,24 @@ export class ScriptedProvider implements Provider {
   streamDelayMs = 0;
   /** When set, `forward` answers with this instead of a canned JSON reply. */
   forwardResponse?: (path: string, body: any) => Response;
+  /** When set, the provider can embed: each text becomes whatever vector this returns. */
+  embedding?: (text: string) => number[];
+  /** When set, every embedding call fails with this message. */
+  embedError?: string;
+  embedCalls: string[][] = [];
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
 
   async listModels(): Promise<ModelInfo[]> {
     return [{ id: "test-model" }];
+  }
+
+  async embed(_model: string, texts: string[]): Promise<number[][]> {
+    this.embedCalls.push(texts);
+    if (this.embedError) throw new Error(this.embedError);
+    if (!this.embedding) throw new Error("No embedding model is loaded");
+    return texts.map(this.embedding);
   }
 
   async chat(req: ChatRequest): Promise<string> {

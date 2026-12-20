@@ -27,6 +27,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [apiKey, setApiKey] = useState("");
   const [chatModel, setChatModel] = useState(settings.chatModel);
   const [extractModel, setExtractModel] = useState(settings.extractModel);
+  const [embedModel, setEmbedModel] = useState(settings.embedModel);
   const [proxyWorldId, setProxyWorldId] = useState(settings.proxyWorldId);
   const [models, setModels] = useState<ModelInfo[] | null>(null);
   const [modelError, setModelError] = useState("");
@@ -40,7 +41,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const loadModels = useCallback(async () => {
     setModelError("");
     try {
-      setModels((await api.models()).filter(isChatModel));
+      setModels(await api.models());
     } catch (err) {
       setModels(null);
       setModelError(errorText(err));
@@ -73,7 +74,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
 
   const saveConnection = (reload: boolean) =>
     act(async () => {
-      const patch: SettingsPatch = { provider, baseUrl: baseUrl.trim(), chatModel, extractModel, proxyWorldId };
+      const patch: SettingsPatch = { provider, baseUrl: baseUrl.trim(), chatModel, extractModel, embedModel, proxyWorldId };
       if (apiKey) patch.apiKey = apiKey;
       onSettings(await api.saveSettings(patch));
       setApiKey("");
@@ -99,16 +100,20 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
       onImported(await api.importWorld(bundle));
     });
 
-  const modelSelect = (id: string, value: string, onChange: (v: string) => void, emptyLabel: string) =>
+  // LM Studio says which models make embeddings. Where a server does not, every model is offered for every job.
+  const sorted = models?.some((m) => m.kind);
+  const modelSelect = (id: string, value: string, onChange: (v: string) => void, emptyLabel: string, embeddings = false) =>
     models ? (
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{emptyLabel}</option>
         {value && !models.some((m) => m.id === value) && <option value={value}>{value} (not listed)</option>}
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {modelLabel(m)}
-          </option>
-        ))}
+        {models
+          .filter((m) => !sorted || isChatModel(m) !== embeddings)
+          .map((m) => (
+            <option key={m.id} value={m.id}>
+              {modelLabel(m)}
+            </option>
+          ))}
       </select>
     ) : (
       <input id={id} type="text" value={value} placeholder="model id" onChange={(e) => onChange(e.target.value)} />
@@ -208,6 +213,15 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 {modelSelect("extract-model", extractModel, setExtractModel, "(same as chat model)")}
                 <span className="field-hint">Reads each reply for changes. A small fast model keeps turns quick.</span>
               </div>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="embed-model">
+                Recall model
+              </label>
+              {modelSelect("embed-model", embedModel, setEmbedModel, "(none: recall matches words only)", true)}
+              <span className="field-hint">
+                An embedding model, such as nomic-embed-text. With one chosen, an earlier scene comes back when the player speaks of it in other words too.
+              </span>
             </div>
             <label className="field">
               <span className="field-label">World for the proxy endpoint</span>

@@ -14,7 +14,8 @@ import {
   setCorrections,
   updateMessage,
 } from "./store.ts";
-import { recall, recallBudget } from "./recall.ts";
+import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
+import { similarities } from "./embeddings.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
@@ -343,11 +344,25 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     const folded = stored.slice(0, stored.length - history.length);
     const leftOut = history.slice(0, ctx.debug.historyDropped);
     const unseen = [...folded, ...leftOut].filter((m) => m.role === "assistant").map((m) => m.content);
-    const found = recall(unseen, userText, { maxTokens: recallBudget(world.settings.contextLength) });
+    // By meaning as well as by words when an embedding model is chosen. If it cannot be reached the turn goes on with words alone.
+    let similarity: number[] | undefined;
+    let recallNote: string | undefined;
+    const parts = allPieces(unseen);
+    if (config.embedModel && parts.length >= MIN_FOR_MEANING) {
+      try {
+        similarity = await similarities({ db, provider, model: config.embedModel, worldId: world.id, pieces: parts, query: userText, signal });
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        recallNote = `Recall matched words only: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    }
+    const found = recall(unseen, userText, { maxTokens: recallBudget(world.settings.contextLength), similarity });
+    if (recallNote) ctx.debug.recallNote = recallNote;
     if (found.length > 0) {
       told.recalled = found.map((p) => p.text);
       ctx = assembleContext({ ...told, corrections: session.corrections });
       ctx.debug.recalled = found;
+      if (recallNote) ctx.debug.recallNote = recallNote;
     }
   }
   const debug = ctx.debug;

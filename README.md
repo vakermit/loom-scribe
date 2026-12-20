@@ -139,4 +139,4 @@ The source is public, but this is not an open source licence in the OSI sense: i
 
 ## Not yet
 
-Retrieval by meaning (recall matches words, not ideas), a tree view of branches, and multi-user play.
+A tree view of branches, and multi-user play.

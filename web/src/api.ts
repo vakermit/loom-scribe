@@ -34,6 +34,7 @@ export interface SettingsPatch {
   apiKey?: string;
   chatModel?: string;
   extractModel?: string;
+  embedModel?: string;
   proxyWorldId?: string;
 }
 

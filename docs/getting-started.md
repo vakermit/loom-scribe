@@ -34,7 +34,7 @@ To do it by hand instead: `bun install`, `bun run build`, and then `bun src/cli.
 | Command | What it does |
 | --- | --- |
 | `loom-scribe open` | Starts the app if it is not running, and opens it in your browser. |
-| `loom-scribe start` | Starts the app in the background at http://localhost:4747. With LM Studio it also starts LM Studio's server and loads the chosen model, if they are not already up. `--no-model` leaves the model server alone. |
+| `loom-scribe start` | Starts the app in the background at http://localhost:4747. With LM Studio it also starts LM Studio's server and loads the chosen models (chat, reader, and the recall model if one is set), if they are not already up. `--no-model` leaves the model server alone. |
 | `loom-scribe stop` | Stops the app and undoes what `start` did: it unloads the models `start` loaded and stops LM Studio's server if `start` was what started it. Anything that was already running is left running. `--keep-model` leaves the models too. |
 | `loom-scribe status` | Says whether the app is running, and where. |
 | `loom-scribe doctor` | Checks Bun, the build, the data folder, the port, LM Studio, the models on disk, and whether the chosen model is loaded with enough context for your worlds. Each problem comes with what to do about it. Exits non-zero when something has to be fixed. |

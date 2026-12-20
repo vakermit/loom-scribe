@@ -201,6 +201,8 @@ export interface DoctorInput {
   baseUrl: string;
   chatModel: string;
   extractModel: string;
+  /** The embedding model for recall by meaning, or empty. */
+  embedModel?: string;
   /** Model ids the server offers, or undefined when it does not answer. */
   served?: string[];
   lmsFound: boolean;
@@ -269,7 +271,7 @@ export function diagnose(d: DoctorInput): Check[] {
   }
 
   const known = (id: string) => d.onDisk.some((m) => m.key === id) || d.loaded.some((m) => m.key === id) || (d.served ?? []).includes(id);
-  const checkModel = (role: string, id: string) => {
+  const checkModel = (role: string, id: string, sized = true) => {
     const canList = d.served !== undefined || (lmStudio && d.lmsFound);
     if (canList && !known(id)) {
       out.push({ level: "fail", title: `The ${role} model "${id}" is not available`, fix: "Choose another in Settings, or download it in LM Studio" });
@@ -278,14 +280,14 @@ export function diagnose(d: DoctorInput): Check[] {
     const mem = d.loaded.find((m) => m.key === id);
     if (!lmStudio || !d.lmsFound) out.push({ level: canList ? "ok" : "info", title: `${role[0]!.toUpperCase()}${role.slice(1)} model: ${id}` });
     else if (!mem && !d.running) out.push({ level: "info", title: `The ${role} model "${id}" is on disk and not loaded`, fix: "loom-scribe start will load it" });
-    else if (!mem) out.push({ level: "warn", title: `The ${role} model "${id}" is not loaded`, fix: `Run: lms load ${id} -c ${d.worldContext}` });
-    else if (mem.contextLength !== undefined && mem.contextLength < d.worldContext)
+    else if (!mem) out.push({ level: "warn", title: `The ${role} model "${id}" is not loaded`, fix: sized ? `Run: lms load ${id} -c ${d.worldContext}` : `Run: lms load ${id}` });
+    else if (sized && mem.contextLength !== undefined && mem.contextLength < d.worldContext)
       out.push({
         level: "warn",
         title: `The ${role} model is loaded with a context of ${mem.contextLength} tokens, and a world is set to ${d.worldContext}`,
         fix: `Reload it with: lms load ${id} -c ${d.worldContext}   or lower the world's context length in Settings`,
       });
-    else out.push({ level: "ok", title: `${role[0]!.toUpperCase()}${role.slice(1)} model "${id}" is loaded${mem.contextLength ? ` (context ${mem.contextLength})` : ""}` });
+    else out.push({ level: "ok", title: `${role[0]!.toUpperCase()}${role.slice(1)} model "${id}" is loaded${sized && mem.contextLength ? ` (context ${mem.contextLength})` : ""}` });
   };
   if (!d.chatModel) {
     const pick = llms[0];
@@ -296,6 +298,15 @@ export function diagnose(d: DoctorInput): Check[] {
     });
   } else checkModel("chat", d.chatModel);
   if (d.extractModel && d.extractModel !== d.chatModel) checkModel("reader", d.extractModel);
+  if (d.embedModel) checkModel("recall", d.embedModel, false);
+  else if (lmStudio && d.lmsFound) {
+    const have = d.onDisk.filter((m) => m.type === "embedding");
+    out.push({
+      level: "info",
+      title: "No recall model is chosen, so earlier scenes are recalled by matching words only",
+      fix: have.length > 0 ? `To recall by meaning too, choose one in Settings. On disk: ${have.map((m) => m.key).join(", ")}` : "To recall by meaning too, download an embedding model in LM Studio (nomic-embed-text is small) and choose it in Settings",
+    });
+  }
   return out;
 }
 

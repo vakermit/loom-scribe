@@ -160,7 +160,7 @@ for await (const chunk of res.body!) {
 | --- | --- | --- |
 | `GET /api/health` | | `{ ok, version }` |
 | `GET /api/settings` | | The connection settings, with `hasApiKey` in place of the key |
-| `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `proxyWorldId` | The settings |
+| `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `embedModel`, `proxyWorldId` | The settings |
 | `GET /api/models` | | `{ models }` from the model server |
 
 The API key is write-only: it can be set, and it is never returned.

@@ -53,6 +53,20 @@ export class OpenAICompatProvider implements Provider {
     return (body.data ?? []).map((m) => ({ id: m.id }));
   }
 
+  async embed(model: string, texts: string[], signal?: AbortSignal): Promise<number[][]> {
+    const out: number[][] = [];
+    for (let i = 0; i < texts.length; i += 32) {
+      const res = await this.request(this.url("/embeddings"), { method: "POST", body: JSON.stringify({ model, input: texts.slice(i, i + 32) }), signal });
+      if (!res.ok) throw new HttpError(502, `Model server answered ${res.status} when asked for embeddings: ${(await res.text()).slice(0, 200)}`);
+      const body = (await res.json()) as { data?: { index?: number; embedding: number[] }[] };
+      const data = [...(body.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+      if (data.length !== Math.min(32, texts.length - i) || data.some((d) => !Array.isArray(d.embedding) || d.embedding.length === 0))
+        throw new HttpError(502, `"${model}" did not return embeddings. Is it an embedding model?`);
+      out.push(...data.map((d) => d.embedding));
+    }
+    return out;
+  }
+
   private async post(req: ChatRequest, stream: boolean, signal?: AbortSignal): Promise<Response> {
     const res = await this.request(this.url("/chat/completions"), {
       method: "POST",

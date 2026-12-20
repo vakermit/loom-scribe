@@ -140,15 +140,22 @@ When a turn could not fit all of its chat history, the oldest messages are folde
 
 A summary keeps the thread and loses the wording. So when the narrator can no longer see part of the session, either because it was folded into the summary or because it was left out for room, your newest message is compared with what the narrator wrote back then. Up to three passages that bear on it are put back into the system prompt, word for word and in story order, under **Already told**, with a line saying that every name, number and event in them stands as written.
 
-- No model is involved. The narrator's earlier replies are cut into pieces of a paragraph or two and scored with BM25 against the words of your message. A piece must share two content words with it, or one that is rare in the session: sharing "lamp" in a story about a lighthouse proves nothing.
+- By default no model is involved. The narrator's earlier replies are cut into pieces of a paragraph or two and scored with BM25 against the words of your message. A piece must share two content words with it, or one that is rare in the session: sharing "lamp" in a story about a lighthouse proves nothing.
 - Only the narrator's text is brought back, never your own lines, which are in your voice and not the story's.
 - It costs at most 6% of the context, between 120 and 350 tokens.
-- It matches words, not meaning. "The hive" finds the scene with the hive; "the bees' house" does not. Word endings are trimmed for English only.
+- Matching words finds "the hive" and misses "the bees' house". Word endings are trimmed for English only.
+- With a **recall model** chosen in Settings, meaning is compared as well. Each piece is turned into a vector by the embedding model, once, and kept in the database; your message is embedded on each turn (a few milliseconds) and compared with all of them. A piece's score is how far it stands out from the others in closeness, plus its word score, so a passage can come back for its words, for its meaning, or for both. The Debug tab says which. This needs at least eight pieces to compare; before that, words alone decide.
+- The vectors are made from your story's text and stay in your database. They are removed with the world, and are not part of an export: an imported world makes its own.
+- If the embedding model cannot be reached, the turn goes on with words alone and the Debug tab says why.
 - The Debug tab lists what was recalled on a turn. A world setting turns it off.
 
 How the passages are shown matters. Three ways were tried on a 12B model, 24 replies each from the same three sessions, asking for a ship's name, home port and crew that the narrator had given eight turns earlier. Under a heading that only said the passages were from earlier, 68 of the 72 details came back right. Worded as settled fact and placed last before the writing rules, 72 of 72. Placed beside the newest message instead, 48 of 72. The second is what Loom Scribe does.
 
 How much recall helps at all was checked once, on a 12B model with the context cut to 2,500 tokens so that early replies dropped out. The narrator was asked to name a ship, seven unrelated turns followed, and it was asked for the name again. Five sessions each way: with recall the same name came back in 3, without it in none. That is a small sample, and recall is no guarantee: in one session the passage was put back in front of the model and it made up another name all the same. The running summary had kept the name in 2 of the 10 sessions.
+
+Recall by meaning was measured twice with `nomic-embed-text-v1.5`. On the recall benchmark (`loom-scribe bench --recall`: 20 messages against the 140 passages of the benchmark's own narration) words alone found 8 of 8 scenes named in their own words and 4 of 8 spoken of in other words; with meaning added, 8 of 8 and 6 of 8. And through the whole turn on a 12B model, three sessions, asking for "a vessel that sank in front of you" eleven turns after the narrator had told of a wreck in words the question shares none of: by words the passage came back in 0 of 12 replies and the ship was named right in 4 (the summary had kept it in one session); with the recall model, in 8 of 12 and 8.
+
+Two limits. A message about nothing that was told still brings passages back, because some passage is always the closest: three for each of four such messages in the benchmark, against two or so by words alone. It costs the same small budget and no more. And a bar set high enough to stop that was tried and dropped: it looked right on 140 passages and then missed the one that mattered in a real session of 34.
 
 The summary carries the thread of the story. It is written by the extraction model (the chat model unless you set another), it is short, and it loses detail. Facts that must survive belong in the record, which is why the two are kept apart.
 

@@ -73,6 +73,8 @@ bun run bench --model <model-id> --verbose
 
 Compare all of: expected changes found, conflicts caught, unasked-for proposals, quiet turns left alone, and needless rewrites. A change that finds one more handover and triples the unasked-for proposals is a loss.
 
+`bun run bench --recall --model <embedding-model-id>` measures something else: how often an earlier passage is found again by words, and by words and meaning. Its messages are in `src/bench/recall.ts`.
+
 Cases live in `src/bench/corpus.ts` (short exchanges) and `src/bench/long.ts` (long replies from real play, scored apart). A case is an exchange in the sample world plus what a careful reader should record:
 
 ```ts

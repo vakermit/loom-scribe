@@ -334,8 +334,14 @@ export function DebugPanel({
             <dt>Recalled</dt>
             <dd>
               {debug.recalled.length} earlier {debug.recalled.length === 1 ? "passage" : "passages"} shown to the narrator again:{" "}
-              {debug.recalled.map((p) => `“${p.text.slice(0, 70).trim()}…”`).join(" ")}
+              {debug.recalled.map((p) => `“${p.text.slice(0, 70).trim()}…”${p.by ? ` (by ${p.by === "both" ? "words and meaning" : p.by})` : ""}`).join(" ")}
             </dd>
+          </>
+        )}
+        {debug.recallNote && (
+          <>
+            <dt>Recall</dt>
+            <dd>{debug.recallNote}</dd>
           </>
         )}
         {debug.nudged && (

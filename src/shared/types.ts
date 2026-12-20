@@ -211,7 +211,9 @@ export interface TurnDebug {
   };
   regenerated?: { reason: string; previous: string };
   /** Passages from earlier in the session that were put back in front of the narrator this turn. */
-  recalled?: { text: string; score: number }[];
+  recalled?: { text: string; score: number; by?: "words" | "meaning" | "both" }[];
+  /** Why recall by meaning was not used on this turn, when it was asked for. */
+  recallNote?: string;
   /** This turn carried the request to let something give, because the player had asked three questions running. */
   nudged?: boolean;
   /** Why: three questions running ("press"), or a message that held back ("lead"). */
@@ -237,6 +239,8 @@ export interface AppSettings {
   chatModel: string;
   /** Empty means use the chat model. A small fast model here keeps extraction from slowing the story. */
   extractModel: string;
+  /** An embedding model for recall by meaning. Empty means recall matches words only. */
+  embedModel: string;
 }
 
 export interface ModelInfo {

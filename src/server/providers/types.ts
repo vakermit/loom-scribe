@@ -26,6 +26,8 @@ export interface Provider {
    * The provider adds it to requests itself; callers use it to leave room in the context. Optional.
    */
   reasoningAllowance?(model: string): number;
+  /** One vector per text, from an embedding model. Optional: without it, recall matches words only. */
+  embed?(model: string, texts: string[], signal?: AbortSignal): Promise<number[][]>;
   /** Sends an OpenAI-format request through unchanged, for the proxy endpoint. */
   forward(path: string, init: { method: string; body?: string; signal?: AbortSignal }): Promise<Response>;
 }

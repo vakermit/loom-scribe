@@ -79,6 +79,15 @@ CREATE TABLE IF NOT EXISTS checkpoints (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS checkpoints_world ON checkpoints(world_id, created_at);
+
+-- Vectors for recall by meaning, one per piece of narration, keyed by a hash of the text. Derived: safe to empty.
+CREATE TABLE IF NOT EXISTS embeddings (
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  model TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  vector BLOB NOT NULL,
+  PRIMARY KEY (world_id, model, hash)
+);
 `;
 
 export function openDb(path: string): DB {

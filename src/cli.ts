@@ -2,6 +2,7 @@
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { runBench } from "./bench/run.ts";
+import { runRecallBench } from "./bench/recall.ts";
 import {
   type RunState,
   Lms,
@@ -49,6 +50,7 @@ Usage:
   loom-scribe setup  [--data <dir>] [--yes]
   loom-scribe serve  [--port 4747] [--data <dir>]
   loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--data <dir>]
+  loom-scribe bench  --recall [--model <embedding model id>]
 
 start   Start the app in the background. With LM Studio, also start its server and load the
         chosen model if they are not already up (--no-model leaves the model server alone).
@@ -109,6 +111,13 @@ async function bringUpModels(): Promise<Pick<RunState, "lmsServerStarted" | "mod
     console.log(`Loading ${key} with a context of ${context} tokens`);
     const result = await lms.load(key, context);
     if (result.code === 0) done.modelsLoaded.push(key);
+    else console.log(`  It did not load: ${result.out.trim().split("\n").at(-1) ?? "no reason given"}`);
+  }
+  // The recall model is small and keeps its own context length.
+  if (config.embedModel && !loaded.has(config.embedModel)) {
+    console.log(`Loading ${config.embedModel} for recall`);
+    const result = await lms.load(config.embedModel);
+    if (result.code === 0) done.modelsLoaded.push(config.embedModel);
     else console.log(`  It did not load: ${result.out.trim().split("\n").at(-1) ?? "no reason given"}`);
   }
   return done;
@@ -198,7 +207,7 @@ async function doctor(): Promise<boolean> {
   } catch {
     dataWritable = false;
   }
-  const config = dataWritable ? getProviderConfig(openDb(dbPath)) : { provider: "lmstudio", baseUrl: "http://localhost:1234/v1", apiKey: "", chatModel: "", extractModel: "" };
+  const config = dataWritable ? getProviderConfig(openDb(dbPath)) : { provider: "lmstudio", baseUrl: "http://localhost:1234/v1", apiKey: "", chatModel: "", extractModel: "", embedModel: "" };
   const running = await health(port);
   let portTaken = false;
   if (!running) {
@@ -224,6 +233,7 @@ async function doctor(): Promise<boolean> {
       baseUrl: config.baseUrl,
       chatModel: config.chatModel,
       extractModel: config.extractModel,
+      embedModel: config.embedModel,
       served: await serverModels(config.baseUrl, config.apiKey),
       lmsFound: lms !== undefined,
       onDisk: lms ? await lms.onDisk() : [],
@@ -311,6 +321,7 @@ if (command === "serve") {
   const baseUrl = flag("base-url") ?? saved.baseUrl;
   const model = flag("model") || saved.extractModel || saved.chatModel;
   const provider = createProvider(flag("base-url") ? "openai-compatible" : saved.provider, { baseUrl, apiKey: saved.apiKey });
+  if (has("recall")) process.exit((await runRecallBench({ provider, model: flag("model") ?? saved.embedModel })) ? 0 : 1);
   const ok = await runBench({ provider, model, verbose: rest.includes("--verbose") });
   process.exit(ok ? 0 : 1);
 } else {

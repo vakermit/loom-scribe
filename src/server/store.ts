@@ -239,6 +239,8 @@ export interface ProviderConfig {
   apiKey: string;
   chatModel: string;
   extractModel: string;
+  /** An embedding model for recall by meaning. Empty means recall matches words only. */
+  embedModel: string;
   /** World whose state is injected into requests arriving on the proxy endpoint. */
   proxyWorldId: string;
 }
@@ -249,6 +251,7 @@ const DEFAULT_PROVIDER: ProviderConfig = {
   apiKey: "",
   chatModel: "",
   extractModel: "",
+  embedModel: "",
   proxyWorldId: "",
 };
 

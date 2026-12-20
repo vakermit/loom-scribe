@@ -121,6 +121,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     hasApiKey: config.apiKey !== "",
     chatModel: config.chatModel,
     extractModel: config.extractModel,
+    embedModel: config.embedModel,
     proxyWorldId: config.proxyWorldId,
     providers: listProviders(),
   });
@@ -153,7 +154,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ body }) => {
         const b = await body();
         const patch: Partial<ProviderConfig> = {};
-        for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "proxyWorldId"] as const) {
+        for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "embedModel", "proxyWorldId"] as const) {
           if (typeof b[k] === "string") patch[k] = b[k].trim();
         }
         if (patch.provider) createProvider(patch.provider, { baseUrl: "", apiKey: "" });
