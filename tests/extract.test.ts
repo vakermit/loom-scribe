@@ -1,0 +1,135 @@
+import { describe, expect, test } from "bun:test";
+import { sampleWorld } from "../src/bench/run.ts";
+import { parseExtraction, resolveExtraction, sameFact } from "../src/server/extract.ts";
+import { getTemplate } from "../src/server/templates.ts";
+import { change } from "./helpers.ts";
+
+const template = getTemplate("full-rpg");
+
+function resolve(reply: string, changes: unknown[], conflicts: unknown[] = [], user = "I wait.") {
+  const { world, entities } = sampleWorld();
+  const id = (name: string) => [...entities.values()].find((e) => e.name === name)!.id;
+  const result = resolveExtraction({ raw: { changes, conflicts } as any, world, template, entities, userText: user, replyText: reply });
+  return { ...result, id };
+}
+
+describe("extraction validator", () => {
+  test("a move becomes a reference to the named location", () => {
+    const reply = "Mara climbed the stairs and came out into the Lamp Room.";
+    const r = resolve(reply, [change({ entity: "Mara Venn", field: "location", value: "Lamp Room", evidence: "came out into the Lamp Room" })]);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]!.status).toBe("applied");
+    expect(r.events[0]!.change).toEqual({ op: "set", entityId: r.id("Mara Venn"), field: "location", key: undefined, value: r.id("Lamp Room") });
+  });
+
+  test("first names and loose spellings still find the entity", () => {
+    const r = resolve("Mara scowled at the kettle.", [change({ entity: "mara", field: "mood", value: "irritated", evidence: "Mara scowled" })]);
+    expect(r.events[0]!.change.entityId).toBe(r.id("Mara Venn"));
+  });
+
+  test("a place that is not on record is refused", () => {
+    const r = resolve("Mara went down to the cellar.", [change({ entity: "Mara Venn", field: "location", value: "Cellar", evidence: "went down to the cellar" })]);
+    expect(r.events).toHaveLength(0);
+    expect(r.dropped[0]!.reason).toContain("not a known location");
+  });
+
+  test("a different eye colour is a clash, never a change", () => {
+    const r = resolve("Her green eyes narrowed.", [
+      change({ entity: "Mara Venn", field: "appearance", key: "eye colour", value: "green", evidence: "Her green eyes narrowed" }),
+    ]);
+    expect(r.events).toHaveLength(0);
+    expect(r.clashes).toHaveLength(1);
+    expect(r.clashes[0]).toMatchObject({ entityName: "Mara Venn", field: "appearance", known: "grey", stated: "green", policy: "regenerate" });
+  });
+
+  test("restating a recorded fact in other words is neither a change nor a clash", () => {
+    const r = resolve("Her storm-gray eyes gave nothing away.", [
+      change({ entity: "Mara Venn", field: "appearance", key: "eyes", value: "storm-gray", evidence: "storm-gray eyes" }),
+    ]);
+    expect(r.events).toHaveLength(0);
+    expect(r.clashes).toHaveLength(0);
+    expect(sameFact("grey", "storm-gray eyes")).toBe(true);
+  });
+
+  test("an unrecorded appearance detail is remembered", () => {
+    const r = resolve("Ilse had a gap between her front teeth.", [
+      change({ entity: "Ilse Brandt", field: "appearance.marks", value: "gap between her front teeth", evidence: "a gap between her front teeth" }),
+    ]);
+    expect(r.events[0]!.change).toMatchObject({ op: "set", field: "appearance", key: "marks", value: "gap between her front teeth" });
+  });
+
+  test("a reported conflict is checked against the record before it counts", () => {
+    const r = resolve(
+      "Ilse fished the brass key out of her own pocket.",
+      [],
+      [
+        { entity: "Brass Key", field: "holder", key: "", stated: "Ilse Brandt", evidence: "out of her own pocket" },
+        { entity: "Ilse Brandt", field: "outfit", key: "", stated: "a red coat", evidence: "" },
+        { entity: "Mara Venn", field: "mood", key: "", stated: "cheerful", evidence: "" },
+      ],
+    );
+    expect(r.clashes).toHaveLength(1);
+    expect(r.clashes[0]).toMatchObject({ entityName: "Brass Key", known: "Mara Venn", stated: "Ilse Brandt", policy: "regenerate" });
+  });
+
+  test("a change and a conflict about the same fact count once, as the change", () => {
+    const r = resolve(
+      "Mara handed Tom the brass key.",
+      [change({ entity: "Brass Key", entity_type: "item", field: "holder", value: "Tom Arden", evidence: "handed Tom the brass key" })],
+      [{ entity: "Brass Key", field: "holder", key: "", stated: "Tom Arden", evidence: "handed Tom the brass key" }],
+    );
+    expect(r.events).toHaveLength(1);
+    expect(r.clashes).toHaveLength(0);
+  });
+
+  test("life-and-death changes wait for review", () => {
+    const r = resolve("Mara crumpled to the floor, unconscious.", [
+      change({ entity: "Mara Venn", field: "status", value: "Unconscious", confidence: 1, evidence: "crumpled to the floor, unconscious" }),
+    ]);
+    expect(r.events[0]).toMatchObject({ status: "pending", risk: "high" });
+  });
+
+  test("a quote that is not in the text halves confidence and holds the change", () => {
+    const r = resolve("Mara poured the tea.", [change({ entity: "Mara Venn", field: "mood", value: "terrified", confidence: 0.9, evidence: "she screamed in terror" })]);
+    expect(r.events[0]!.confidence).toBeCloseTo(0.45);
+    expect(r.events[0]!.status).toBe("pending");
+  });
+
+  test("a new item can be created and handed over in one reading", () => {
+    const reply = "Behind the tin Tom found a folded sea chart and slipped it into his coat.";
+    const r = resolve(reply, [
+      change({ op: "create", entity: "Sea Chart", entity_type: "item", evidence: "a folded sea chart" }),
+      change({ entity: "Sea Chart", entity_type: "item", field: "holder", value: "Tom", evidence: "slipped it into his coat" }),
+      change({ op: "create", entity: "Brass Key", entity_type: "item", evidence: "a folded sea chart" }),
+    ]);
+    expect(r.events).toHaveLength(2);
+    expect(r.events[1]!.change).toMatchObject({ op: "set", entityId: r.events[0]!.change.entityId, field: "holder", value: r.id("Tom Arden") });
+    expect(r.dropped[0]!.reason).toBe("already on record");
+  });
+
+  test("hand-edited fields and unknown fields are off limits", () => {
+    const r = resolve("Mara smiled.", [
+      change({ op: "add", entity: "Mara Venn", field: "secrets", value: "likes Tom", evidence: "Mara smiled" }),
+      change({ entity: "Mara Venn", field: "hit_points", value: "3", evidence: "Mara smiled" }),
+      change({ entity: "Mara Venn", field: "description", value: "A smiling woman", evidence: "Mara smiled" }),
+    ]);
+    expect(r.events).toHaveLength(0);
+    expect(r.dropped.map((d) => d.reason)).toEqual(["field is edited by hand only", "unknown field", "already recorded"]);
+  });
+
+  test("list fields take one entry at a time and skip duplicates", () => {
+    const entry = "Ghost-marks on the next page read: no lights, running north";
+    const r = resolve(`Tom tilted the book. ${entry}.`, [
+      change({ op: "add", entity: "The dark night", entity_type: "plot_thread", field: "developments", value: entry, evidence: "no lights, running north" }),
+      change({ op: "set", entity: "The dark night", entity_type: "plot_thread", field: "developments", value: entry.toUpperCase(), evidence: "no lights, running north" }),
+    ]);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]!.change).toMatchObject({ op: "add", field: "developments", value: entry });
+  });
+
+  test("model output wrapped in thinking or a code fence still parses", () => {
+    const raw = '<think>Let me see {not json}</think>\n```json\n{"changes": [], "conflicts": [{"entity": "x"}]}\n```';
+    expect(parseExtraction(raw).conflicts).toHaveLength(1);
+    expect(() => parseExtraction("I could not find any changes.")).toThrow();
+  });
+});

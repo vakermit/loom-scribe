@@ -1,0 +1,237 @@
+import type { Message, Session, TurnDebug, World, WorldSettings } from "../shared/types.ts";
+import type { DB } from "./db.ts";
+import { listEvents } from "./events.ts";
+import { getTemplate } from "./templates.ts";
+import { HttpError, newId, now } from "./util.ts";
+
+export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
+  contextLength: 8192,
+  injectBudget: 2000,
+  replyReserve: 700,
+  temperature: 0.8,
+  extraction: "auto",
+  autoApplyThreshold: 0.6,
+  regenerateOnClash: true,
+};
+
+export const DEFAULT_STYLE =
+  "Narrate in third person, past tense. Voice every character except the player's, and never decide the player character's words, thoughts or actions. Keep each reply to a few paragraphs and stop where the player can act.";
+
+interface WorldRow {
+  id: string;
+  name: string;
+  template_id: string;
+  premise: string;
+  style: string;
+  player_id: string | null;
+  settings: string;
+  created_at: string;
+}
+
+const toWorld = (r: WorldRow): World => ({
+  id: r.id,
+  name: r.name,
+  templateId: r.template_id,
+  premise: r.premise,
+  style: r.style,
+  playerId: r.player_id,
+  settings: { ...DEFAULT_WORLD_SETTINGS, ...JSON.parse(r.settings) },
+  createdAt: r.created_at,
+});
+
+export function createWorld(
+  db: DB,
+  input: { name: string; templateId: string; premise?: string; style?: string; settings?: Partial<WorldSettings> },
+): World {
+  if (!input.name?.trim()) throw new HttpError(400, "A world needs a name");
+  getTemplate(input.templateId);
+  const id = newId();
+  db.query(
+    "INSERT INTO worlds (id, name, template_id, premise, style, settings, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  ).run(
+    id,
+    input.name.trim(),
+    input.templateId,
+    input.premise ?? "",
+    input.style ?? DEFAULT_STYLE,
+    JSON.stringify(input.settings ?? {}),
+    now(),
+  );
+  return getWorld(db, id);
+}
+
+export function getWorld(db: DB, id: string): World {
+  const row = db.query<WorldRow, [string]>("SELECT * FROM worlds WHERE id = ?").get(id);
+  if (!row) throw new HttpError(404, "World not found");
+  return toWorld(row);
+}
+
+export function listWorlds(db: DB): World[] {
+  return db.query<WorldRow, []>("SELECT * FROM worlds ORDER BY created_at").all().map(toWorld);
+}
+
+export function updateWorld(
+  db: DB,
+  id: string,
+  patch: Partial<Pick<World, "name" | "premise" | "style" | "playerId">> & { settings?: Partial<WorldSettings> },
+): World {
+  const w = getWorld(db, id);
+  db.query("UPDATE worlds SET name = ?, premise = ?, style = ?, player_id = ?, settings = ? WHERE id = ?").run(
+    patch.name?.trim() || w.name,
+    patch.premise ?? w.premise,
+    patch.style ?? w.style,
+    patch.playerId === undefined ? w.playerId : patch.playerId,
+    JSON.stringify({ ...w.settings, ...patch.settings }),
+    id,
+  );
+  return getWorld(db, id);
+}
+
+export function deleteWorld(db: DB, id: string): void {
+  db.query("DELETE FROM worlds WHERE id = ?").run(id);
+}
+
+interface SessionRow {
+  id: string;
+  world_id: string;
+  title: string;
+  corrections: string;
+  created_at: string;
+}
+
+const toSession = (r: SessionRow): Session => ({
+  id: r.id,
+  worldId: r.world_id,
+  title: r.title,
+  corrections: JSON.parse(r.corrections),
+  createdAt: r.created_at,
+});
+
+export function createSession(db: DB, worldId: string, title?: string): Session {
+  getWorld(db, worldId);
+  const id = newId();
+  const count = db.query<{ n: number }, [string]>("SELECT COUNT(*) AS n FROM sessions WHERE world_id = ?").get(worldId);
+  db.query("INSERT INTO sessions (id, world_id, title, created_at) VALUES (?, ?, ?, ?)").run(
+    id,
+    worldId,
+    title?.trim() || `Session ${(count?.n ?? 0) + 1}`,
+    now(),
+  );
+  return getSession(db, id);
+}
+
+export function getSession(db: DB, id: string): Session {
+  const row = db.query<SessionRow, [string]>("SELECT * FROM sessions WHERE id = ?").get(id);
+  if (!row) throw new HttpError(404, "Session not found");
+  return toSession(row);
+}
+
+export function listSessions(db: DB, worldId: string): Session[] {
+  return db
+    .query<SessionRow, [string]>("SELECT * FROM sessions WHERE world_id = ? ORDER BY created_at")
+    .all(worldId)
+    .map(toSession);
+}
+
+export function setCorrections(db: DB, sessionId: string, corrections: string[]): void {
+  db.query("UPDATE sessions SET corrections = ? WHERE id = ?").run(JSON.stringify(corrections), sessionId);
+}
+
+export function deleteSession(db: DB, id: string): void {
+  db.query("DELETE FROM sessions WHERE id = ?").run(id);
+}
+
+interface MessageRow {
+  id: string;
+  session_id: string;
+  role: "user" | "assistant";
+  content: string;
+  debug: string | null;
+  created_at: string;
+}
+
+const toMessage = (r: MessageRow): Message => ({
+  id: r.id,
+  sessionId: r.session_id,
+  role: r.role,
+  content: r.content,
+  createdAt: r.created_at,
+  debug: r.debug ? JSON.parse(r.debug) : null,
+  events: [],
+});
+
+export function addMessage(db: DB, sessionId: string, role: "user" | "assistant", content: string): Message {
+  const id = newId();
+  db.query("INSERT INTO messages (id, session_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)").run(
+    id,
+    sessionId,
+    role,
+    content,
+    now(),
+  );
+  return getMessage(db, id);
+}
+
+export function getMessage(db: DB, id: string): Message {
+  const row = db.query<MessageRow, [string]>("SELECT * FROM messages WHERE id = ?").get(id);
+  if (!row) throw new HttpError(404, "Message not found");
+  const m = toMessage(row);
+  m.events = listEvents(db, { messageIds: [id] });
+  return m;
+}
+
+export function updateMessage(db: DB, id: string, patch: { content?: string; debug?: TurnDebug }): void {
+  if (patch.content !== undefined) db.query("UPDATE messages SET content = ? WHERE id = ?").run(patch.content, id);
+  if (patch.debug !== undefined)
+    db.query("UPDATE messages SET debug = ? WHERE id = ?").run(JSON.stringify(patch.debug), id);
+}
+
+export function listMessages(db: DB, sessionId: string): Message[] {
+  const messages = db
+    .query<MessageRow, [string]>("SELECT * FROM messages WHERE session_id = ? ORDER BY seq")
+    .all(sessionId)
+    .map(toMessage);
+  const byId = new Map(messages.map((m) => [m.id, m]));
+  for (const ev of listEvents(db, { messageIds: [...byId.keys()], limit: 100000 })) {
+    byId.get(ev.messageId ?? "")?.events.push(ev);
+  }
+  return messages;
+}
+
+export function deleteMessage(db: DB, id: string): void {
+  db.query("DELETE FROM messages WHERE id = ?").run(id);
+}
+
+export interface ProviderConfig {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+  chatModel: string;
+  extractModel: string;
+  /** World whose state is injected into requests arriving on the proxy endpoint. */
+  proxyWorldId: string;
+}
+
+const DEFAULT_PROVIDER: ProviderConfig = {
+  provider: "lmstudio",
+  baseUrl: "http://localhost:1234/v1",
+  apiKey: "",
+  chatModel: "",
+  extractModel: "",
+  proxyWorldId: "",
+};
+
+export function getProviderConfig(db: DB): ProviderConfig {
+  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
+  const cfg = { ...DEFAULT_PROVIDER, ...(row ? JSON.parse(row.value) : {}) };
+  return { ...cfg, apiKey: process.env.LOOM_SCRIBE_API_KEY ?? cfg.apiKey };
+}
+
+export function setProviderConfig(db: DB, patch: Partial<ProviderConfig>): ProviderConfig {
+  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
+  const next = { ...DEFAULT_PROVIDER, ...(row ? JSON.parse(row.value) : {}), ...patch };
+  db.query("INSERT INTO settings (key, value) VALUES ('provider', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+    JSON.stringify(next),
+  );
+  return getProviderConfig(db);
+}

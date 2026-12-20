@@ -1,0 +1,296 @@
+import { existsSync } from "node:fs";
+import { join, normalize, resolve, sep } from "node:path";
+import type { AppSettings, Change, TurnEvent, WorldBundle } from "../shared/types.ts";
+import { exportWorld, importWorld } from "./bundle.ts";
+import { deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
+import type { DB } from "./db.ts";
+import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
+import { createProvider, listProviders } from "./providers/index.ts";
+import type { Provider } from "./providers/types.ts";
+import { proxyChat } from "./proxy.ts";
+import { SAMPLE_WORLD } from "./sample.ts";
+import { seedChanges } from "./seed.ts";
+import {
+  type ProviderConfig,
+  createSession,
+  createWorld,
+  deleteSession,
+  deleteWorld,
+  getProviderConfig,
+  getSession,
+  getWorld,
+  listMessages,
+  listSessions,
+  listWorlds,
+  setProviderConfig,
+  updateWorld,
+} from "./store.ts";
+import { TEMPLATES, getTemplate } from "./templates.ts";
+import { HttpError, newId, norm } from "./util.ts";
+
+export const VERSION = "0.1.0";
+
+export interface AppOptions {
+  db: DB;
+  /** Built web UI. Omitted in development, where Vite serves it. */
+  staticDir?: string;
+  /** Replaces the configured model server, for tests. */
+  provider?: Provider;
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Only this machine may talk to the API: blocks other sites' scripts and DNS-rebinding tricks from reaching private stories. */
+function assertLocal(req: Request): void {
+  const host = (req.headers.get("host") ?? "").replace(/:\d+$/, "");
+  if (!LOCAL_HOSTS.has(host)) throw new HttpError(403, "Loom Scribe only answers on localhost");
+  const origin = req.headers.get("origin");
+  if (origin && !LOCAL_HOSTS.has(new URL(origin).hostname)) {
+    throw new HttpError(403, "Cross-site requests are not allowed");
+  }
+}
+
+function sse(req: Request, run: (signal: AbortSignal) => AsyncGenerator<TurnEvent>): Response {
+  const encoder = new TextEncoder();
+  const abort = new AbortController();
+  req.signal.addEventListener("abort", () => abort.abort());
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      // Local models can take a long time before the first token; the comment line keeps the connection from idling out.
+      const beat = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(": keep-alive\n\n"));
+        } catch {
+          clearInterval(beat);
+        }
+      }, 5000);
+      try {
+        for await (const event of run(abort.signal)) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      } catch (err) {
+        if (!abort.signal.aborted) {
+          const message = err instanceof Error ? err.message : String(err);
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", message } satisfies TurnEvent)}\n\n`));
+        }
+      } finally {
+        clearInterval(beat);
+        try {
+          controller.close();
+        } catch {
+          // already closed by the client
+        }
+      }
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });
+}
+
+export function createApp(options: AppOptions): (req: Request) => Promise<Response> {
+  const { db } = options;
+  const staticDir = options.staticDir && existsSync(options.staticDir) ? resolve(options.staticDir) : undefined;
+
+  const deps = () => {
+    const config = getProviderConfig(db);
+    const provider = options.provider ?? createProvider(config.provider, config);
+    return { db, config, provider };
+  };
+
+  const settings = (config: ProviderConfig): AppSettings & { proxyWorldId: string; providers: ReturnType<typeof listProviders> } => ({
+    provider: config.provider,
+    baseUrl: config.baseUrl,
+    hasApiKey: config.apiKey !== "",
+    chatModel: config.chatModel,
+    extractModel: config.extractModel,
+    proxyWorldId: config.proxyWorldId,
+    providers: listProviders(),
+  });
+
+  const worldView = (id: string) => {
+    const world = getWorld(db, id);
+    return {
+      world,
+      template: getTemplate(world.templateId),
+      entities: [...loadEntities(db, id).values()],
+      pending: listEvents(db, { worldId: id, status: "pending" }),
+      sessions: listSessions(db, id),
+    };
+  };
+
+  type Ctx = { req: Request; url: URL; p: string[]; body: () => Promise<any> };
+  const routes: [string, RegExp, (c: Ctx) => unknown][] = [
+    ["GET", /^\/api\/health$/, () => ({ ok: true, version: VERSION })],
+    ["GET", /^\/api\/settings$/, () => settings(getProviderConfig(db))],
+    [
+      "PUT",
+      /^\/api\/settings$/,
+      async ({ body }) => {
+        const b = await body();
+        const patch: Partial<ProviderConfig> = {};
+        for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "proxyWorldId"] as const) {
+          if (typeof b[k] === "string") patch[k] = b[k].trim();
+        }
+        if (patch.provider) createProvider(patch.provider, { baseUrl: "", apiKey: "" });
+        return settings(setProviderConfig(db, patch));
+      },
+    ],
+    ["GET", /^\/api\/models$/, async () => ({ models: await deps().provider.listModels() })],
+    ["GET", /^\/api\/templates$/, () => Object.values(TEMPLATES)],
+
+    ["GET", /^\/api\/worlds$/, () => listWorlds(db)],
+    [
+      "POST",
+      /^\/api\/worlds$/,
+      async ({ body }) => {
+        const b = await body();
+        if (b.sample) {
+          const template = getTemplate(SAMPLE_WORLD.templateId);
+          const world = createWorld(db, SAMPLE_WORLD);
+          const changes = seedChanges(template, SAMPLE_WORLD.entities);
+          recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "seed" as const })));
+          const player = changes.find((c) => c.name === SAMPLE_WORLD.player);
+          updateWorld(db, world.id, { playerId: player?.entityId ?? null });
+          createSession(db, world.id);
+          return worldView(world.id);
+        }
+        const world = createWorld(db, { name: b.name, templateId: b.templateId, premise: b.premise, style: b.style });
+        createSession(db, world.id);
+        return worldView(world.id);
+      },
+    ],
+    ["POST", /^\/api\/worlds\/import$/, async ({ body }) => worldView(importWorld(db, (await body()) as WorldBundle).id)],
+    ["GET", /^\/api\/worlds\/([\w-]+)$/, ({ p }) => worldView(p[0]!)],
+    [
+      "PATCH",
+      /^\/api\/worlds\/([\w-]+)$/,
+      async ({ p, body }) => {
+        const b = await body();
+        updateWorld(db, p[0]!, { name: b.name, premise: b.premise, style: b.style, playerId: b.playerId, settings: b.settings });
+        return worldView(p[0]!);
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)$/,
+      ({ p }) => {
+        deleteWorld(db, p[0]!);
+        return { ok: true };
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/export$/,
+      ({ p }) => {
+        const bundle = exportWorld(db, p[0]!);
+        const file = `${norm(bundle.world.name).replaceAll(" ", "-") || "world"}.loomscribe.json`;
+        return new Response(JSON.stringify(bundle, null, 2), {
+          headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${file}"` },
+        });
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/changes$/,
+      async ({ p, body }) => {
+        const world = getWorld(db, p[0]!);
+        const template = getTemplate(world.templateId);
+        const entities = loadEntities(db, world.id);
+        const changes = ((await body()).changes ?? []) as Change[];
+        for (const c of changes) {
+          if (c.op === "create") {
+            if (!c.type || !template.types[c.type]) throw new HttpError(400, "Unknown entity type");
+            if (!c.name?.trim()) throw new HttpError(400, "A new entry needs a name");
+            c.entityId = newId();
+            c.name = c.name.trim();
+          } else if (!entities.has(c.entityId)) throw new HttpError(404, "Entity not found");
+        }
+        const events = recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "user" as const })));
+        return { events, ...worldView(world.id) };
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/events$/,
+      ({ p, url }) => listEvents(db, { worldId: p[0]!, limit: Number(url.searchParams.get("limit")) || 200 }),
+    ],
+    [
+      "POST",
+      /^\/api\/events\/(\d+)\/(undo|redo|accept|reject)$/,
+      ({ p }) => {
+        const ev = getEvent(db, Number(p[0]));
+        const event = transitionEvent(db, getTemplate(getWorld(db, ev.worldId).templateId), ev.id, p[1]!);
+        return { event, ...worldView(ev.worldId) };
+      },
+    ],
+
+    ["POST", /^\/api\/worlds\/([\w-]+)\/sessions$/, async ({ p, body }) => createSession(db, p[0]!, (await body()).title)],
+    ["GET", /^\/api\/sessions\/([\w-]+)$/, ({ p }) => ({ session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) })],
+    [
+      "DELETE",
+      /^\/api\/sessions\/([\w-]+)$/,
+      ({ p }) => {
+        deleteSession(db, p[0]!);
+        return { ok: true };
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/sessions\/([\w-]+)\/last$/,
+      ({ p }) => {
+        deleteLastMessage(db, p[0]!);
+        return { session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/turn$/,
+      async ({ req, p, body }) => {
+        const text = String((await body()).text ?? "");
+        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal));
+      },
+    ],
+    ["POST", /^\/api\/sessions\/([\w-]+)\/regenerate$/, ({ req, p }) => sse(req, (signal) => regenerateTurn(deps(), p[0]!, signal))],
+
+    ["POST", /^\/v1\/chat\/completions$/, ({ req }) => proxyChat(req, deps())],
+    ["GET", /^\/v1\/models$/, ({ req }) => deps().provider.forward("/models", { method: "GET", signal: req.signal })],
+  ];
+
+  async function serveStatic(pathname: string): Promise<Response> {
+    if (!staticDir) return new Response("The web UI has not been built. Run: bun run build", { status: 404 });
+    const rel = normalize(decodeURIComponent(pathname)).replace(/^[\\/]+/, "");
+    const target = resolve(staticDir, rel);
+    if (rel && target.startsWith(staticDir + sep)) {
+      const file = Bun.file(target);
+      if (await file.exists()) return new Response(file);
+    }
+    return new Response(Bun.file(join(staticDir, "index.html")));
+  }
+
+  return async (req) => {
+    const url = new URL(req.url);
+    try {
+      assertLocal(req);
+      const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
+      if (!isApi) return await serveStatic(url.pathname);
+      for (const [method, pattern, handler] of routes) {
+        const match = req.method === method ? pattern.exec(url.pathname) : null;
+        if (!match) continue;
+        const body = async () => {
+          try {
+            return (await req.json()) ?? {};
+          } catch {
+            throw new HttpError(400, "Request body must be JSON");
+          }
+        };
+        const result = await handler({ req, url, p: match.slice(1), body });
+        return result instanceof Response ? result : Response.json(result);
+      }
+      throw new HttpError(404, "No such route");
+    } catch (err) {
+      const status = err instanceof HttpError ? err.status : 500;
+      if (status === 500) console.error(err);
+      return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status });
+    }
+  };
+}

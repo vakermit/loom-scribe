@@ -1,0 +1,189 @@
+import type { ContextSection, Entity, Template, TurnDebug, World } from "../shared/types.ts";
+import { type EntityMap, displayValue, isEmpty } from "./events.ts";
+import type { ChatMessage } from "./providers/types.ts";
+import { estimateTokens, norm } from "./util.ts";
+
+export interface Scene {
+  player: Entity | undefined;
+  location: Entity | undefined;
+  present: Entity[];
+  items: Entity[];
+}
+
+/** Who and what is in front of the player right now. */
+export function sceneOf(world: World, template: Template, entities: EntityMap): Scene {
+  const all = [...entities.values()];
+  const characters = all.filter((e) => e.type === "character");
+  const player = world.playerId ? entities.get(world.playerId) : undefined;
+  let present: Entity[];
+  let location: Entity | undefined;
+
+  if (template.presence.mode === "flag") {
+    const field = template.presence.field;
+    present = characters.filter((c) => c.data[field] === true || c.id === player?.id);
+  } else {
+    const where = player?.data.location;
+    location = typeof where === "string" ? entities.get(where) : undefined;
+    present = location ? characters.filter((c) => c.data.location === location!.id) : characters;
+  }
+  if (player) present = [player, ...present.filter((c) => c.id !== player.id)];
+
+  const presentIds = new Set(present.map((c) => c.id));
+  const items = all.filter(
+    (e) =>
+      e.type === "item" &&
+      ((typeof e.data.holder === "string" && presentIds.has(e.data.holder)) ||
+        (location !== undefined && e.data.location === location.id)),
+  );
+  return { player, location, present, items };
+}
+
+/** Entities the text names, by full name, a character's first name, or a lore keyword. */
+export function mentionedIn(text: string, entities: EntityMap, exclude: Set<string>): Entity[] {
+  const hay = ` ${norm(text)} `;
+  const has = (term: string) => {
+    const t = norm(term);
+    return t.length >= 3 && hay.includes(` ${t} `);
+  };
+  return [...entities.values()].filter((e) => {
+    if (exclude.has(e.id)) return false;
+    if (has(e.name)) return true;
+    if (e.type === "character" && has(e.name.split(/\s+/)[0] ?? "")) return true;
+    const keywords = e.data.keywords;
+    return Array.isArray(keywords) && keywords.some(has);
+  });
+}
+
+export function renderEntity(e: Entity, template: Template, entities: EntityMap, mode: "full" | "brief"): string {
+  const def = template.types[e.type];
+  if (!def) return "";
+  const names = mode === "brief" ? def.brief : Object.keys(def.fields);
+  const parts = names
+    .filter((f) => def.fields[f] && !isEmpty(e.data[f]))
+    .map((f) => `${def.fields[f]!.label.toLowerCase()}: ${displayValue(def.fields[f]!, e.data[f], entities)}`);
+  const head = `${e.name} (${def.label.toLowerCase()})`;
+  return mode === "brief" ? `- ${head}: ${parts.join("; ")}` : `### ${head}\n${parts.join("\n")}`;
+}
+
+export interface AssembledContext {
+  messages: ChatMessage[];
+  debug: TurnDebug;
+}
+
+export function assembleContext(input: {
+  world: World;
+  template: Template;
+  entities: EntityMap;
+  history: { role: "user" | "assistant"; content: string }[];
+  corrections: string[];
+}): AssembledContext {
+  const { world, template, entities, history, corrections } = input;
+  const { settings } = world;
+  const scene = sceneOf(world, template, entities);
+
+  const header = [
+    "You are the narrator of an ongoing interactive story.",
+    scene.player ? `The player speaks and acts only as ${scene.player.name}.` : "",
+    world.style,
+    world.premise ? `# Premise\n${world.premise}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  type Candidate = { title: string; full: string; brief?: string; required?: boolean };
+  const candidates: Candidate[] = [];
+  const used = new Set<string>();
+  const addEntity = (title: string, e: Entity, briefOk = true) => {
+    used.add(e.id);
+    candidates.push({
+      title,
+      full: renderEntity(e, template, entities, "full"),
+      brief: briefOk ? renderEntity(e, template, entities, "brief") : undefined,
+    });
+  };
+
+  if (corrections.length > 0) {
+    candidates.push({
+      title: "Corrections",
+      required: true,
+      full: `## Corrections\nRecent narration drifted from the record. Quietly return to these facts without commenting on the slip:\n${corrections.map((c) => `- ${c}`).join("\n")}`,
+    });
+  }
+  if (scene.location) addEntity(`Scene: ${scene.location.name}`, scene.location);
+  for (const c of scene.present) addEntity(`Present: ${c.name}`, c);
+  if (scene.items.length > 0) {
+    for (const i of scene.items) used.add(i.id);
+    candidates.push({
+      title: "Items in scene",
+      full: `### Items here\n${scene.items.map((i) => renderEntity(i, template, entities, "brief")).join("\n")}`,
+    });
+  }
+  const threads = [...entities.values()].filter((e) => e.type === "plot_thread");
+  for (const t of threads.filter((t) => t.data.status === "active" || t.data.status === undefined)) {
+    addEntity(`Thread: ${t.name}`, t);
+  }
+  const foreshadowed = threads.filter((t) => t.data.status === "foreshadowed");
+  if (foreshadowed.length > 0) {
+    for (const t of foreshadowed) used.add(t.id);
+    candidates.push({
+      title: "Foreshadowing",
+      full: `### Foreshadow lightly, do not resolve\n${foreshadowed.map((t) => renderEntity(t, template, entities, "brief")).join("\n")}`,
+    });
+  }
+  for (const t of threads) used.add(t.id);
+  const recent = history
+    .slice(-4)
+    .map((m) => m.content)
+    .join("\n");
+  for (const e of mentionedIn(recent, entities, used)) addEntity(`Mentioned: ${e.name}`, e);
+
+  const intro =
+    "# World state\nThis is the authoritative record of the story world. Every fact below is true. Never contradict it, and do not recite it back.";
+  const headerTokens = estimateTokens(header) + estimateTokens(intro);
+  let budget = Math.max(0, Math.min(settings.injectBudget, settings.contextLength - settings.replyReserve - headerTokens - 400));
+
+  const sections: ContextSection[] = [];
+  for (const c of candidates) {
+    const fullTokens = estimateTokens(c.full);
+    const briefTokens = c.brief ? estimateTokens(c.brief) : Infinity;
+    if (c.required) {
+      sections.push({ title: c.title, tokens: fullTokens, included: "full", text: c.full });
+    } else if (fullTokens <= budget) {
+      sections.push({ title: c.title, tokens: fullTokens, included: "full", text: c.full });
+      budget -= fullTokens;
+    } else if (briefTokens <= budget) {
+      sections.push({ title: c.title, tokens: briefTokens, included: "brief", text: c.brief! });
+      budget -= briefTokens;
+    } else {
+      sections.push({ title: c.title, tokens: fullTokens, included: "dropped", text: c.full });
+    }
+  }
+
+  const body = sections.filter((s) => s.included !== "dropped").map((s) => s.text);
+  const system = body.length > 0 ? `${header}\n\n${intro}\n\n${body.join("\n\n")}` : header;
+  const systemTokens = estimateTokens(system);
+
+  let room = settings.contextLength - settings.replyReserve - systemTokens;
+  const kept: ChatMessage[] = [];
+  let historyTokens = 0;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const m = history[i]!;
+    const tokens = estimateTokens(m.content) + 4;
+    if (tokens > room && kept.length > 0) break;
+    kept.unshift({ role: m.role, content: m.content });
+    room -= tokens;
+    historyTokens += tokens;
+  }
+
+  return {
+    messages: [{ role: "system", content: system }, ...kept],
+    debug: {
+      system,
+      sections,
+      systemTokens,
+      historyTokens,
+      historySent: kept.length,
+      historyDropped: history.length - kept.length,
+    },
+  };
+}

@@ -1,0 +1,146 @@
+import type { TurnEvent, WorldEvent } from "../shared/types.ts";
+import { assembleContext } from "./context.ts";
+import type { DB } from "./db.ts";
+import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
+import { correctionText, runExtraction } from "./extract.ts";
+import type { ChatMessage, Provider } from "./providers/types.ts";
+import {
+  type ProviderConfig,
+  addMessage,
+  deleteMessage,
+  getSession,
+  getWorld,
+  listMessages,
+  setCorrections,
+  updateMessage,
+} from "./store.ts";
+import { getTemplate } from "./templates.ts";
+import { HttpError } from "./util.ts";
+
+export interface TurnDeps {
+  db: DB;
+  provider: Provider;
+  config: ProviderConfig;
+}
+
+const cleanReply = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+
+/** A player message in, a narrated reply out, with the world record updated from what was written. */
+export async function* runTurn(deps: TurnDeps, sessionId: string, userText: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+  const text = userText.trim();
+  if (!text) throw new HttpError(400, "Message is empty");
+  if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
+  getSession(deps.db, sessionId);
+  yield { type: "user", message: addMessage(deps.db, sessionId, "user", text) };
+  yield* generateReply(deps, sessionId, signal);
+}
+
+/** Replaces the latest reply with a fresh one, withdrawing whatever the old reply changed. */
+export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+  if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
+  removeLastReply(deps.db, sessionId);
+  if (listMessages(deps.db, sessionId).length === 0) throw new HttpError(400, "Nothing to regenerate");
+  yield* generateReply(deps, sessionId, signal);
+}
+
+function removeLastReply(db: DB, sessionId: string): void {
+  const session = getSession(db, sessionId);
+  const last = listMessages(db, sessionId).at(-1);
+  if (last?.role !== "assistant") return;
+  retractMessageEvents(db, session.worldId, getTemplate(getWorld(db, session.worldId).templateId), last.id);
+  deleteMessage(db, last.id);
+}
+
+/** Removes the most recent message, and with it anything it changed in the world. */
+export function deleteLastMessage(db: DB, sessionId: string): void {
+  const session = getSession(db, sessionId);
+  const last = listMessages(db, sessionId).at(-1);
+  if (!last) return;
+  retractMessageEvents(db, session.worldId, getTemplate(getWorld(db, session.worldId).templateId), last.id);
+  deleteMessage(db, last.id);
+}
+
+async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+  const { db, provider, config } = deps;
+  const session = getSession(db, sessionId);
+  const world = getWorld(db, session.worldId);
+  const template = getTemplate(world.templateId);
+  const history = listMessages(db, sessionId).map((m) => ({ role: m.role, content: m.content }));
+  const userText = history.findLast((m) => m.role === "user")?.content ?? "";
+
+  async function* narrate(messages: ChatMessage[]): AsyncGenerator<TurnEvent, string> {
+    let out = "";
+    try {
+      const stream = provider.chatStream(
+        { model: config.chatModel, messages, temperature: world.settings.temperature, max_tokens: world.settings.replyReserve },
+        signal,
+      );
+      for await (const token of stream) {
+        out += token;
+        yield { type: "token", text: token };
+      }
+    } catch (err) {
+      // Stopping mid-reply keeps what was written so far.
+      if (!signal?.aborted) throw err;
+    }
+    return cleanReply(out);
+  }
+
+  const entities = loadEntities(db, world.id);
+  const ctx = assembleContext({ world, template, entities, history, corrections: session.corrections });
+  const debug = ctx.debug;
+  let reply = yield* narrate(ctx.messages);
+  if (!reply) {
+    if (signal?.aborted) return;
+    throw new HttpError(502, "The model returned an empty reply");
+  }
+  setCorrections(db, sessionId, []);
+  const message = addMessage(db, sessionId, "assistant", reply);
+  yield { type: "assistant", message };
+
+  let events: WorldEvent[] = [];
+  if (world.settings.extraction === "auto" && !signal?.aborted) {
+    const extractor = { provider, model: config.extractModel || config.chatModel, world, template, entities, userText, signal };
+    yield { type: "status", text: "Reading the reply for changes" };
+    let result = await runExtraction({ ...extractor, replyText: reply });
+
+    const hard = result.clashes.filter((c) => c.policy === "regenerate");
+    if (hard.length > 0 && world.settings.regenerateOnClash) {
+      yield { type: "revise", clashes: hard };
+      const fixes = hard.map(correctionText);
+      const retry = assembleContext({ world, template, entities, history, corrections: [...session.corrections, ...fixes] });
+      const second = yield* narrate(retry.messages);
+      if (second && !signal?.aborted) {
+        debug.regenerated = { reason: fixes.join(" "), previous: reply };
+        debug.system = retry.debug.system;
+        debug.sections = retry.debug.sections;
+        reply = second;
+        updateMessage(db, message.id, { content: reply });
+        yield { type: "assistant", message: { ...message, content: reply } };
+        yield { type: "status", text: "Checking the revised reply" };
+        result = await runExtraction({ ...extractor, replyText: reply });
+      }
+    }
+
+    // Whatever still conflicts is carried into the next turn as a quiet reminder.
+    setCorrections(db, sessionId, result.clashes.map(correctionText));
+    events = recordEvents(
+      db,
+      world.id,
+      template,
+      result.events.map((e) => ({ ...e, sessionId, messageId: message.id })),
+    );
+    debug.extraction = {
+      model: extractor.model,
+      raw: result.raw,
+      dropped: result.dropped,
+      clashes: result.clashes,
+      error: result.error,
+      ms: result.ms,
+    };
+  }
+
+  updateMessage(db, message.id, { debug });
+  yield { type: "changes", messageId: message.id, events, debug };
+  yield { type: "done" };
+}

@@ -1,0 +1,31 @@
+{
+  "name": "loom-scribe",
+  "version": "0.1.0",
+  "description": "A local roleplay engine that keeps characters, places and plot consistent by tracking world state in a database. The world remembers.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "loom-scribe": "src/cli.ts"
+  },
+  "scripts": {
+    "dev": "bun scripts/dev.ts",
+    "build": "bunx --bun vite build",
+    "start": "bun src/cli.ts serve",
+    "bench": "bun src/cli.ts bench",
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit",
+    "check:private": "bun scripts/check-private.ts --all"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}

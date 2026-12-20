@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks commits that contain personal details, secrets or local data files.
+exec bun scripts/check-private.ts --staged

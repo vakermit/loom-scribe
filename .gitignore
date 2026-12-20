@@ -1,0 +1,28 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Local data: worlds, chat history, provider settings. Never commit.
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# World bundles exported from the app
+exports/
+*.loomscribe.json
+
+# Secrets and local overrides
+.env
+.env.*
+!.env.example
+.private-patterns
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+.claude/

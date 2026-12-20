@@ -1,0 +1,206 @@
+export type FieldKind = "text" | "list" | "map" | "ref" | "enum" | "flag";
+export type Risk = "low" | "high";
+export type ClashPolicy = "regenerate" | "remind" | "ignore";
+
+export interface FieldDef {
+  kind: FieldKind;
+  label: string;
+  /** Shown in the editor and given to the extractor so it knows what the field holds. */
+  hint: string;
+  /** true: extractor may change it. "once": extractor may fill it while empty. false: edited by hand only. */
+  extract?: boolean | "once";
+  /** An established fact. Implies extract "once"; a differing statement in the story is a clash, never a change. */
+  hard?: boolean;
+  /** What to do when the story conflicts with this field. Defaults to "regenerate" for hard fields, else "remind". */
+  clash?: ClashPolicy;
+  /** High-risk changes wait in the review queue. */
+  risk?: Risk;
+  /** For ref fields, and list fields whose values name other entities. */
+  refType?: string;
+  /** For map fields whose keys name other entities. */
+  keyRefType?: string;
+  options?: string[];
+  /** Fields emptied when this one is set, for either/or pairs such as an item's holder and location. */
+  clears?: string[];
+}
+
+export interface EntityTypeDef {
+  label: string;
+  plural: string;
+  fields: Record<string, FieldDef>;
+  /** Fields included when an entity is only mentioned in passing. */
+  brief: string[];
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  description: string;
+  /** How the engine decides who is in the scene: by shared location, or by a flag on the character. */
+  presence: { mode: "location" } | { mode: "flag"; field: string };
+  types: Record<string, EntityTypeDef>;
+}
+
+export type FieldValue = string | boolean | string[] | Record<string, string>;
+
+export interface Entity {
+  id: string;
+  worldId: string;
+  type: string;
+  name: string;
+  data: Record<string, FieldValue>;
+}
+
+export type Op = "create" | "set" | "add" | "remove" | "delete";
+
+export interface Change {
+  op: Op;
+  entityId: string;
+  /** create only */
+  type?: string;
+  /** create only */
+  name?: string;
+  /** create only: initial field values */
+  data?: Record<string, FieldValue>;
+  /** "name" renames the entity; anything else is a template field. */
+  field?: string;
+  /** Map fields: which entry. */
+  key?: string;
+  value?: FieldValue;
+}
+
+export type EventSource = "user" | "extraction" | "import" | "seed";
+export type EventStatus = "applied" | "pending" | "rejected" | "undone";
+
+export interface WorldEvent {
+  id: number;
+  worldId: string;
+  sessionId: string | null;
+  messageId: string | null;
+  source: EventSource;
+  change: Change;
+  status: EventStatus;
+  risk: Risk;
+  confidence: number | null;
+  evidence: string | null;
+  /** Human-readable line, written when the event is recorded so it survives later renames. */
+  summary: string;
+  createdAt: string;
+}
+
+export interface WorldSettings {
+  /** Tokens the model can hold. Match this to the context length the model is loaded with. */
+  contextLength: number;
+  /** Ceiling for injected world state. */
+  injectBudget: number;
+  /** Tokens kept free for the reply. */
+  replyReserve: number;
+  temperature: number;
+  extraction: "auto" | "off";
+  /** Extraction changes below this confidence wait for review. */
+  autoApplyThreshold: number;
+  regenerateOnClash: boolean;
+}
+
+export interface World {
+  id: string;
+  name: string;
+  templateId: string;
+  /** Setting, tone and ground rules, written by the user. */
+  premise: string;
+  /** How the narrator should write. */
+  style: string;
+  playerId: string | null;
+  settings: WorldSettings;
+  createdAt: string;
+}
+
+export interface Session {
+  id: string;
+  worldId: string;
+  title: string;
+  /** One-shot reminders injected into the next turn, then cleared. */
+  corrections: string[];
+  createdAt: string;
+}
+
+export interface ContextSection {
+  title: string;
+  tokens: number;
+  included: "full" | "brief" | "dropped";
+  text: string;
+}
+
+export interface Clash {
+  entityId: string;
+  entityName: string;
+  field: string;
+  key?: string;
+  known: string;
+  stated: string;
+  evidence: string;
+  policy: ClashPolicy;
+}
+
+export interface TurnDebug {
+  system: string;
+  sections: ContextSection[];
+  systemTokens: number;
+  historyTokens: number;
+  historySent: number;
+  historyDropped: number;
+  extraction?: {
+    model: string;
+    raw: string;
+    dropped: { item: unknown; reason: string }[];
+    clashes: Clash[];
+    error?: string;
+    ms: number;
+  };
+  regenerated?: { reason: string; previous: string };
+}
+
+export interface Message {
+  id: string;
+  sessionId: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  debug: TurnDebug | null;
+  events: WorldEvent[];
+}
+
+export interface AppSettings {
+  provider: string;
+  baseUrl: string;
+  hasApiKey: boolean;
+  chatModel: string;
+  /** Empty means use the chat model. A small fast model here keeps extraction from slowing the story. */
+  extractModel: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  loaded?: boolean;
+  contextLength?: number;
+  kind?: string;
+}
+
+export type TurnEvent =
+  | { type: "user"; message: Message }
+  | { type: "token"; text: string }
+  | { type: "assistant"; message: Message }
+  | { type: "status"; text: string }
+  | { type: "revise"; clashes: Clash[] }
+  | { type: "changes"; messageId: string; events: WorldEvent[]; debug: TurnDebug }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+export interface WorldBundle {
+  format: "loom-scribe-world";
+  version: 1;
+  world: World;
+  events: WorldEvent[];
+  sessions: Session[];
+  messages: Omit<Message, "events">[];
+}
