@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { estimateTokens } from "../src/server/util.ts";
 import { change, pngWithText, sampleApp } from "./helpers.ts";
+import { fitSummary, summaryCap, tidySummary } from "../src/server/summary.ts";
 
 const moodOf = async (t: Awaited<ReturnType<typeof sampleApp>>) =>
   (await t.json("GET", `/api/worlds/${t.worldId}`)).entities.find((e: any) => e.name === "Mara Venn").data.mood;
@@ -215,10 +216,76 @@ describe("summaries under strain", () => {
     expect(t.provider.chatCalls.length).toBeGreaterThan(0); // the summary was refolded along the way
     for (const call of t.provider.streamCalls) {
       const [system, ...history] = call.messages;
-      expect(system!.content).toContain("# The story so far\nTom rowed out");
+      // Longer than this context allows a summary to be, so only its newest sentences are sent.
+      expect(system!.content).toContain("# The story so far\nShe would not say why the lamp was dark");
+      expect(system!.content).not.toContain("Tom rowed out");
       const used = estimateTokens(system!.content) + history.reduce((n, m) => n + estimateTokens(m.content) + 4, 0) + replyReserve;
       expect(used).toBeLessThanOrEqual(contextLength);
     }
+  });
+});
+
+describe("a summary that will not stay short", () => {
+  const long = (n: number) => `Reply ${n}. ${"The tide ran on past the rock and nobody spoke. ".repeat(14)}`;
+  const rambling = `Tom rowed out at slack water. ${"Mara would not say why the lamp was dark. ".repeat(40)}In the end she gave him the key.`;
+
+  async function foldOnce(summaries: string[]) {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength: 2000, replyReserve: 200, extraction: "off" } });
+    t.provider.summaries = summaries;
+    let folded = 0;
+    for (let n = 1; folded === 0 && n <= 12; n++) {
+      t.provider.narration = [long(n)];
+      const events = await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `Turn ${n}: I wait.` });
+      folded = (events.find((e) => e.type === "changes") as any).debug.summarized?.messages ?? 0;
+    }
+    const { session } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    return { t, summary: session.summary as string };
+  }
+
+  test("the room a summary may take grows with the context, within limits", () => {
+    expect(summaryCap(2048)).toBe(307);
+    expect(summaryCap(600)).toBe(150);
+    expect(summaryCap(32768)).toBe(500);
+  });
+
+  test("an overlong summary is sent back once to be shortened", async () => {
+    const { t, summary } = await foldOnce([rambling, "Tom rowed out. Mara stalled, then gave him the key."]);
+    expect(summary).toBe("Tom rowed out. Mara stalled, then gave him the key.");
+    expect(t.provider.chatCalls).toHaveLength(2);
+    expect(t.provider.chatCalls[1]!.messages[0]!.content).toContain("has grown too long");
+    expect(t.provider.chatCalls[1]!.messages[1]!.content).toBe(rambling);
+  });
+
+  test("one that is still too long keeps its newest sentences, and is never asked about a third time", async () => {
+    const { t, summary } = await foldOnce([rambling, rambling, "unused"]);
+    expect(t.provider.chatCalls).toHaveLength(2);
+    expect(estimateTokens(summary)).toBeLessThanOrEqual(summaryCap(2000));
+    expect(summary).toEndWith("In the end she gave him the key.");
+    expect(summary).not.toContain("Tom rowed out");
+  });
+
+  test("a short summary costs no second call", async () => {
+    const { t, summary } = await foldOnce(["Tom arrived and Mara stonewalled him."]);
+    expect(summary).toBe("Tom arrived and Mara stonewalled him.");
+    expect(t.provider.chatCalls).toHaveLength(1);
+  });
+
+  test("fitting keeps whole sentences from the end", () => {
+    const text = "One thing happened. Then another thing happened. And at last a third.";
+    expect(fitSummary(text, 500)).toBe(text);
+    expect(fitSummary(text, 16)).toBe("Then another thing happened. And at last a third.");
+    expect(fitSummary(text, 1)).toBe("And at last a third.");
+  });
+
+  test("a heading, a copy of the passage and a sentence cut off by the length limit are removed", () => {
+    const speakers = ["Tom Arden", "Narrator"];
+    expect(tidySummary("SUMMARY\nTom arrived. Mara stalled.", speakers)).toBe("Tom arrived. Mara stalled.");
+    expect(tidySummary("**Updated summary:**\n\nTom arrived.", speakers)).toBe("Tom arrived.");
+    expect(tidySummary("Tom arrived. Mara stalled.\n\nTom Arden: I ask whether anyone visits.\n\nMara nods. \"Aye, I", speakers)).toBe("Tom arrived. Mara stalled.");
+    expect(tidySummary("Tom arrived. Mara stalled. And then she", speakers)).toBe("Tom arrived. Mara stalled.");
+    expect(tidySummary("<think>hm</think>Tom Arden asked about the winters. Mara answered.", speakers)).toBe("Tom Arden asked about the winters. Mara answered.");
+    expect(tidySummary("no full stop anywhere", speakers)).toBe("no full stop anywhere");
   });
 });
 

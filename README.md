@@ -45,9 +45,11 @@ This takes about five minutes with the sample world, a lighthouse mystery.
 1. Load the sample world and turn **Debug** on. The story opens in the keeper's kitchen; you play Tom Arden.
 2. Send: `I ask Mara for the key to the lamp room.` When she hands it over, a chip appears under the reply: *Brass Key · held by → Tom Arden*. The World tab now lists the key under Tom. If she refuses, ask again or regenerate: she is written to be difficult.
 3. Open **Settings** and set the world's context length to 2048, so that old messages fall out of the model's view quickly.
-4. Play six or seven turns about anything else. In the Debug tab, watch the history count: before long the first exchange is no longer sent, and a *Story so far* block appears above the chat.
+4. Play six or seven turns about anything else. In the Debug tab, watch the history count: before long the first exchange is no longer sent, and a *Story so far* block appears above the chat. The summary is short and loses detail; the record does not.
 5. Send: `I check my pockets.` The narrator still knows Tom has the key, because the record says so and the record is sent every turn.
-6. Press **Undo** on the chip from step 2 and regenerate. The key is back with Mara.
+6. Press **Undo** on the chip from step 2. The World tab shows the key back with Mara at once.
+
+Undo corrects the record, not the story: it is for a change the reader got wrong. If the text still says Tom took the key, a later reading may record it again. To take an event out of the story itself, use **Regenerate** or **Delete last message** while that reply is still the newest.
 
 Set the context length back to match your model afterwards.
 
@@ -66,7 +68,8 @@ This runs 50 short sample exchanges through the extractor, then five long replie
 
 - **The record is only as good as the reader.** A 12B model catches most moves and handovers in a short reply and fewer in a long, busy one. Keep replies short (the default style asks for two or three paragraphs), and correct the record by hand when a chip is missing: every field in the World tab is editable.
 - **Some contradictions need no model.** A wrong hair or eye colour and a scar on the wrong side are caught by plain text checks, which read English only. Anything the reader reports about a dead character is treated as a contradiction. Subtler ones (the wrong person holding an item, a scene in the wrong room) depend on the model noticing.
-- **The narrator may still speak for you.** The rules tell the model to stop at your turn, and closing lines such as "What will you do next?" are trimmed. A small model will sometimes write your character's lines anyway. Regenerate, or say so in the world's style.
+- **The narrator may still speak for you.** The rules tell the model to stop at your turn, a reply is ended where a new paragraph would open with your character's name (a world setting, on by default), and closing lines such as "What will you do next?" are trimmed. A small model will sometimes write your character's lines in the middle of a paragraph anyway, or drift into the present tense. Regenerate, or say so in the world's style.
+- **The summary is a small model's summary.** Once a story outgrows the context, older messages are folded into a short running summary, capped so that it cannot crowd out the record. It keeps the thread and drops detail. Facts that must survive belong in the record.
 - **Models that think before answering are slow readers.** They work, but each reading can take ten seconds or more.
 
 ## Templates

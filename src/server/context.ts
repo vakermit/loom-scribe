@@ -1,3 +1,4 @@
+import { fitSummary, summaryCap } from "./summary.ts";
 import type { ContextSection, Entity, Template, TurnDebug, World } from "../shared/types.ts";
 import { type EntityMap, displayValue, isEmpty } from "./events.ts";
 import type { ChatMessage } from "./providers/types.ts";
@@ -91,7 +92,8 @@ export function assembleContext(input: {
     "You are the narrator of an ongoing interactive story.",
     scene.player ? `The player speaks and acts only as ${scene.player.name}.` : "",
     world.premise ? `# Premise\n${world.premise}` : "",
-    input.summary ? `# The story so far\n${input.summary}` : "",
+    // A summary written before the cap existed, or by hand, is cut to it here as well.
+    input.summary ? `# The story so far\n${fitSummary(input.summary, summaryCap(settings.contextLength))}` : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -148,22 +150,23 @@ export function assembleContext(input: {
   const headerTokens = estimateTokens(header) + estimateTokens(intro);
   let budget = Math.max(0, Math.min(settings.injectBudget, settings.contextLength - settings.replyReserve - headerTokens - 400));
 
-  const sections: ContextSection[] = [];
-  for (const c of candidates) {
+  // Breadth before depth: every section gets its short form first, so one long character sheet cannot push out
+  // who holds what. What is left of the budget then buys the full forms, in order.
+  const sections: ContextSection[] = candidates.map((c) => {
     const fullTokens = estimateTokens(c.full);
-    const briefTokens = c.brief ? estimateTokens(c.brief) : Infinity;
-    if (c.required) {
-      sections.push({ title: c.title, tokens: fullTokens, included: "full", text: c.full });
-    } else if (fullTokens <= budget) {
-      sections.push({ title: c.title, tokens: fullTokens, included: "full", text: c.full });
-      budget -= fullTokens;
-    } else if (briefTokens <= budget) {
-      sections.push({ title: c.title, tokens: briefTokens, included: "brief", text: c.brief! });
-      budget -= briefTokens;
-    } else {
-      sections.push({ title: c.title, tokens: fullTokens, included: "dropped", text: c.full });
-    }
-  }
+    if (c.required) return { title: c.title, tokens: fullTokens, included: "full", text: c.full };
+    const tokens = c.brief ? estimateTokens(c.brief) : fullTokens;
+    if (tokens > budget) return { title: c.title, tokens: fullTokens, included: "dropped", text: c.full };
+    budget -= tokens;
+    return { title: c.title, tokens, included: c.brief ? "brief" : "full", text: c.brief ?? c.full };
+  });
+  candidates.forEach((c, i) => {
+    const s = sections[i]!;
+    const fullTokens = estimateTokens(c.full);
+    if (s.included !== "brief" || fullTokens - s.tokens > budget) return;
+    budget -= fullTokens - s.tokens;
+    sections[i] = { title: c.title, tokens: fullTokens, included: "full", text: c.full };
+  });
 
   const body = sections.filter((s) => s.included !== "dropped").map((s) => s.text);
   // The style rules go last: small models follow what they read most recently.

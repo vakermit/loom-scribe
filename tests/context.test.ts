@@ -48,6 +48,32 @@ describe("context assembly", () => {
     expect(assemble([{ role: "user", content: "I say the board will dismiss her." }]).system).toContain("automatic lamp");
   });
 
+  test("when room is short, who holds what is kept ahead of any one character's full sheet", () => {
+    const { section, system } = assemble([{ role: "user", content: "I look around." }], { injectBudget: 330 });
+    expect(section("Items in scene")!.included).toBe("full");
+    expect(system).toContain("Brass Key (item)");
+    expect(system).toContain("held by: Mara Venn");
+    expect(section("Present: Mara Venn")!.included).toBe("brief");
+  });
+
+  test("a summary longer than the context allows is cut to its newest sentences, leaving room for the record", () => {
+    const { world, entities } = sampleWorld();
+    const summary = `Tom rowed out at slack water. ${"Mara would not say why the lamp was dark. ".repeat(60)}In the end she gave him the key.`;
+    const ctx = assembleContext({
+      world: { ...world, settings: { ...world.settings, contextLength: 2048 } },
+      template,
+      entities,
+      history: [{ role: "user", content: "I look around." }],
+      corrections: [],
+      summary,
+    });
+    const system = ctx.messages[0]!.content;
+    expect(system).toContain("In the end she gave him the key.");
+    expect(system).not.toContain("Tom rowed out");
+    expect(ctx.debug.sections.find((s) => s.title === "Items in scene")!.included).toBe("full");
+    expect(ctx.debug.sections.find((s) => s.title === "Present: Mara Venn")!.included).not.toBe("dropped");
+  });
+
   test("a tight budget shortens or drops lower priorities but never the corrections", () => {
     const fix = 'Mara Venn: appearance (eyes) is "grey", not "green".';
     const { section, system, debug } = assemble([{ role: "user", content: "I look around." }], { injectBudget: 250 }, [fix]);
