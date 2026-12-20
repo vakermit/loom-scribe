@@ -338,6 +338,12 @@ export function DebugPanel({
             </dd>
           </>
         )}
+        {debug.direction && (
+          <>
+            <dt>Direction</dt>
+            <dd>{debug.direction}</dd>
+          </>
+        )}
         {debug.recallNote && (
           <>
             <dt>Recall</dt>

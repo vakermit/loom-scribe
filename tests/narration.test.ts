@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { cutPlayerSpeech, holdsBack, narratedTense, onlyPronoun, playerSpeaksAt, playerStops, pronounOf, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { cleanDirection, cutPlayerSpeech, holdsBack, narratedTense, onlyPronoun, playerSpeaksAt, playerStops, pronounOf, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
 import { assembleContext, stripEcho } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
@@ -704,5 +704,44 @@ describe("example lines for a character's voice", () => {
     const system = t.provider.streamCalls[0]!.messages[0]!.content;
     expect(system).toContain('  "One."\n  "Two."\n  "Three."\n  "Four."\n  "Five."');
     expect(system).not.toContain("Six.");
+  });
+});
+
+describe("a direction for one reply", () => {
+  test("it rides with the newest message, after the rules, and is gone on the next turn", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { extraction: "off" } });
+    t.provider.narration.push("Mara Venn slammed the log shut.", "Mara Venn said nothing more.");
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I ask about Tuesday.", direction: "  Make her [angrier]\nthis time.  " });
+    const sent = t.provider.streamCalls[0]!.messages.at(-1)!.content;
+    // After the player's own words and the standing rules, as the last thing the narrator reads.
+    expect(sent).toStartWith("I ask about Tuesday.\n\n[");
+    expect(sent).toEndWith("never the present (she says, she looks).]\n\n[A request for this one reply, from outside the story: Make her angrier this time.]");
+    let { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.at(-1).debug.direction).toBe("Make her angrier this time.");
+    // The story itself keeps no trace of it.
+    expect(messages.map((m: any) => m.content).join(" ")).not.toContain("angrier");
+
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I wait." });
+    expect(t.provider.streamCalls[1]!.messages.map((m) => m.content).join(" ")).not.toContain("angrier");
+    ({ messages } = await t.json("GET", `/api/sessions/${t.sessionId}`));
+    expect(messages.at(-1).debug.direction).toBeUndefined();
+  });
+
+  test("regenerate takes one too, and an empty or wrong-shaped one is no direction at all", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { extraction: "off" } });
+    t.provider.narration.push("Mara Venn shrugged.", "Ilse Brandt came in from the stage, dripping.", "Mara Venn shrugged again.");
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I ask about Tuesday.", direction: "   " });
+    expect(t.provider.streamCalls[0]!.messages.at(-1)!.content).not.toContain("A request for this one reply");
+    await t.turn(`/api/sessions/${t.sessionId}/regenerate`, { direction: "Bring Ilse in." });
+    expect(t.provider.streamCalls[1]!.messages.at(-1)!.content).toContain("[A request for this one reply, from outside the story: Bring Ilse in.]");
+    let { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.at(-1).content).toBe("Ilse Brandt came in from the stage, dripping.");
+    expect(messages.at(-1).debug.direction).toBe("Bring Ilse in.");
+    await t.turn(`/api/sessions/${t.sessionId}/regenerate`, { direction: 42 });
+    expect(t.provider.streamCalls[2]!.messages.at(-1)!.content).not.toContain("A request for this one reply");
+    expect(cleanDirection("x".repeat(900))!.length).toBe(400);
+    expect(cleanDirection(undefined)).toBeUndefined();
   });
 });

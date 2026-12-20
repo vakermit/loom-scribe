@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import type { Message } from "../../../src/shared/types.ts";
 import { EventChips } from "./EventChips.tsx";
 import type { OnEventAction } from "./EventChips.tsx";
+import type { TurnOptions } from "../api.ts";
 
 export interface StreamState {
   text: string;
@@ -19,9 +20,9 @@ interface Props {
   blocked: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, options?: TurnOptions) => void;
   onStop: () => void;
-  onRegenerate: () => void;
+  onRegenerate: (options?: TurnOptions) => void;
   onDeleteLast: () => void;
   onEventAction: OnEventAction;
   /** The session's running summary of messages the model no longer sees in full. */
@@ -86,6 +87,15 @@ function StorySoFar({ summary, count, disabled, onSave }: { summary: string; cou
 export function Chat(props: Props) {
   const { messages, stream, debugOn, playerName, blocked } = props;
   const [draft, setDraft] = useState("");
+  // A direction is for one reply: it leaves with the next Send or Regenerate, whichever comes first.
+  const [directing, setDirecting] = useState(false);
+  const [direction, setDirection] = useState("");
+  const takeOptions = (): TurnOptions | undefined => {
+    const text = direction.trim();
+    setDirection("");
+    setDirecting(false);
+    return text ? { direction: text } : undefined;
+  };
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -111,7 +121,7 @@ export function Chat(props: Props) {
     if (!text || busy || blocked) return;
     pinned.current = true;
     setDraft("");
-    props.onSend(text);
+    props.onSend(text, takeOptions());
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -157,6 +167,7 @@ export function Chat(props: Props) {
                   )}
                 </header>
                 {revising && <p className="msg-note">Revising: conflicted with the record</p>}
+                {m.role === "assistant" && m.debug?.direction && !revising && <p className="msg-asked">You asked: {m.debug.direction}</p>}
                 <div className="msg-body">{revising && stream.text ? stream.text : m.content}</div>
                 {m.role === "assistant" && !revising && (
                   <EventChips events={m.events} showRejected={debugOn} onAction={props.onEventAction} disabled={busy} />
@@ -164,8 +175,8 @@ export function Chat(props: Props) {
                 {isLast && busy && stream.status && !showStreamBubble && <p className="msg-status">{stream.status}</p>}
                 {isLast && !busy && (
                   <footer className="msg-actions">
-                    <button type="button" className="link-btn" onClick={props.onRegenerate} disabled={blocked !== null}>
-                      {m.role === "assistant" ? "Regenerate" : "Generate reply"}
+                    <button type="button" className="link-btn" onClick={() => props.onRegenerate(takeOptions())} disabled={blocked !== null}>
+                      {m.role !== "assistant" ? "Generate reply" : direction.trim() ? "Regenerate as directed" : "Regenerate"}
                     </button>
                     <button type="button" className="link-btn" onClick={props.onDeleteLast}>
                       Delete last message
@@ -218,7 +229,35 @@ export function Chat(props: Props) {
             </button>
           )}
         </div>
-        <p className="composer-hint">Enter sends. Shift+Enter starts a new line.</p>
+        {directing && (
+          <label className="direction">
+            <span className="field-label">For the next reply only</span>
+            <input
+              type="text"
+              value={direction}
+              maxLength={400}
+              autoFocus
+              placeholder="Make her angrier. Bring the pilot in. Keep it to one paragraph."
+              onChange={(e) => setDirection(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setDirection("");
+                  setDirecting(false);
+                  input.current?.focus();
+                }
+              }}
+            />
+            <span className="field-hint">A word to the narrator, not part of the story. It goes with your next message, or with Regenerate, and is then forgotten.</span>
+          </label>
+        )}
+        <p className="composer-hint">
+          Enter sends. Shift+Enter starts a new line.{" "}
+          {!directing && (
+            <button type="button" className="link-btn" onClick={() => setDirecting(true)}>
+              Direct the next reply
+            </button>
+          )}
+        </p>
       </form>
     </section>
   );

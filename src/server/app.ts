@@ -3,7 +3,7 @@ import { join, normalize, resolve, sep } from "node:path";
 import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
-import { deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
+import { cleanDirection, deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
@@ -401,11 +401,19 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       "POST",
       /^\/api\/sessions\/([\w-]+)\/turn$/,
       async ({ req, p, body }) => {
-        const text = String((await body()).text ?? "");
-        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal));
+        const sent = await body();
+        const text = String(sent.text ?? "");
+        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction) }));
       },
     ],
-    ["POST", /^\/api\/sessions\/([\w-]+)\/regenerate$/, ({ req, p }) => sse(req, (signal) => regenerateTurn(deps(), p[0]!, signal))],
+    [
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/regenerate$/,
+      async ({ req, p, body }) => {
+        const sent = await body().catch(() => ({}) as Record<string, unknown>);
+        return sse(req, (signal) => regenerateTurn(deps(), p[0]!, signal, { direction: cleanDirection(sent.direction) }));
+      },
+    ],
 
     ["POST", /^\/v1\/chat\/completions$/, ({ req }) => proxyChat(req, deps())],
     ["GET", /^\/v1\/models$/, ({ req }) => deps().provider.forward("/models", { method: "GET", signal: req.signal })],

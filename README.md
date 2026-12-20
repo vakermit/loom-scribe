@@ -70,6 +70,12 @@ Undo corrects the record, not the story: it is for a change the reader got wrong
 
 Set the context length back to match your model afterwards.
 
+## Steering a reply
+
+Under the message box, **Direct the next reply** opens a one-line field for a word to the narrator: *Make her lose her temper. Bring Ilse in. A storm breaks outside.* It goes with your next message, or with **Regenerate** if you press that instead, and is then forgotten. It is not part of the story: the reply shows a small *You asked* line, and nothing else keeps it.
+
+On a 12B model, directions about what happens were followed in 16 of 18 replies. Directions about length were not: asked to keep it to two sentences, the replies got shorter and one in six obeyed. For length, change the world's style line instead.
+
 ## How well does my model read a story?
 
 Extraction quality depends on the model. Measure it before you build a world on it:

@@ -95,8 +95,8 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
-| `POST /api/sessions/:id/turn` | `{ text }` | An event stream |
-| `POST /api/sessions/:id/regenerate` | | An event stream. Replaces the newest reply. |
+| `POST /api/sessions/:id/turn` | `{ text, direction? }` | An event stream. `direction` is a one-line request for this reply only ("make her angrier"); it is shown to the narrator and not kept. |
+| `POST /api/sessions/:id/regenerate` | `{ direction? }` or nothing | An event stream. Replaces the newest reply. |
 
 ### The turn event stream
 

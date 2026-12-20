@@ -151,6 +151,8 @@ export function assembleContext(input: {
   nudge?: boolean | "press" | "lead";
   /** Passages from earlier in the session, already chosen, to show word for word. */
   recalled?: string[];
+  /** What the player asked of this one reply, from outside the story ("make her angrier"). Never kept. */
+  direction?: string;
 }): AssembledContext {
   const { world, template, entities, history, corrections } = input;
   const { settings } = world;
@@ -277,7 +279,11 @@ export function assembleContext(input: {
         ? "Present tense throughout (she says, she looks), never the past (she said, she looked)."
         : "";
   const noted = [rules.replace(/\n/g, " "), tenseLast].filter(Boolean).join(" ");
-  const note = [noted ? `[${noted}]` : "", push].filter(Boolean).join("\n\n");
+  // A direction is the player speaking to the narrator, not their character acting. It is the last thing read:
+  // measured on a 12B model, 16 of 18 were followed there against 12 of 18 ahead of the rules, and in neither place
+  // did an order given in the present tense pull the narration into it (0 of 36).
+  const directed = input.direction ? `[A request for this one reply, from outside the story: ${input.direction}]` : "";
+  const note = [noted ? `[${noted}]` : "", push, directed].filter(Boolean).join("\n\n");
   const noteTokens = note ? estimateTokens(note) + 2 : 0;
   let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;
   const kept: ChatMessage[] = [];

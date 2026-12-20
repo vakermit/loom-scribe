@@ -212,6 +212,8 @@ export interface TurnDebug {
   regenerated?: { reason: string; previous: string };
   /** Passages from earlier in the session that were put back in front of the narrator this turn. */
   recalled?: { text: string; score: number; by?: "words" | "meaning" | "both" }[];
+  /** What the player asked of this one reply, from outside the story. */
+  direction?: string;
   /** Why recall by meaning was not used on this turn, when it was asked for. */
   recallNote?: string;
   /** This turn carried the request to let something give, because the player had asked three questions running. */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "../../src/shared/types.ts";
+import type { TurnOptions } from "./api.ts";
 import { api, errorText } from "./api.ts";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
 import { Chat } from "./components/Chat.tsx";
@@ -193,11 +194,11 @@ export function App() {
     }
   };
 
-  const send = (text: string) => void runTurn((on, signal) => api.turn(sessionId, text, on, signal));
+  const send = (text: string, options?: TurnOptions) => void runTurn((on, signal) => api.turn(sessionId, text, on, signal, options));
 
-  const regenerate = () => {
+  const regenerate = (options?: TurnOptions) => {
     setMessages((m) => (m.at(-1)?.role === "assistant" ? m.slice(0, -1) : m));
-    void runTurn((on, signal) => api.regenerate(sessionId, on, signal));
+    void runTurn((on, signal) => api.regenerate(sessionId, on, signal, options));
   };
 
   /** Runs a quick server action, reports failure in the banner, and returns undefined instead of throwing. */

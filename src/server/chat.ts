@@ -255,23 +255,36 @@ const cleanReply = (text: string, rules: string, player?: string, stopped = fals
   return trimPrompting(own === plain ? trimToSentence(plain) : own, player);
 };
 
+/** What the player may ask of a single reply. Nothing here outlives the reply it was sent with. */
+export interface TurnOptions {
+  /** A request from outside the story: "make her angrier", "bring the pilot in". */
+  direction?: string;
+}
+
+/** A direction as it is sent: one line, no brackets of its own, and not long enough to crowd out the story. */
+export function cleanDirection(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const text = raw.replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 400);
+  return text || undefined;
+}
+
 /** A player message in, a narrated reply out, with the world record updated from what was written. */
-export async function* runTurn(deps: TurnDeps, sessionId: string, userText: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+export async function* runTurn(deps: TurnDeps, sessionId: string, userText: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
   const text = userText.trim();
   if (!text) throw new HttpError(400, "Message is empty");
   if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
   getSession(deps.db, sessionId);
   yield { type: "user", message: addMessage(deps.db, sessionId, "user", text) };
-  yield* generateReply(deps, sessionId, signal);
+  yield* generateReply(deps, sessionId, signal, options);
 }
 
 /** Replaces the latest reply with a fresh one, withdrawing whatever the old reply changed. */
-export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
   if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
   // An opening passage is not a reply to anything: asking for another must not cost the player the one they have.
   if (!listMessages(deps.db, sessionId).some((m) => m.role === "user")) throw new HttpError(400, "Nothing to regenerate");
   removeLastReply(deps.db, sessionId);
-  yield* generateReply(deps, sessionId, signal);
+  yield* generateReply(deps, sessionId, signal, options);
 }
 
 function removeLastReply(db: DB, sessionId: string): void {
@@ -291,7 +304,7 @@ export function deleteLastMessage(db: DB, sessionId: string): void {
   deleteMessage(db, last.id);
 }
 
-async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
+async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
   const { db, provider, config } = deps;
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
@@ -337,7 +350,8 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const nudge = !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [] };
+  const direction = cleanDirection(options.direction);
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -367,6 +381,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   }
   const debug = ctx.debug;
   if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
+  if (direction) debug.direction = direction;
   let reply = yield* narrate(ctx.messages);
   // A small model now and then hands back a reply it has already given, word for word: most often the one before, and
   // in a scene that stands still one from a few turns back. It gets one more try, told what went wrong.

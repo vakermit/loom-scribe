@@ -1454,3 +1454,21 @@ pre {
   flex-wrap: wrap;
   margin-top: 8px;
 }
+
+/* A one-off word to the narrator */
+.direction {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+}
+
+.direction input {
+  width: 100%;
+}
+
+.msg-asked {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-faint);
+}

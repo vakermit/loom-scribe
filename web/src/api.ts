@@ -28,6 +28,11 @@ export interface SettingsView extends AppSettings {
   providers: ProviderInfo[];
 }
 
+/** What may be asked of a single reply. */
+export interface TurnOptions {
+  direction?: string;
+}
+
 export interface SettingsPatch {
   provider?: string;
   baseUrl?: string;
@@ -173,10 +178,10 @@ export const api = {
   resetSession: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/reset`, {}),
   importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
   sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
-  turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
-    stream(`/api/sessions/${id}/turn`, { text }, onEvent, signal),
-  regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
-    stream(`/api/sessions/${id}/regenerate`, {}, onEvent, signal),
+  turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
+    stream(`/api/sessions/${id}/turn`, { text, ...options }, onEvent, signal),
+  regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
+    stream(`/api/sessions/${id}/regenerate`, { ...options }, onEvent, signal),
 };
 
 export function errorText(err: unknown): string {
