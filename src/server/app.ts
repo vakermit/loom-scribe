@@ -3,7 +3,7 @@ import { join, normalize, resolve, sep } from "node:path";
 import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
-import { cleanDirection, deleteLastMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
+import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
@@ -395,6 +395,14 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       ({ p }) => {
         deleteLastMessage(db, p[0]!);
         return { session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) };
+      },
+    ],
+    [
+      "PATCH",
+      /^\/api\/messages\/([\w-]+)$/,
+      async ({ req, p, body }) => {
+        const sessionId = await editMessage(deps(), p[0]!, (await body()).content, req.signal);
+        return { session: getSession(db, sessionId), messages: listMessages(db, sessionId) };
       },
     ],
     [

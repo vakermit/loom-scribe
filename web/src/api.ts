@@ -178,6 +178,7 @@ export const api = {
   resetSession: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/reset`, {}),
   importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
   sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
+  editMessage: (id: string, content: string) => request<SessionView>("PATCH", `/api/messages/${id}`, { content }),
   showVersion: (id: string, index: number) => request<SessionView>("POST", `/api/sessions/${id}/version`, { index }),
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
     stream(`/api/sessions/${id}/turn`, { text, ...options }, onEvent, signal),

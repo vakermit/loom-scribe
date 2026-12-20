@@ -1492,3 +1492,32 @@ pre {
 .versions .link-btn:disabled {
   opacity: 0.35;
 }
+
+/* Editing a message where it stands */
+.msg-edit {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-faint);
+  opacity: 0;
+}
+
+.msg:hover .msg-edit,
+.msg-edit:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .msg-edit {
+    opacity: 1;
+  }
+}
+
+.msg-editor textarea {
+  width: 100%;
+  font: inherit;
+  line-height: 1.6;
+}
+
+.msg-editor .field-hint {
+  margin: 4px 0 8px;
+}

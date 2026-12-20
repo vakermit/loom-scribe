@@ -76,6 +76,14 @@ Under the message box, **Direct the next reply** opens a one-line field for a wo
 
 **Regenerate** keeps what it replaces. Once the newest reply has been regenerated, arrows beside it step back and forward through its versions, up to eight. The one you leave showing is the one the story goes on from: its text is put in place and read for changes again, and what the other version had changed in the record is withdrawn. Once you send your next message the choice is made; older replies keep their versions in an export but can no longer be switched.
 
+**Edit**, which appears beside a message's name when you point at it, rewrites that message where it stands.
+
+- Your own line just changes. The reply after it was written to the old wording and is not rewritten.
+- The newest reply is read for changes again, and the new reading replaces the old one in the record.
+- An older reply keeps what it changed, so that mending a typo cannot hand a key back. Use Undo on its chips for anything the new wording no longer says. Whatever is newly read from it waits in the Review tab: the story has gone on since, and it is for you to say whether an old line should change the record now.
+
+An edit does not rewrite the running summary. If the message has already been folded into *Story so far*, correct that by hand as well.
+
 On a 12B model, directions about what happens were followed in 16 of 18 replies. Directions about length were not: asked to keep it to two sentences, the replies got shorter and one in six obeyed. For length, change the world's style line instead.
 
 ## How well does my model read a story?

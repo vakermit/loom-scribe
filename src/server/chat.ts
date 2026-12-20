@@ -298,14 +298,17 @@ const MAX_VERSIONS = 8;
 
 /**
  * Reads a reply for changes outside a turn: after the player went back to an earlier version of it, or edited it.
- * With `hold`, nothing is applied and every change waits for review, which is right for a reply that is no longer
- * the newest: the record has moved on since, and a change read out of old text would be laid over newer facts.
+ *
+ * For the newest reply, what it changed before is set aside and the new reading takes its place. With `hold`, for a
+ * reply the story has gone on from, nothing it changed is touched (correcting a typo must not hand a key back) and
+ * whatever the new reading finds waits for review: laid straight over the record, a change read out of old text
+ * would overwrite newer facts.
  */
 async function readAgain(deps: TurnDeps, session: Session, message: { id: string; content: string }, hold: boolean, signal?: AbortSignal): Promise<void> {
   const { db, provider, config } = deps;
   const world = getWorld(db, session.worldId);
   const template = templateOf(world);
-  supersedeMessageEvents(db, world.id, template, message.id);
+  if (!hold) supersedeMessageEvents(db, world.id, template, message.id);
   if (world.settings.extraction !== "auto" || !config.chatModel) return;
   const messages = listMessages(db, session.id);
   const at = messages.findIndex((m) => m.id === message.id);
@@ -321,6 +324,27 @@ async function readAgain(deps: TurnDeps, session: Session, message: { id: string
   if (!hold) setCorrections(db, session.id, result.clashes.map(correctionText));
   const debug = getMessage(db, message.id).debug;
   if (debug) updateMessage(db, message.id, { debug: { ...debug, extraction: { model, raw: result.raw, dropped: result.dropped, clashes: result.clashes, error: result.error, ms: result.ms } } });
+}
+
+/**
+ * Rewrites a message where it stands. The player's own lines just change. A reply is read for changes again: if it is
+ * the newest message they are applied as usual, and if the story has gone on since they wait for review.
+ * Returns the id of the session it belongs to.
+ */
+export async function editMessage(deps: TurnDeps, messageId: string, raw: unknown, signal?: AbortSignal): Promise<string> {
+  const text = typeof raw === "string" ? raw.trim() : "";
+  if (!text) throw new HttpError(400, "A message cannot be empty. To remove the newest one, delete it.");
+  const message = getMessage(deps.db, messageId);
+  if (text === message.content) return message.sessionId;
+  const session = getSession(deps.db, message.sessionId);
+  const messages = listMessages(deps.db, session.id);
+  const full = messages.find((m) => m.id === messageId)!;
+  updateMessage(deps.db, messageId, { content: text });
+  if (message.role === "user") return session.id;
+  // The version on show is the one that was edited.
+  if (full.versions) setVersions(deps.db, messageId, full.versions.map((v, i) => (i === full.version ? { ...v, content: text } : v)), full.version ?? 0);
+  await readAgain(deps, session, { id: messageId, content: text }, messages.at(-1)?.id !== messageId, signal);
+  return session.id;
 }
 
 /** Puts another version of the newest reply back in its place, and reads it for changes as if it had just been written. */

@@ -24,6 +24,8 @@ interface Props {
   onStop: () => void;
   onRegenerate: (options?: TurnOptions) => void;
   onDeleteLast: () => void;
+  /** Rewrite a message where it stands. Resolves to false when it could not be saved. */
+  onEdit: (id: string, content: string, isReply: boolean) => Promise<boolean>;
   /** Show another version of the newest reply, counted from 0. */
   onVersion: (index: number) => void;
   onEventAction: OnEventAction;
@@ -98,6 +100,15 @@ export function Chat(props: Props) {
     setDirecting(false);
     return text ? { direction: text } : undefined;
   };
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const saveEdit = async (m: Message) => {
+    if (!editing) return;
+    setSavingEdit(true);
+    const ok = await props.onEdit(m.id, editing.text, m.role === "assistant");
+    setSavingEdit(false);
+    if (ok) setEditing(null);
+  };
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -167,10 +178,46 @@ export function Chat(props: Props) {
                       Inspect
                     </button>
                   )}
+                  {!busy && editing?.id !== m.id && (
+                    <button type="button" className="link-btn msg-edit" onClick={() => setEditing({ id: m.id, text: m.content })}>
+                      Edit
+                    </button>
+                  )}
                 </header>
                 {revising && <p className="msg-note">Revising: conflicted with the record</p>}
                 {m.role === "assistant" && m.debug?.direction && !revising && <p className="msg-asked">You asked: {m.debug.direction}</p>}
-                <div className="msg-body">{revising && stream.text ? stream.text : m.content}</div>
+                {editing?.id === m.id ? (
+                  <div className="msg-editor">
+                    <textarea
+                      aria-label={m.role === "user" ? "Your message" : "The narrator's reply"}
+                      rows={Math.min(18, Math.max(3, Math.ceil(editing.text.length / 70)))}
+                      value={editing.text}
+                      autoFocus
+                      disabled={savingEdit}
+                      onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setEditing(null);
+                      }}
+                    />
+                    <p className="field-hint">
+                      {m.role === "user"
+                        ? "Only your words change. The reply that followed was written to the old ones and stays as it is."
+                        : isLast
+                          ? "The reply is read for changes again, and what it had changed before is withdrawn."
+                          : "The story has gone on since this reply. What it changed in the record stays: use Undo on its chips for anything the new wording no longer says. Anything new that is read from it waits in Review."}
+                    </p>
+                    <div className="editor-actions">
+                      <button type="button" className="btn btn-primary" disabled={savingEdit || !editing.text.trim() || editing.text.trim() === m.content} onClick={() => void saveEdit(m)}>
+                        {savingEdit ? "Saving" : "Save"}
+                      </button>
+                      <button type="button" className="btn btn-quiet" disabled={savingEdit} onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="msg-body">{revising && stream.text ? stream.text : m.content}</div>
+                )}
                 {m.role === "assistant" && !revising && (
                   <EventChips events={m.events} showRejected={debugOn} onAction={props.onEventAction} disabled={busy} />
                 )}

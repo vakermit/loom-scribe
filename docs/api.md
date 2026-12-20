@@ -94,6 +94,7 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `POST /api/sessions/:id/reset` | `{}` | `{ session, messages }`. Empties the session and takes back what it changed. An opening passage is kept. An automatic checkpoint is saved first. |
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
+| `PATCH /api/messages/:id` | `{ content }` | `{ session, messages }`. Rewrites a message in place. A player's line only changes. The newest reply is read for changes again and the new reading replaces the old; an older reply keeps its changes and anything newly read is left pending. Reading takes a few seconds. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
 | `POST /api/sessions/:id/turn` | `{ text, direction? }` | An event stream. `direction` is a one-line request for this reply only ("make her angrier"); it is shown to the narrator and not kept. |
 | `POST /api/sessions/:id/regenerate` | `{ direction? }` or nothing | An event stream. Replaces the newest reply, keeping the old one as a version of it. |

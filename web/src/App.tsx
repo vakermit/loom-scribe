@@ -228,6 +228,22 @@ export function App() {
     }
   };
 
+  /** Rewrites a message where it stands. A reply is read for changes again, which takes a moment. */
+  const editMessage = async (id: string, content: string, isReply: boolean): Promise<boolean> => {
+    setError("");
+    if (isReply) setStream({ text: "", status: "Reading the edited reply for changes", revisingId: null });
+    try {
+      setMessages((await api.editMessage(id, content)).messages);
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    } finally {
+      await refresh();
+      if (isReply) setStream(null);
+    }
+  };
+
   const deleteLast = () =>
     void attempt(async () => {
       const next = await api.deleteLast(sessionId);
@@ -512,6 +528,7 @@ export function App() {
           onRegenerate={regenerate}
           onDeleteLast={deleteLast}
           onVersion={(index) => void showVersion(index)}
+          onEdit={editMessage}
           onEventAction={eventAction}
           summary={session?.summary ?? ""}
           summaryCount={summaryEnd >= 0 ? summaryEnd + 1 : null}
