@@ -10,6 +10,8 @@ export interface ChatRequest {
   messages: ChatMessage[];
   temperature?: number;
   max_tokens?: number;
+  /** Up to four strings; generation ends before the first one the model would write. */
+  stop?: string[];
   /** OpenAI structured-output request. Providers that reject it get a plain retry. */
   response_format?: unknown;
 }

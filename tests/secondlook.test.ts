@@ -75,6 +75,10 @@ describe("second look: what gets asked", () => {
     expect(built!.request.messages[1]!.content).toContain("- Brass Key is held by: Mara Venn");
   });
 
+  test("an item named only in the player's own message is asked about too", () => {
+    expect(look("Mara watched him go without a word.", nothing, [], "I take the key and climb to the lamp room.").keys).toContain("who holds Brass Key");
+  });
+
   test("an item is skipped when the first reading said who holds it or where it lies", () => {
     for (const field of ["holder", "location"]) {
       const first: RawExtraction = { changes: [{ op: "set", entity: "Brass Key", entity_type: "item", field, value: "x" }], conflicts: [] };

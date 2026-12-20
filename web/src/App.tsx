@@ -137,6 +137,9 @@ export function App() {
       case "status":
         setStream((s) => s && { ...s, status: event.text });
         break;
+      case "restart":
+        setStream((s) => s && { ...s, text: "" });
+        break;
       case "revise":
         setStream((s) => s && { text: "", status: "", revisingId: lastReplyId.current });
         break;

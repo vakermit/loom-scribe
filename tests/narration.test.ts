@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { playerStops, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
 import { assembleContext } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
@@ -210,11 +210,84 @@ describe("tidying the end of a reply", () => {
     await t.json("PUT", "/api/settings", { chatModel: "test-model" });
     const view = await t.json("POST", "/api/worlds", { sample: true });
     const sessionId = view.sessions[0].id;
-    t.provider.narration.push(`${body}\n\nWhat will Tom Arden do next?`, `${body} The lamp was`);
+    t.provider.narration.push(`${body}\n\nWhat will Tom Arden do next?`, `The wind got up. The lamp was`);
     await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait." });
     await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait longer." });
     const { messages } = await t.json("GET", `/api/sessions/${sessionId}`);
-    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.content)).toEqual([body, body]);
+    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.content)).toEqual([body, "The wind got up."]);
+  });
+});
+
+describe("stopping at the player's turn", () => {
+  test("generation ends where a new paragraph would open with the player's name", () => {
+    expect(playerStops("Tom Arden", "Third person, past tense.")).toEqual(["\nTom ", "\nTom's ", "\nTom, "]);
+    expect(playerStops("Odile", "")).toEqual(["\nOdile ", "\nOdile's ", "\nOdile, "]);
+  });
+
+  test("a title is not used on its own, and a second-person world also stops at \"You\"", () => {
+    expect(playerStops("The Stranger", "")).toEqual(["\nThe Stranger ", "\nThe Stranger's ", "\nThe Stranger, "]);
+    expect(playerStops("Dr. Hale", "")![0]).toBe("\nDr. Hale ");
+    expect(playerStops("Tom Arden", "Narrate in second person.")).toEqual(["\nTom ", "\nTom's ", "\nTom, ", "\nYou "]);
+    expect(playerStops("Tom Arden", "Narrate in second person.")!.length).toBeLessThanOrEqual(4);
+  });
+
+  test("with no player character there is nothing to stop at", () => {
+    expect(playerStops(undefined, "")).toBeUndefined();
+    expect(playerStops("  ", "")).toBeUndefined();
+  });
+
+  test("the stops are sent with the story request, and left out when the world turns the option off", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait." });
+    expect(t.provider.streamCalls[0]!.stop).toEqual(["\nTom ", "\nTom's ", "\nTom, "]);
+
+    await t.json("PATCH", `/api/worlds/${view.world.id}`, { settings: { stopAtPlayer: false } });
+    t.provider.narration.push("The wind got up.");
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait longer." });
+    expect(t.provider.streamCalls[1]!.stop).toBeUndefined();
+  });
+});
+
+describe("a reply that repeats the last one", () => {
+  const first = "Mara set the kettle down and said nothing.";
+
+  test("what counts as a repeat", () => {
+    const long = "The tide went out and the tide came in and nobody on the rock had anything to say about it. ".repeat(3);
+    expect(repeats(first, first)).toBe(true);
+    expect(repeats("  mara set the kettle down, and said nothing", first)).toBe(true);
+    expect(repeats(`${long} Then Ilse laughed.`, `${long} Then Mara spoke.`)).toBe(true);
+    expect(repeats("Mara set the kettle down and laughed.", first)).toBe(false);
+  });
+
+  test("is thrown away and written once more, with the model told why", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    t.provider.narration.push(first, first, "Ilse came in out of the rain.");
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait." });
+    const events = await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait longer." });
+    expect(events.map((e) => e.type)).toContain("restart");
+    expect(t.provider.streamCalls).toHaveLength(3);
+    expect(t.provider.streamCalls[2]!.messages.at(-1)!.content).toContain("[Your reply repeated the one before it.");
+    const { messages } = await t.json("GET", `/api/sessions/${sessionId}`);
+    expect(messages.map((m: any) => m.content)).toEqual(["I wait.", first, "I wait longer.", "Ilse came in out of the rain."]);
+  });
+
+  test("is kept if the second try repeats as well: one retry, never a loop", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    t.provider.narration.push(first, first, first);
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait." });
+    const events = await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait longer." });
+    expect(t.provider.streamCalls).toHaveLength(3);
+    expect(events.at(-1)).toEqual({ type: "done" });
+    expect((await t.json("GET", `/api/sessions/${sessionId}`)).messages.at(-1).content).toBe(first);
   });
 });
 

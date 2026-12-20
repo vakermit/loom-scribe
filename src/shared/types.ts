@@ -108,6 +108,8 @@ export interface WorldSettings {
   /** Extraction changes below this confidence wait for review. */
   autoApplyThreshold: number;
   regenerateOnClash: boolean;
+  /** End a reply where a new paragraph would open with the player character's name: the narrator has started writing their part. */
+  stopAtPlayer: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
 }
@@ -218,6 +220,8 @@ export type TurnEvent =
   | { type: "assistant"; message: Message }
   | { type: "status"; text: string }
   | { type: "revise"; clashes: Clash[] }
+  /** The reply so far is being thrown away and written again from the start. */
+  | { type: "restart" }
   | { type: "changes"; messageId: string; events: WorldEvent[]; debug: TurnDebug }
   | { type: "error"; message: string }
   | { type: "done" };

@@ -270,6 +270,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 />
                 <span>Rewrite a reply once when it contradicts an established fact</span>
               </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={worldSettings.stopAtPlayer}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, stopAtPlayer: e.target.checked })}
+                />
+                <span>End a reply where the narrator starts a paragraph with the player character's name</span>
+              </label>
               <div className="editor-actions">
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={saveWorld}>
                   Save world settings

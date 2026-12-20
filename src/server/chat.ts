@@ -65,6 +65,30 @@ export function trimPrompting(text: string, player?: string): string {
   return lines.join("\n").trim() || text.trim();
 }
 
+/** The same reply again, or one that opens with the same long stretch of words. */
+export function repeats(reply: string, previous: string): boolean {
+  const a = norm(reply);
+  const b = norm(previous);
+  return a === b || (a.length > 200 && b.length > 200 && a.slice(0, 200) === b.slice(0, 200));
+}
+
+const TITLES = new Set("the a an sir lady lord dr mr mrs ms miss captain old young brother sister father mother".split(" "));
+
+/**
+ * Paragraph openings that mean the narrator has begun to write the player's part: "Tom Arden nodded. …".
+ * Small roleplay models do this whatever the rules say, so generation is ended there. The first paragraph is exempt,
+ * since it usually picks up the action the player just described.
+ */
+export function playerStops(name: string | undefined, style: string): string[] | undefined {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return undefined;
+  // "Tom" covers "Tom Arden" as well; a title ("The Stranger", "Dr Hale") is no use on its own.
+  const lead = words.length > 1 && !TITLES.has(words[0]!.toLowerCase().replace(/\.$/, "")) ? words[0]! : words.join(" ");
+  const starts = [`\n${lead} `, `\n${lead}'s `, `\n${lead}, `];
+  if (/second person/i.test(style)) starts.push("\nYou ");
+  return starts;
+}
+
 /**
  * A reply that ran into the length limit stops mid-sentence. Back to the last full stop, when there is one.
  * Only an ending on a letter, digit or comma counts as cut off: a dash or a colon may be how the writer meant to stop.
@@ -129,7 +153,13 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     let out = "";
     try {
       const stream = provider.chatStream(
-        { model: config.chatModel, messages, temperature: world.settings.temperature, max_tokens: world.settings.replyReserve },
+        {
+          model: config.chatModel,
+          messages,
+          temperature: world.settings.temperature,
+          max_tokens: world.settings.replyReserve,
+          stop: world.settings.stopAtPlayer ? playerStops(world.playerId ? entities.get(world.playerId)?.name : undefined, world.style) : undefined,
+        },
         signal,
       );
       for await (const token of stream) {
@@ -150,6 +180,14 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const ctx = assembleContext({ ...told, corrections: session.corrections });
   const debug = ctx.debug;
   let reply = yield* narrate(ctx.messages);
+  // A small model now and then hands back its previous reply word for word. It gets one more try, told what went wrong.
+  const previous = history.findLast((m) => m.role === "assistant")?.content;
+  if (reply && previous && !signal?.aborted && repeats(reply, previous)) {
+    yield { type: "restart" };
+    const nudge = "[Your reply repeated the one before it. Write what happens next instead.]";
+    const again = ctx.messages.map((m, i) => (i === ctx.messages.length - 1 ? { ...m, content: `${m.content}\n\n${nudge}` } : m));
+    reply = (yield* narrate(again)) || reply;
+  }
   if (!reply) {
     if (signal?.aborted) return;
     throw new HttpError(502, "The model returned an empty reply");

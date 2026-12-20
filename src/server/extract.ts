@@ -331,7 +331,8 @@ export function buildSecondLook(
   const { world, template, entities, userText, replyText } = input;
   const all = [...entities.values()];
   const player = world.playerId ? entities.get(world.playerId) : undefined;
-  const hay = ` ${norm(replyText)} `;
+  // The player's own message counts: "I take the key and climb to the lamp room" may be the only place the key is named.
+  const hay = ` ${norm(`${userText} ${replyText}`)} `;
   const says = (term: string) => norm(term).length >= 3 && hay.includes(` ${norm(term)} `);
   // A first-reading conflict that states nothing ("none") is no answer, so the question is still worth asking.
   const said = [...first.changes, ...first.conflicts.filter((c) => !NOTHING.has(norm(c.stated ?? "")))];

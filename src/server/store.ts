@@ -12,6 +12,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   extraction: "auto",
   autoApplyThreshold: 0.6,
   regenerateOnClash: true,
+  stopAtPlayer: true,
   summarize: "auto",
 };
 
