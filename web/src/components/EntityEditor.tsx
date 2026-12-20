@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import type { Change, Entity, EntityTypeDef, FieldDef, FieldValue } from "../../../src/shared/types.ts";
 
 type Pairs = [string, string][];
@@ -58,12 +58,24 @@ interface Props {
   typeDef: EntityTypeDef;
   entities: Entity[];
   isPlayer: boolean;
+  /** For characters: the picture's address when there is one, and how to change it (null removes it). */
+  portrait?: { url?: string; set: (file: File | null) => Promise<void> };
   onBack: () => void;
   onSave: (changes: Change[]) => Promise<void>;
   onDelete: () => Promise<void>;
 }
 
-export function EntityEditor({ entity, typeDef, entities, isPlayer, onBack, onSave, onDelete }: Props) {
+export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, onBack, onSave, onDelete }: Props) {
+  const pictureInput = useRef<HTMLInputElement>(null);
+  const [pictureError, setPictureError] = useState("");
+  const choosePicture = async (file: File | null) => {
+    setPictureError("");
+    try {
+      await portrait?.set(file);
+    } catch (err) {
+      setPictureError(err instanceof Error ? err.message : String(err));
+    }
+  };
   const snapshot = JSON.stringify([entity.name, entity.data]);
   const [name, setName] = useState(entity.name);
   const [draft, setDraft] = useState<Draft>(() => toDraft(entity, typeDef));
@@ -99,6 +111,35 @@ export function EntityEditor({ entity, typeDef, entities, isPlayer, onBack, onSa
           {isPlayer ? " \u00b7 player" : ""}
         </span>
       </div>
+
+      {portrait && (
+        <div className="portrait">
+          {portrait.url ? <img className="portrait-image" src={portrait.url} alt={`Portrait of ${entity.name}`} /> : <div className="portrait-image portrait-empty" aria-hidden="true" />}
+          <div className="portrait-actions">
+            <input
+              ref={pictureInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void choosePicture(file);
+              }}
+            />
+            <button type="button" className="link-btn" onClick={() => pictureInput.current?.click()}>
+              {portrait.url ? "Change picture" : "Add a picture"}
+            </button>
+            {portrait.url && (
+              <button type="button" className="link-btn danger" onClick={() => void choosePicture(null)}>
+                Remove picture
+              </button>
+            )}
+            <span className="field-hint">PNG, JPEG, WebP or GIF, up to 4 MB. It stays on this machine and is never sent to the model.</span>
+            {pictureError && <p className="banner-inline">{pictureError}</p>}
+          </div>
+        </div>
+      )}
 
       <label className="field">
         <span className="field-label">Name</span>

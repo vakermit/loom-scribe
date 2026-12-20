@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "../../src/shared/types.ts";
 import type { TurnOptions } from "./api.ts";
-import { api, errorText } from "./api.ts";
+import { api, errorText, portraitUrl } from "./api.ts";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
 import { Chat } from "./components/Chat.tsx";
 import type { StreamState } from "./components/Chat.tsx";
@@ -424,6 +424,7 @@ export function App() {
     .map((e) => ({
       id: e.id,
       name: e.name,
+      portrait: view ? portraitUrl(view, e.id) : undefined,
       here: presence?.mode === "flag" ? e.data[presence.field] === true : !player?.data.location || e.data.location === player.data.location,
     }))
     .sort((x, y) => Number(y.here) - Number(x.here));

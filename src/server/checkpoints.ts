@@ -82,7 +82,7 @@ export function branchCheckpoint(db: DB, id: string, name?: string): World {
 
 /** Starts a second world from where this one stands now. */
 export function branchWorld(db: DB, worldId: string, name?: string): World {
-  const bundle = exportWorld(db, worldId);
+  const bundle = exportWorld(db, worldId, true);
   return importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, "now", name) } });
 }
 

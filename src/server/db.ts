@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS events (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_world ON events(world_id, id);
+
+-- Characters' pictures. Kept beside the record, not in it: see portraits.ts.
+CREATE TABLE IF NOT EXISTS portraits (
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  entity_id TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  hash TEXT NOT NULL,
+  image BLOB NOT NULL,
+  PRIMARY KEY (world_id, entity_id)
+);
 CREATE INDEX IF NOT EXISTS events_message ON events(message_id);
 
 -- Current state, derived by replaying applied events. Safe to drop and rebuild.

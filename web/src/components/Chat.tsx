@@ -18,7 +18,7 @@ interface Props {
   debugOn: boolean;
   playerName: string | null;
   /** The characters who could be asked to answer, those in the scene first. */
-  cast: { id: string; name: string; here: boolean }[];
+  cast: { id: string; name: string; here: boolean; portrait?: string }[];
   blocked: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -168,6 +168,19 @@ export function Chat(props: Props) {
         }}
       >
         <div className="chat-inner">
+          {props.cast.some((c) => c.here && c.portrait) && (
+            // Who is in the scene with the player, shown only when somebody there has a picture.
+            <ul className="scene-strip" aria-label="In the scene">
+              {props.cast
+                .filter((c) => c.here)
+                .map((c) => (
+                  <li key={c.id}>
+                    {c.portrait ? <img className="avatar" src={c.portrait} alt="" /> : <span className="avatar avatar-blank" aria-hidden="true">{c.name.slice(0, 1)}</span>}
+                    {c.name}
+                  </li>
+                ))}
+            </ul>
+          )}
           {props.summary && <StorySoFar summary={props.summary} count={props.summaryCount} disabled={busy} onSave={props.onSaveSummary} />}
           {messages.length === 0 && !busy && (
             <p className="chat-empty">

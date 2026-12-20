@@ -154,6 +154,7 @@ What comes across:
 - The scenario, as the world's premise if the world has none yet.
 - The first message, as the opening of the current session if that session has not started.
 - Every greeting, the first message and the alternates alike, as an **opening** of the world. See below.
+- The picture, when the card is a PNG, as the character's **portrait**. See below.
 
 What does not, and is reported after the import:
 
@@ -163,6 +164,18 @@ What does not, and is reported after the import:
 - Entries whose names the world already has.
 
 After importing into a new world, add a character for yourself and choose it as the player character.
+
+### Portraits
+
+A character can have a picture. A PNG card is a picture with the card written into it, so importing one gives the new character that picture. For anyone else, open the character and use **Add a picture** (PNG, JPEG, WebP or GIF, up to 4 MB).
+
+Portraits show beside the character in the record, at the top of the character's page, and in a strip above the story naming who is in the scene with you. The strip appears once somebody in the scene has a picture.
+
+Three things worth knowing:
+
+- A picture never goes to the model. It is for you.
+- The text inside a PNG is removed before the picture is stored: the card itself, with its system prompt and creator's notes, and any camera data. A JPEG you add yourself is kept as it is.
+- Pictures are stored in the database beside the record, not in it. They go with a downloaded world and a branch. Checkpoints leave them out, so loading a checkpoint never changes a picture, and deleting a character leaves its picture in the database until the world is deleted. A world file with pictures in it is larger by about a third more than the pictures' own size.
 
 ### Lorebooks
 

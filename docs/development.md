@@ -43,6 +43,7 @@ src/server/
   bundle.ts              export and import
   manage.ts              the Manage pages: overview, reset, session files
   cards.ts               character card import
+  portraits.ts           characters' pictures: type check, PNG text removal, storage
   lorebook.ts            lorebook import (SillyTavern World Info and its cousins)
   proxy.ts               the OpenAI-compatible endpoint
   sample.ts, seed.ts     the sample world

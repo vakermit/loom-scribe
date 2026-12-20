@@ -51,7 +51,13 @@ export interface WorldView {
   entities: Entity[];
   pending: WorldEvent[];
   sessions: Session[];
+  /** Which entities have a picture, each with a short hash that changes when the picture does. */
+  portraits: Record<string, string>;
 }
+
+/** Where an entity's picture is served, or nothing when it has none. */
+export const portraitUrl = (view: WorldView, entityId: string): string | undefined =>
+  view.portraits?.[entityId] ? `/api/worlds/${view.world.id}/portraits/${entityId}?v=${view.portraits[entityId]}` : undefined;
 
 export interface WorldPatch {
   name?: string;
@@ -162,6 +168,8 @@ export const api = {
   events: (id: string, limit = 200) => request<WorldEvent[]>("GET", `/api/worlds/${id}/events?limit=${limit}`),
   eventAction: (id: number, action: EventAction) =>
     request<WorldView & { event: WorldEvent }>("POST", `/api/events/${id}/${action}`),
+  setPortrait: (worldId: string, entityId: string, file: File) => request<WorldView>("PUT", `/api/worlds/${worldId}/portraits/${entityId}`, file),
+  removePortrait: (worldId: string, entityId: string) => request<WorldView>("DELETE", `/api/worlds/${worldId}/portraits/${entityId}`),
   importLorebook: (worldId: string, file: File) => request<WorldView & { lorebook: { name: string; added: number; notes: string[] } }>("POST", `/api/worlds/${worldId}/lorebook`, file),
   importCard: (worldId: string, sessionId: string, file: File) =>
     request<WorldView & { card: CardResult }>("POST", `/api/worlds/${worldId}/cards${sessionId ? `?session=${sessionId}` : ""}`, file),

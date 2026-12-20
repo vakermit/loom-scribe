@@ -3,11 +3,13 @@ import type { DB } from "./db.ts";
 import { listEvents, rebuild } from "./events.ts";
 import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, updateWorld } from "./store.ts";
 import { cleanCustomTypes, getTemplate, templateOf } from "./templates.ts";
+import { exportPortraits, importPortraits } from "./portraits.ts";
 import { HttpError, newId } from "./util.ts";
 
-export function exportWorld(db: DB, worldId: string): WorldBundle {
+export function exportWorld(db: DB, worldId: string, withPortraits = false): WorldBundle {
   const sessions = listSessions(db, worldId);
   return {
+    ...(withPortraits ? { portraits: exportPortraits(db, worldId) } : {}),
     format: "loom-scribe-world",
     version: 1,
     world: getWorld(db, worldId),
@@ -73,6 +75,7 @@ function writeContents(db: DB, worldId: string, bundle: WorldBundle, idFor: (old
     );
   }
   const entities = rebuild(db, worldId, templateOf(getWorld(db, worldId)));
+  importPortraits(db, worldId, bundle.portraits, (id) => entities.has(id));
   const playerId = bundle.world.playerId && entities.has(bundle.world.playerId) ? bundle.world.playerId : null;
   return updateWorld(db, worldId, { playerId });
 }

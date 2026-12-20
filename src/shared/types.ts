@@ -313,4 +313,6 @@ export interface WorldBundle {
   events: WorldEvent[];
   sessions: Session[];
   messages: Omit<Message, "events">[];
+  /** Characters' pictures, base64. In a downloaded world and a branch; left out of checkpoints, which are about the story. */
+  portraits?: { entityId: string; mime: string; data: string }[];
 }

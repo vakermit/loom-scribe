@@ -4,6 +4,7 @@ import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from 
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
+import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
@@ -136,6 +137,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       entities: [...loadEntities(db, id).values()],
       pending: listEvents(db, { worldId: id, status: "pending" }),
       sessions: listSessions(db, id),
+      /** Which entities have a picture, each with a short hash that changes when the picture does. */
+      portraits: portraitStamps(db, id),
     };
   };
 
@@ -216,7 +219,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       "GET",
       /^\/api\/worlds\/([\w-]+)\/export$/,
       ({ p }) => {
-        const bundle = exportWorld(db, p[0]!);
+        const bundle = exportWorld(db, p[0]!, true);
         const file = `${fileSlug(bundle.world.name) || "world"}.loomscribe.json`;
         return new Response(JSON.stringify(bundle, null, 2), {
           headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${file}"` },
@@ -341,12 +344,23 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         const template = templateOf(world);
         const entities = loadEntities(db, world.id);
         const player = world.playerId ? entities.get(world.playerId)?.name : undefined;
-        const card = parseCard(new Uint8Array(await req.arrayBuffer()), { playerName: player });
+        const file = new Uint8Array(await req.arrayBuffer());
+        const card = parseCard(file, { playerName: player });
         const taken = new Set([...entities.values()].map((e) => `${e.type}:${norm(e.name)}`));
         const fresh = card.entities.filter((e) => !taken.has(`${e.type}:${norm(e.name)}`));
         const notes = [...card.notes];
         if (fresh.length < card.entities.length) notes.unshift(`${card.entities.length - fresh.length} entries were skipped because the world already has entries with those names.`);
-        recordEvents(db, world.id, template, seedChanges(template, fresh, entities).map((change) => ({ change, source: "seed" as const })));
+        const seeded = seedChanges(template, fresh, entities);
+        recordEvents(db, world.id, template, seeded.map((change) => ({ change, source: "seed" as const })));
+        // A PNG card is a picture of the character with the card written into it. The picture is kept, the writing is not.
+        const made = seeded.find((c) => c.type === "character");
+        if (made && imageType(file) === "image/png") {
+          try {
+            setPortrait(db, world.id, made.entityId, file);
+          } catch (err) {
+            notes.push(`The card's picture was not kept: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
 
         if (card.scenario && !world.premise.trim()) updateWorld(db, world.id, { premise: card.scenario });
         else if (card.scenario) notes.push(`The card's scenario was not used because this world already has a premise: ${card.scenario}`);
@@ -361,6 +375,35 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
 
+    [
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/portraits\/([\w-]+)$/,
+      ({ p }) => {
+        const found = getPortrait(db, getWorld(db, p[0]!).id, p[1]!);
+        if (!found) throw new HttpError(404, "No picture");
+        // The address carries the picture's hash, so a stored copy never goes stale.
+        return new Response(new Blob([new Uint8Array(found.image)]), { headers: { "Content-Type": found.mime, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+      },
+    ],
+    [
+      // The request body is the image file itself.
+      "PUT",
+      /^\/api\/worlds\/([\w-]+)\/portraits\/([\w-]+)$/,
+      async ({ req, p }) => {
+        const world = getWorld(db, p[0]!);
+        if (!loadEntities(db, world.id).has(p[1]!)) throw new HttpError(404, "Entity not found");
+        setPortrait(db, world.id, p[1]!, new Uint8Array(await req.arrayBuffer()));
+        return worldView(world.id);
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)\/portraits\/([\w-]+)$/,
+      ({ p }) => {
+        deletePortrait(db, getWorld(db, p[0]!).id, p[1]!);
+        return worldView(p[0]!);
+      },
+    ],
     [
       // The request body is the lorebook file itself.
       "POST",

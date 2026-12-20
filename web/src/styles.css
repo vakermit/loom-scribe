@@ -1579,3 +1579,74 @@ pre {
   gap: 14px;
   margin-top: 10px;
 }
+
+/* Characters' pictures */
+.avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  flex: none;
+  background: var(--bg-hover);
+}
+
+.avatar-blank {
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.entity-row.with-avatar {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  column-gap: 10px;
+  align-items: center;
+}
+
+.entity-row.with-avatar .avatar {
+  grid-row: span 2;
+}
+
+.scene-strip {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.scene-strip li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.portrait {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin-bottom: 14px;
+}
+
+.portrait-image {
+  width: 96px;
+  height: 128px;
+  border-radius: 8px;
+  object-fit: cover;
+  object-position: center top;
+  border: 1px solid var(--line);
+  background: var(--bg-hover);
+  flex: none;
+}
+
+.portrait-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}

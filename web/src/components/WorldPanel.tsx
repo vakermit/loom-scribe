@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
-import { api, errorText } from "../api.ts";
+import { api, errorText, portraitUrl } from "../api.ts";
 import type { CardResult, Gap, WorldPatch, WorldView } from "../api.ts";
 import { EntityEditor } from "./EntityEditor.tsx";
 import { TypeForm } from "./TypeForm.tsx";
@@ -111,6 +111,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
         typeDef={template.types[open.type]!}
         entities={entities}
         isPlayer={world.playerId === open.id}
+        portrait={open.type === "character" ? { url: portraitUrl(view, open.id), set: async (file) => onWorld(file ? await api.setPortrait(world.id, open.id, file) : await api.removePortrait(world.id, open.id)) } : undefined}
         onBack={() => setOpenId(null)}
         onSave={async (changes) => void (await onChanges(changes))}
         onDelete={async () => {
@@ -315,7 +316,8 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
             <ul className="entity-list">
               {group.map((e) => (
                 <li key={e.id}>
-                  <button type="button" className="entity-row" onClick={() => setOpenId(e.id)}>
+                  <button type="button" className={`entity-row${portraitUrl(view, e.id) ? " with-avatar" : ""}`} onClick={() => setOpenId(e.id)}>
+                    {portraitUrl(view, e.id) && <img className="avatar" src={portraitUrl(view, e.id)} alt="" loading="lazy" />}
                     <span className="entity-name">
                       {e.name}
                       {world.playerId === e.id && <span className="tag">player</span>}
