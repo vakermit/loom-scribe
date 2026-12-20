@@ -25,8 +25,14 @@ How it behaves:
 - **Extraction off.** If the world's Extraction setting is off, the record is still added but the reply is not read.
 - **Which model.** The `model` in the request is used. Leave it out, or send `loom-scribe`, to use the chat model from Settings.
 - **What is added.** One system message: the client's own system messages first, then Loom Scribe's frame, world state and narration rules. The client's chat turns are sent as they are.
-- **Streaming** works. The reply is passed to the client as it arrives and read afterwards.
+- **Streaming** works. The reply is passed to the client as it arrives, and read for changes once the client has received all of it.
+- **Message shapes.** Content may be a string or a list of parts (`[{ "type": "text", "text": "…" }]`, with images beside it). `developer` messages are treated as system messages. Tool calls and tool results are passed on untouched and are not read as story. Other request fields (`temperature`, `stop`, `stream_options` and the rest) go to the model server as sent.
+- **A client that hangs up** part-way stops the model server, and the unfinished reply is not read for changes.
+- **Thinking** that a model writes into its answer between `<think>` tags is passed on to the client and left out of what is read. A reasoning model's thinking counts against the client's own `max_tokens`; the extra room Loom Scribe gives such models in its own chat is not added here.
+- **Chat completions only.** `POST /v1/completions` (text completion) is not served and answers 404. Set the other frontend to its chat completion mode.
 - **Contradictions** become reminders on the next request. The proxy never rewrites a reply, because the client already has it.
+
+The endpoint has been exercised against a real model with requests shaped the way OpenAI-style clients send them (the model list, plain and streamed replies with usage, content parts, a hang-up mid-stream). It has not been tried with a particular third-party frontend installed.
 
 What the proxy does not do, because the client owns the chat: trim history to fit the context, keep a running summary, tidy replies, or show chips. Open Loom Scribe's own UI beside the other frontend to see the record and the log change.
 

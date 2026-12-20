@@ -30,6 +30,9 @@ bench   Measure how well a model reads story text for changes, using the built-i
 if (command === "serve") {
   const port = Number(flag("port") ?? process.env.LOOM_SCRIBE_PORT ?? 4747);
   const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web") });
+  // A fault in one request must not end the session: say what happened and keep serving.
+  process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
+  process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   // Bound to loopback on purpose: stories stay on this machine.
   Bun.serve({ hostname: "127.0.0.1", port, idleTimeout: 255, fetch: app });
   console.log(`Loom Scribe ${VERSION} is running at http://localhost:${port}`);

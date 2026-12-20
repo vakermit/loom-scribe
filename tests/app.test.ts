@@ -380,6 +380,62 @@ describe("review queue", () => {
   });
 });
 
+describe("proxy endpoint, the shapes real clients send", () => {
+  test("content sent as parts is read as text here and passed on untouched", async () => {
+    const t = await sampleApp();
+    t.provider.narration = ["Mara handed Tom the brass key."];
+    t.provider.extraction = [{ changes: [change({ entity: "Brass Key", entity_type: "item", field: "holder", value: "Tom Arden", evidence: "handed Tom the brass key" })] }];
+    const image = { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } };
+    const messages = [
+      { role: "user", content: "Hello." },
+      { role: "assistant", content: [{ type: "text", text: "Mara nodded." }] },
+      { role: "user", content: [{ type: "text", text: "I ask Mara for the brass key." }, image] },
+    ];
+    const res = await t.call("POST", "/v1/chat/completions", { model: "loom-scribe", messages });
+    expect(res.status).toBe(200);
+    // The reply is read for changes once the client has had all of it.
+    expect(await res.json()).toEqual({ choices: [{ message: { role: "assistant", content: "Mara handed Tom the brass key." } }] });
+    const sent = t.provider.forwarded[0]!.body.messages;
+    expect(sent[0].role).toBe("system");
+    expect(sent.slice(1)).toEqual(messages);
+    // The reader was given the words of the last user turn, not "[object Object]".
+    await Bun.sleep(20);
+    const asked = t.provider.chatCalls.at(-1)!.messages.map((m) => m.content).join("\n");
+    expect(asked).toContain("I ask Mara for the brass key.");
+    expect(asked).not.toContain("[object Object]");
+    const key = (await t.json("GET", `/api/worlds/${t.worldId}`)).entities.find((e: any) => e.name === "Brass Key");
+    expect(key.data.holder).toBe(t.id("Tom Arden"));
+  });
+
+  test("a developer message counts as a system message; tool traffic is passed on and not read as chat", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { extraction: "off" } });
+    const tool = [
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "roll", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: "17" },
+    ];
+    const res = await t.call("POST", "/v1/chat/completions", {
+      messages: [{ role: "developer", content: "Be brief." }, { role: "system", content: [{ type: "text", text: "Stay in period." }] }, { role: "user", content: "I roll." }, ...tool, { role: "user", content: null }],
+    });
+    expect(res.status).toBe(200);
+    const sent = t.provider.forwarded[0]!.body.messages;
+    expect(sent.map((m: any) => m.role)).toEqual(["system", "user", "assistant", "tool", "user"]);
+    expect(sent[0].content).toStartWith("Be brief.\n\nStay in period.\n\nYou are the narrator");
+    expect(sent.slice(2, 4)).toEqual(tool);
+  });
+
+  test("thinking written into a proxied reply is not read as story", async () => {
+    const t = await sampleApp();
+    t.provider.narration = ["<think>Maybe Mara dies here? No.</think>\n\nMara poured the tea."];
+    t.provider.extraction = [{}];
+    await (await t.call("POST", "/v1/chat/completions", { messages: [{ role: "user", content: "I sit." }] })).text();
+    await Bun.sleep(20);
+    const asked = t.provider.chatCalls.at(-1)!.messages.map((m) => m.content).join("\n");
+    expect(asked).toContain("Mara poured the tea.");
+    expect(asked).not.toContain("Maybe Mara dies");
+  });
+});
+
 describe("proxy endpoint, more", () => {
   const upstreamSse = [
     'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
