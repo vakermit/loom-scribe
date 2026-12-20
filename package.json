@@ -1,6 +1,6 @@
 {
   "name": "loom-scribe",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A local roleplay engine that keeps characters, places and plot consistent by tracking world state in a database. The world remembers.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "vakermit",
