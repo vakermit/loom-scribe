@@ -112,7 +112,9 @@ From **Manage worlds…**, or in **Settings** under **Backup**, export a world t
 
 ## Character cards
 
-**Import character card** on the World tab reads SillyTavern and TavernAI cards, versions 1 to 3, as JSON or as a PNG with the card embedded.
+**Import character card** on the World tab reads SillyTavern and TavernAI cards, versions 1 to 3, as JSON or as a PNG with the card embedded. The older TavernAI and Pygmalion JSON exports (`char_name`, `char_persona` and so on) are read too. Cards packed as `.charx` archives are not; export those as PNG or JSON.
+
+A card's `{{char}}` and `{{user}}` are filled in, with a V3 card's nickname standing for `{{char}}` when it has one. Comment placeholders are removed. Any other placeholder is left as written and listed in the import notes, because it has no meaning here. An always-on book entry, which has no keywords of its own, is given the character's name as keyword. Entries whose keys are patterns and not words are skipped.
 
 What comes across:
 

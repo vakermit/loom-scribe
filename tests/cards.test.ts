@@ -173,3 +173,63 @@ describe("character card import", () => {
     expectBadRequest(() => parseCard(file.subarray(0, 20)), "does not contain a character card");
   });
 });
+
+describe("cards as the specs and older tools really write them", () => {
+  test("an old TavernAI or Pygmalion export is read through its own field names", () => {
+    const card = parseCard(json({ char_name: "Pell", char_persona: "A ferryman. {{char}} trusts nobody.", world_scenario: "A river in flood.", char_greeting: "Pell looks at {{user}}.", example_dialogue: "{{char}}: Mind the rope." }), { playerName: "Tom" });
+    expect(card.name).toBe("Pell");
+    expect(card.entities[0]!.data!.description).toBe("A ferryman. Pell trusts nobody.");
+    expect(card.scenario).toBe("A river in flood.");
+    expect(card.greeting).toBe("Pell looks at Tom.");
+    expect(String(card.entities[0]!.data!.speech)).toContain("Pell: Mind the rope.");
+  });
+
+  test("a V3 card: nickname for {{char}}, comments removed, unknown placeholders reported", () => {
+    const card = parseCard(
+      json({
+        spec: "chara_card_v3",
+        spec_version: "3.0",
+        data: {
+          name: "Captain Idris Vane",
+          nickname: "Idris",
+          description: "{{// author note, not for the model}}{{ char }} commands the cutter. {{comment: hidden}}Mood today: {{random:calm,sharp}}.",
+          first_mes: "{{char}} salutes {{ user }}.",
+          group_only_greetings: ["Hello all."],
+          alternate_greetings: [],
+        },
+      }),
+      { playerName: "Tom" },
+    );
+    expect(card.name).toBe("Captain Idris Vane");
+    expect(card.entities[0]!.data!.description).toBe("Idris commands the cutter. Mood today: {{random:calm,sharp}}.");
+    expect(card.greeting).toBe("Idris salutes Tom.");
+    expect(card.notes.join(" ")).toContain('nickname "Idris"');
+    expect(card.notes.join(" ")).toContain("{{random}}");
+    expect(card.notes.join(" ")).toContain("1 group-only greeting was not imported");
+  });
+
+  test("an always-on book entry follows the character, and pattern keys are skipped with a note", () => {
+    const card = parseCard(
+      json({
+        spec: "chara_card_v2",
+        data: {
+          name: "Pell",
+          character_book: {
+            entries: [
+              { keys: [], constant: true, content: "Pell never crosses after dark.", comment: "Rule" },
+              { keys: ["/ferr(y|ies)/i"], use_regex: true, content: "The ferry is chained." },
+              { keys: [], content: "Orphan entry." },
+            ],
+          },
+        },
+      }),
+    );
+    const lore = card.entities.filter((e) => e.type === "lore");
+    expect(lore).toHaveLength(1);
+    expect(lore[0]!.data).toEqual({ text: "Pell never crosses after dark.", keywords: ["Pell"] });
+    const notes = card.notes.join(" ");
+    expect(notes).toContain("1 always-on character book entry was given the character's name as keyword");
+    expect(notes).toContain("1 with no keys");
+    expect(notes).toContain("1 whose keys are patterns, not words");
+  });
+});

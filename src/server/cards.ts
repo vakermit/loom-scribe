@@ -66,7 +66,7 @@ function readJson(bytes: Uint8Array): Card {
     try {
       text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
     } catch {
-      throw new HttpError(400, "The file is neither a PNG card nor UTF-8 JSON.");
+      throw new HttpError(400, "The file is neither a PNG card nor UTF-8 JSON. Cards packed as .charx archives are not supported; export the card as PNG or JSON.");
     }
   }
   let parsed: unknown;
@@ -79,7 +79,11 @@ function readJson(bytes: Uint8Array): Card {
   const card = parsed as Card;
   // V2 and V3 keep the fields under `data`; V1 is flat.
   const data = card.data;
-  return data && typeof data === "object" && !Array.isArray(data) ? (data as Card) : card;
+  const flat = data && typeof data === "object" && !Array.isArray(data) ? (data as Card) : card;
+  // The older TavernAI and Pygmalion exports name the same fields differently.
+  const legacy: Record<string, string> = { char_name: "name", char_persona: "description", world_scenario: "scenario", char_greeting: "first_mes", example_dialogue: "mes_example" };
+  for (const [old, now] of Object.entries(legacy)) if (!str(flat[now]) && str(flat[old])) flat[now] = flat[old];
+  return flat;
 }
 
 /** Turns a character card (JSON or PNG, V1 to V3) into seed specs for one character and its lore. */
@@ -91,10 +95,16 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
   const name = clip(str(card.name), 120);
   if (!name) throw new HttpError(400, "The card has no character name.");
   const player = options?.playerName?.trim() || "the player";
+  // A V3 card may give a nickname, which is what {{char}} stands for when it is there.
+  const called = clip(str(card.nickname), 120) || name;
+  const leftover = new Set<string>();
   const fill = (v: unknown) =>
     str(v)
-      .replace(/\{\{char\}\}|<bot>/gi, name)
-      .replace(/\{\{user\}\}|<user>/gi, player);
+      .replace(/\{\{\s*(\/\/|comment:)[\s\S]*?\}\}/gi, "")
+      .replace(/\{\{\s*char\s*\}\}|<bot>/gi, called)
+      .replace(/\{\{\s*user\s*\}\}|<user>/gi, player)
+      .replace(/\{\{\s*([a-z_]+)[^}]*\}\}/gi, (whole, macro: string) => (leftover.add(macro.toLowerCase()), whole))
+      .trim();
   const notes: string[] = [];
 
   const data: Record<string, FieldValue> = { status: "alive" };
@@ -125,7 +135,8 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
 
   const book = card.character_book as { entries?: unknown } | undefined;
   const entries = Array.isArray(book?.entries) ? book.entries : [];
-  const skipped = { disabled: 0, empty: 0, keys: 0 };
+  const skipped = { disabled: 0, empty: 0, keys: 0, regex: 0 };
+  let constant = 0;
   const used = new Set<string>();
   for (const raw of entries) {
     const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -138,7 +149,16 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
       skipped.empty++;
       continue;
     }
-    const keys = Array.isArray(e.keys) ? [...new Set(e.keys.map(fill).filter(Boolean))].slice(0, 12) : [];
+    let keys = Array.isArray(e.keys) ? [...new Set(e.keys.map(fill).filter(Boolean))].slice(0, 12) : [];
+    if (e.use_regex === true && keys.length > 0) {
+      skipped.regex++;
+      continue;
+    }
+    // An always-on entry has no keys by design. Here it is tied to the character: it shows whenever they are named.
+    if (keys.length === 0 && e.constant === true) {
+      keys = [...new Set([name, called])];
+      constant++;
+    }
     if (keys.length === 0) {
       skipped.keys++;
       continue;
@@ -154,14 +174,21 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
     skipped.disabled && `${skipped.disabled} disabled`,
     skipped.empty && `${skipped.empty} with no content`,
     skipped.keys && `${skipped.keys} with no keys`,
+    skipped.regex && `${skipped.regex} whose keys are patterns, not words`,
   ].filter(Boolean);
   if (reasons.length) notes.push(`Some character book entries were skipped: ${reasons.join(", ")}.`);
+  if (constant) notes.push(`${constant} always-on character book ${constant === 1 ? "entry was" : "entries were"} given the character's name as keyword, so ${constant === 1 ? "it shows" : "they show"} whenever ${called} is mentioned.`);
 
   const alternates = Array.isArray(card.alternate_greetings) ? card.alternate_greetings.filter((g) => str(g)).length : 0;
   if (alternates) notes.push(`${alternates} alternate greeting${alternates === 1 ? " was" : "s were"} not imported.`);
 
   const ignored = ["system_prompt", "post_history_instructions", "creator_notes"].filter((k) => str(card[k]));
   if (ignored.length) notes.push(`These card fields were ignored: ${ignored.join(", ")}.`);
+
+  if (called !== name) notes.push(`The card's nickname "${called}" was used where its text says {{char}}; the character is recorded as ${name}.`);
+  const group = Array.isArray(card.group_only_greetings) ? card.group_only_greetings.filter((g) => str(g)).length : 0;
+  if (group) notes.push(`${group} group-only greeting${group === 1 ? " was" : "s were"} not imported.`);
+  if (leftover.size) notes.push(`Some placeholders were left as written because they have no meaning here: ${[...leftover].map((m) => `{{${m}}}`).join(", ")}. Edit them out of the character if they show in the story.`);
 
   notes.push("Cards are free prose, so appearance, outfit, mood and relationships were left for the story to fill in.");
 
