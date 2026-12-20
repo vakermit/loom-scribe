@@ -6,10 +6,10 @@ import { Chat } from "./components/Chat.tsx";
 import type { StreamState } from "./components/Chat.tsx";
 import { CreateWorld } from "./components/CreateWorld.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
-import { DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
+import { CheckpointsPanel, DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
 import { WorldPanel } from "./components/WorldPanel.tsx";
 
-type Tab = "world" | "review" | "log" | "debug";
+type Tab = "world" | "review" | "log" | "saves" | "debug";
 type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
 
 const NEW = "__new";
@@ -231,6 +231,31 @@ export function App() {
     setSettingsOpen(false);
   };
 
+  const importCard = async (file: File) => {
+    if (!view) throw new Error("The world is still loading.");
+    const { card, ...next } = await api.importCard(view.world.id, sessionId, file);
+    applyView(next);
+    setLogKey((k) => k + 1);
+    if (card.greeted && sessionId) setMessages((await api.session(sessionId)).messages);
+    return card;
+  };
+
+  // A checkpoint keeps session ids, but a session started after it was saved is gone once it loads.
+  const afterCheckpointLoad = async () => {
+    if (!view) return;
+    const next = await api.world(view.world.id);
+    applyView(next);
+    setLogKey((k) => k + 1);
+    if (next.sessions.some((s) => s.id === sessionId)) setMessages((await api.session(sessionId)).messages);
+    else setSessionId(next.sessions.at(-1)?.id ?? "");
+  };
+
+  const saveSummary = async (summary: string) => {
+    const session = await attempt(() => api.patchSession(sessionId, { summary }));
+    if (session) setView((v) => v && { ...v, sessions: v.sessions.map((s) => (s.id === session.id ? session : s)) });
+    return session !== undefined;
+  };
+
   const newSession = () =>
     void attempt(async () => {
       if (!view) return;
@@ -286,12 +311,15 @@ export function App() {
   }
 
   const player = view?.entities.find((e) => e.id === view.world.playerId);
+  const session = view?.sessions.find((s) => s.id === sessionId);
+  const summaryEnd = session?.summaryThrough ? messages.findIndex((m) => m.id === session.summaryThrough) : -1;
   const pendingCount = view?.pending.length ?? 0;
   const blocked = settings.chatModel ? null : "Choose a chat model in Settings before writing.";
   const tabs: [Tab, string][] = [
     ["world", "World"],
     ["review", "Review"],
     ["log", "Log"],
+    ["saves", "Saves"],
   ];
   if (debugOn) tabs.push(["debug", "Debug"]);
 
@@ -385,6 +413,9 @@ export function App() {
           onRegenerate={regenerate}
           onDeleteLast={deleteLast}
           onEventAction={eventAction}
+          summary={session?.summary ?? ""}
+          summaryCount={summaryEnd >= 0 ? summaryEnd + 1 : null}
+          onSaveSummary={saveSummary}
         />
 
         <aside className="panel" aria-label="World record">
@@ -407,7 +438,8 @@ export function App() {
           </div>
           <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {!view && <p className="muted pad">Loading</p>}
-            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} />}
+            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} />}
+            {view && tab === "saves" && <CheckpointsPanel worldId={view.world.id} onLoaded={afterCheckpointLoad}disabled={busy || acting} />}
             {view && tab === "review" && <ReviewPanel pending={view.pending} onAction={eventAction} disabled={busy || acting} />}
             {view && tab === "log" && <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />}
             {view && tab === "debug" && <DebugPanel messages={messages} selectedId={selectedId} onSelect={setSelectedId} />}

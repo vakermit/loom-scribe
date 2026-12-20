@@ -428,6 +428,24 @@ pre {
   font: italic 17px/1.6 var(--prose);
 }
 
+.story-so-far {
+  margin-bottom: 26px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.story-so-far > summary {
+  color: var(--accent);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.story-so-far[open] > summary {
+  margin-bottom: 10px;
+}
+
 .msg {
   margin-bottom: 26px;
   padding-left: 14px;
@@ -722,6 +740,30 @@ pre {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 6px;
+}
+
+.group-actions {
+  display: flex;
+  gap: 14px;
+}
+
+.import-result {
+  margin-bottom: 10px;
+}
+
+.import-result .group-head {
+  margin-bottom: 2px;
+}
+
+.notes {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.notes li + li {
+  margin-top: 4px;
 }
 
 .count {

@@ -250,6 +250,17 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                     <option value="off">Off (edit the record by hand)</option>
                   </select>
                 </label>
+                <label className="field">
+                  <span className="field-label">Story summary</span>
+                  <select
+                    value={worldSettings.summarize}
+                    onChange={(e) => setWorldSettings({ ...worldSettings, summarize: e.target.value === "off" ? "off" : "auto" })}
+                  >
+                    <option value="auto">Automatic when needed</option>
+                    <option value="off">Off (older messages are left out)</option>
+                  </select>
+                  <span className="field-hint">When the story outgrows the model's context, older messages are folded into a running summary.</span>
+                </label>
               </div>
               <label className="check">
                 <input

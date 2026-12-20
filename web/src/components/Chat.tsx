@@ -24,6 +24,63 @@ interface Props {
   onRegenerate: () => void;
   onDeleteLast: () => void;
   onEventAction: OnEventAction;
+  /** The session's running summary of messages the model no longer sees in full. */
+  summary: string;
+  /** How many messages the summary stands in for, when known. */
+  summaryCount: number | null;
+  onSaveSummary: (text: string) => Promise<boolean>;
+}
+
+function StorySoFar({ summary, count, disabled, onSave }: { summary: string; count: number | null; disabled: boolean; onSave: (text: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(summary);
+  const [saving, setSaving] = useState(false);
+  const toggle = useRef<HTMLElement>(null);
+
+  useEffect(() => setDraft(summary), [summary]);
+
+  const close = () => {
+    setDraft(summary);
+    setOpen(false);
+    toggle.current?.focus();
+  };
+
+  return (
+    <details className="story-so-far" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary ref={toggle}>
+        Story so far
+        {count !== null && (
+          <span className="muted">
+            {" "}
+            &middot; stands in for {count} earlier {count === 1 ? "message" : "messages"}
+          </span>
+        )}
+      </summary>
+      <label className="field">
+        <span className="field-label">Summary</span>
+        <textarea rows={8} value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <span className="field-hint">Sent to the model in place of the older messages.</span>
+      </label>
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={disabled || saving || !draft.trim() || draft === summary}
+          onClick={async () => {
+            setSaving(true);
+            const ok = await onSave(draft);
+            setSaving(false);
+            if (ok) close();
+          }}
+        >
+          {saving ? "Saving" : "Save"}
+        </button>
+        <button type="button" className="btn btn-quiet" disabled={saving} onClick={close}>
+          Cancel
+        </button>
+      </div>
+    </details>
+  );
 }
 
 export function Chat(props: Props) {
@@ -77,6 +134,7 @@ export function Chat(props: Props) {
         }}
       >
         <div className="chat-inner">
+          {props.summary && <StorySoFar summary={props.summary} count={props.summaryCount} disabled={busy} onSave={props.onSaveSummary} />}
           {messages.length === 0 && !busy && (
             <p className="chat-empty">
               The page is blank. Write {playerName ? `what ${playerName} does or says` : "the opening move"} and the narrator will take it from there.

@@ -1,6 +1,7 @@
 import type {
   AppSettings,
   Change,
+  Checkpoint,
   Entity,
   Message,
   ModelInfo,
@@ -54,6 +55,13 @@ export interface SessionView {
   messages: Message[];
 }
 
+export interface CardResult {
+  name: string;
+  /** The card's opening message was placed into the open session. */
+  greeted: boolean;
+  notes: string[];
+}
+
 export type EventAction = "undo" | "redo" | "accept" | "reject";
 
 async function failure(res: Response): Promise<Error> {
@@ -68,12 +76,14 @@ async function failure(res: Response): Promise<Error> {
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  // A Blob (such as a picked File) is sent as the raw request body.
+  const raw = body instanceof Blob;
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { "Content-Type": raw ? "application/octet-stream" : "application/json" },
+      body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch {
     throw new Error("Could not reach the Loom Scribe server. Is it still running?");
@@ -128,9 +138,17 @@ export const api = {
   events: (id: string, limit = 200) => request<WorldEvent[]>("GET", `/api/worlds/${id}/events?limit=${limit}`),
   eventAction: (id: number, action: EventAction) =>
     request<WorldView & { event: WorldEvent }>("POST", `/api/events/${id}/${action}`),
+  importCard: (worldId: string, sessionId: string, file: File) =>
+    request<WorldView & { card: CardResult }>("POST", `/api/worlds/${worldId}/cards${sessionId ? `?session=${sessionId}` : ""}`, file),
+
+  checkpoints: (worldId: string) => request<Checkpoint[]>("GET", `/api/worlds/${worldId}/checkpoints`),
+  saveCheckpoint: (worldId: string, name: string) => request<Checkpoint>("POST", `/api/worlds/${worldId}/checkpoints`, { name }),
+  loadCheckpoint: (id: string) => request<WorldView>("POST", `/api/checkpoints/${id}/load`),
+  deleteCheckpoint: (id: string) => request<Checkpoint[]>("DELETE", `/api/checkpoints/${id}`),
 
   createSession: (worldId: string, title?: string) => request<Session>("POST", `/api/worlds/${worldId}/sessions`, { title }),
   session: (id: string) => request<SessionView>("GET", `/api/sessions/${id}`),
+  patchSession: (id: string, patch: { summary?: string; title?: string }) => request<Session>("PATCH", `/api/sessions/${id}`, patch),
   deleteLast: (id: string) => request<SessionView>("DELETE", `/api/sessions/${id}/last`),
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
     stream(`/api/sessions/${id}/turn`, { text }, onEvent, signal),

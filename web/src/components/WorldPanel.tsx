@@ -1,25 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
-import type { WorldPatch, WorldView } from "../api.ts";
+import { errorText } from "../api.ts";
+import type { CardResult, WorldPatch, WorldView } from "../api.ts";
 import { EntityEditor } from "./EntityEditor.tsx";
 
 interface Props {
   view: WorldView;
   onPatch: (patch: WorldPatch) => Promise<void>;
   onChanges: (changes: Change[]) => Promise<WorldEvent[]>;
+  /** Imports a character card into the world; throws with the server's message on failure. */
+  onImportCard: (file: File) => Promise<CardResult>;
 }
 
-export function WorldPanel({ view, onPatch, onChanges }: Props) {
+type CardOutcome = { title: string; notes: string[]; error?: string };
+
+export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
   const { world, template, entities } = view;
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [outcome, setOutcome] = useState<CardOutcome | null>(null);
+  const cardInput = useRef<HTMLInputElement>(null);
+  const cardButton = useRef<HTMLButtonElement>(null);
   const open = entities.find((e) => e.id === openId);
 
   useEffect(() => {
     setOpenId(null);
     setAdding(null);
+    setOutcome(null);
   }, [world.id]);
+
+  const importCard = async (file: File) => {
+    setImporting(true);
+    setOutcome(null);
+    try {
+      const card = await onImportCard(file);
+      setOutcome({ title: `Imported ${card.name}`, notes: card.notes });
+    } catch (err) {
+      setOutcome({ title: "Could not import the card", notes: [], error: errorText(err) });
+    } finally {
+      setImporting(false);
+    }
+  };
 
   if (open && template.types[open.type]) {
     return (
@@ -59,17 +82,64 @@ export function WorldPanel({ view, onPatch, onChanges }: Props) {
               <h3>
                 {def.plural} <span className="count">{group.length}</span>
               </h3>
-              <button
-                type="button"
-                className="link-btn"
-                onClick={() => {
-                  setAdding(adding === type ? null : type);
-                  setNewName("");
-                }}
-              >
-                {adding === type ? "Cancel" : "+ Add"}
-              </button>
+              <span className="group-actions">
+                {type === "character" && (
+                  <>
+                    <input
+                      ref={cardInput}
+                      type="file"
+                      accept=".png,.json"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void importCard(file);
+                      }}
+                    />
+                    <button type="button" ref={cardButton} className="link-btn" disabled={importing} onClick={() => cardInput.current?.click()}>
+                      {importing ? "Importing" : "Import character card"}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => {
+                    setAdding(adding === type ? null : type);
+                    setNewName("");
+                  }}
+                >
+                  {adding === type ? "Cancel" : "+ Add"}
+                </button>
+              </span>
             </header>
+            {type === "character" && outcome && (
+              <div className="card import-result" role="status">
+                <div className="group-head">
+                  <p className="card-title">{outcome.title}</p>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Dismiss"
+                    onClick={() => {
+                      setOutcome(null);
+                      cardButton.current?.focus();
+                    }}
+                  >
+                    &times;
+                  </button>
+                </div>
+                {outcome.error && <p className="banner-inline">{outcome.error}</p>}
+                {!outcome.error && outcome.notes.length === 0 && <p className="card-meta">No notes from the import.</p>}
+                {outcome.notes.length > 0 && (
+                  <ul className="notes">
+                    {outcome.notes.map((n, i) => (
+                      <li key={i}>{n}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             {adding === type && (
               <form
                 className="row"

@@ -10,10 +10,13 @@ Status: early (v0.1). It runs, it is tested, and it is still changing.
 
 ## What it does
 
-- **Tracks world state by itself.** After each reply, a second model call reads the exchange and proposes changes as schema-constrained JSON. Each proposal is checked against the world before it is saved: the entity must exist, the field must be one the template allows, references must resolve, and the quoted evidence must appear in the text.
+- **Tracks world state by itself.** After each reply, a second model call reads the exchange and fills in a fixed checklist: who moved, what changed hands, who is new. The schema limits names and options to what is on record, and each answer is checked against the world before it is saved.
 - **Shows its work.** Changes appear as chips under the reply that caused them. Every one can be undone. Risky changes (a death, a deletion) and low-confidence ones wait in a review queue.
-- **Catches contradictions.** If a reply gives a character the wrong eye colour or has the wrong person holding an item, the reply is regenerated once with the fact restated. Softer slips become a quiet reminder on the next turn.
+- **Catches contradictions.** If a reply gives a character the wrong eye colour, has a dead character speak, or puts an item in the wrong hands, the reply is regenerated once with the fact restated. A rewrite is reserved for contradictions that are beyond doubt; softer slips become a quiet reminder on the next turn.
 - **Budgets the context.** The scene, the characters in it and active plot threads go in first. Entities elsewhere are added when the story mentions them. Lower priorities are shortened or dropped to fit a token budget, and a debug view shows what was sent.
+- **Remembers long stories.** When a session outgrows the model's context, the oldest messages are folded into a running summary you can read and correct.
+- **Lets you go back.** Save a checkpoint before a risky scene and load it later. The state you leave is saved too, so a load can be undone.
+- **Imports character cards.** SillyTavern cards (PNG or JSON) become a character and lore entries.
 - **Stays on your machine.** The server listens on localhost only and refuses requests from other sites. Worlds and chat history live in a local SQLite file that git ignores.
 
 ## Requirements
@@ -33,6 +36,19 @@ Open http://localhost:4747, pick your model in Settings, and load the sample wor
 
 Set the world's context length (Settings) to match the context length your model is loaded with. Token counts are estimated, and the estimate errs on the high side.
 
+## See it remember
+
+This takes about five minutes with the sample world, a lighthouse mystery.
+
+1. Load the sample world and turn **Debug** on.
+2. Send: `I ask Mara for the key to the lamp room.` When she hands it over, a chip appears under the reply: *Brass Key · held by → Tom Arden*. The World tab now lists the key under Tom.
+3. Open **World details** and set the context length to 2048, so that old messages fall out of the model's view quickly.
+4. Play six or seven turns about anything else. In the Debug tab, watch the history count: before long the first exchange is no longer sent, and a *Story so far* block appears above the chat.
+5. Send: `I check my pockets.` The narrator still knows Tom has the key, because the record says so and the record is sent every turn.
+6. Press **Undo** on the chip from step 2 and regenerate. The key is back with Mara.
+
+Set the context length back to match your model afterwards.
+
 For development, `bun run dev` runs the API server and the Vite dev server together at http://localhost:5173.
 
 ## How well does my model read a story?
@@ -44,7 +60,7 @@ bun run bench
 bun run bench --model <model-id> --verbose
 ```
 
-This runs a set of sample exchanges through the extractor and reports how many expected changes were found, how many contradictions were caught, and how many unasked-for changes were proposed. You can set a separate, smaller model for extraction in Settings so reading replies does not slow the story down.
+This runs 50 sample exchanges through the extractor and reports how many expected changes were found, how many contradictions were caught, whether quiet turns were left alone, and how long a reading takes. Results for several models are in [BENCH.md](BENCH.md). You can set a separate, smaller model for extraction in Settings so reading replies does not slow the story down.
 
 ## Templates
 
@@ -88,4 +104,4 @@ Personal terms of your own can go in `.private-patterns`, one regular expression
 
 ## Not yet
 
-Long-session summarization, retrieval over old history, tool-calling extraction, custom entity types, and multi-user play.
+Retrieval over old history, branching timelines, custom entity types, per-character voice examples, and multi-user play.

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { Message, WorldEvent } from "../../../src/shared/types.ts";
+import { useEffect, useRef, useState } from "react";
+import type { Checkpoint, Message, WorldEvent } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
 import { EventActions } from "./EventChips.tsx";
 import type { OnEventAction } from "./EventChips.tsx";
@@ -79,6 +79,168 @@ export function LogPanel({
   );
 }
 
+export function CheckpointsPanel({
+  worldId,
+  onLoaded,
+  disabled,
+}: {
+  worldId: string;
+  /** Refetches the world and the open session after a load replaced them. */
+  onLoaded: () => Promise<void>;
+  disabled: boolean;
+}) {
+  const [list, setList] = useState<Checkpoint[] | null>(null);
+  const [name, setName] = useState("");
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const focusAfter = useRef<string | null>(null);
+
+  useEffect(() => {
+    let stale = false;
+    setList(null);
+    setConfirmId(null);
+    api
+      .checkpoints(worldId)
+      .then((next) => !stale && setList(next))
+      .catch((err) => !stale && setError(errorText(err)));
+    return () => {
+      stale = true;
+    };
+  }, [worldId]);
+
+  // Buttons that held focus disappear when a row changes, so focus is placed again after the render.
+  useEffect(() => {
+    const id = focusAfter.current;
+    focusAfter.current = null;
+    if (id) document.getElementById(id)?.focus();
+  });
+
+  const run = async (fn: () => Promise<void>) => {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      await fn();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const save = () =>
+    run(async () => {
+      const saved = await api.saveCheckpoint(worldId, name.trim());
+      setList((l) => [saved, ...(l ?? [])]);
+      setName("");
+      setNotice(`Saved "${saved.name}".`);
+    });
+
+  const load = (c: Checkpoint) =>
+    run(async () => {
+      await api.loadCheckpoint(c.id);
+      setConfirmId(null);
+      await onLoaded();
+      setList(await api.checkpoints(worldId));
+      setNotice(`Loaded "${c.name}". The state you left is saved as an automatic checkpoint.`);
+      focusAfter.current = "checkpoint-notice";
+    });
+
+  const remove = (c: Checkpoint) =>
+    run(async () => {
+      setList(await api.deleteCheckpoint(c.id));
+      focusAfter.current = "checkpoint-name";
+    });
+
+  const off = disabled || working;
+
+  return (
+    <div>
+      <form
+        className="pad"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="field-label" htmlFor="checkpoint-name">
+          Checkpoint name
+        </label>
+        <div className="row">
+          <input id="checkpoint-name" type="text" value={name} placeholder="Optional" onChange={(e) => setName(e.target.value)} />
+          <button type="submit" className="btn" disabled={off}>
+            Save checkpoint
+          </button>
+        </div>
+        <p className="field-hint">Saves the whole world: the record and every session.</p>
+        {error && <p className="banner-inline">{error}</p>}
+        {notice && (
+          <p className="notice-inline" id="checkpoint-notice" tabIndex={-1} role="status">
+            {notice}
+          </p>
+        )}
+      </form>
+
+      {!list && !error && <p className="muted pad">Loading</p>}
+      {list && list.length === 0 && <p className="muted pad">No checkpoints yet.</p>}
+      {list && list.length > 0 && (
+        <ul className="log">
+          {list.map((c) => (
+            <li key={c.id} className="log-row">
+              {confirmId === c.id ? (
+                <>
+                  <span className="log-summary">Load this and leave where you are? An automatic save is kept.</span>
+                  {/* A separate key so these buttons mount fresh and Cancel, not the Load just clicked, takes focus. */}
+                  <div className="log-actions" key="confirm">
+                    <button type="button" className="chip-btn" disabled={off} onClick={() => void load(c)}>
+                      Load
+                    </button>
+                    <button
+                      type="button"
+                      className="chip-btn"
+                      autoFocus
+                      disabled={working}
+                      onClick={() => {
+                        setConfirmId(null);
+                        focusAfter.current = `checkpoint-load-${c.id}`;
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="log-main">
+                    <span className="log-summary">
+                      {c.name}
+                      {c.auto && <span className="tag">auto</span>}
+                    </span>
+                    <span className="log-meta">
+                      {new Date(c.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} &middot; {c.messages}{" "}
+                      {c.messages === 1 ? "message" : "messages"}
+                    </span>
+                  </div>
+                  <div className="log-actions" key="row">
+                    <button type="button" id={`checkpoint-load-${c.id}`} className="chip-btn" disabled={off} onClick={() => setConfirmId(c.id)}>
+                      Load
+                    </button>
+                    <button type="button" className="chip-btn" disabled={off} aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}>
+                      Delete
+                    </button>
+                  </div>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function DebugPanel({
   messages,
   selectedId,
@@ -143,6 +305,15 @@ export function DebugPanel({
         <dd>
           {debug.historyTokens} tokens, {debug.historySent} messages sent, {debug.historyDropped} left out
         </dd>
+        {debug.summarized && (
+          <>
+            <dt>Summary</dt>
+            <dd>
+              {debug.summarized.error ??
+                `Folded ${debug.summarized.messages} earlier ${debug.summarized.messages === 1 ? "message" : "messages"} into the summary (${Math.round(debug.summarized.ms)} ms)`}
+            </dd>
+          </>
+        )}
       </dl>
       <p className="field-hint">Token counts are estimates.</p>
       <details className="fold">
