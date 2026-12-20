@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
 import { playerStops, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
-import { assembleContext } from "../src/server/context.ts";
+import { assembleContext, stripEcho } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
 import { getTemplate } from "../src/server/templates.ts";
@@ -288,6 +288,62 @@ describe("a reply that repeats the last one", () => {
     expect(t.provider.streamCalls).toHaveLength(3);
     expect(events.at(-1)).toEqual({ type: "done" });
     expect((await t.json("GET", `/api/sessions/${sessionId}`)).messages.at(-1).content).toBe(first);
+  });
+});
+
+describe("a reply that copies out the writing rules", () => {
+  const body = "Mara turned from the stove. \"You took your time,\" she said, and pushed a mug across the table.";
+  const seen = `[Tom Arden is the player's character: never write what Tom Arden says, thinks, decides or does next. Call Tom Arden by name, never "you".]`;
+  const rules = assemble([{ role: "user", content: "I come in." }]).rules;
+
+  test("the rules are handed back with the context", () => {
+    expect(rules).toContain("Tom Arden is the player's character");
+  });
+
+  test("a bracketed copy goes, wherever it sits", () => {
+    expect(stripEcho(`${body}\n\n${seen}`, rules)).toBe(body);
+    expect(stripEcho(`${seen}\n\n${body}`, rules)).toBe(body);
+    expect(stripEcho(`${body}\n\n${seen}\n\nThe lamp guttered.`, rules)).toBe(`${body}\n\nThe lamp guttered.`);
+    expect(stripEcho(`${body} ${seen}`, rules)).toBe(body);
+    expect(stripEcho(`${body}\n\n[${rules.replace(/\n/g, " ")}]`, rules)).toBe(body);
+  });
+
+  test("a sentence lifted from the rules without brackets goes too", () => {
+    expect(stripEcho(`${body}\n\nStop as soon as it is Tom Arden's turn to speak or act.`, rules)).toBe(body);
+    expect(stripEcho(`${body} Do not ask what Tom Arden does and do not offer choices.`, rules)).toBe(body);
+  });
+
+  test("ordinary writing is left exactly as it was", () => {
+    for (const text of [
+      body,
+      `${body}\n\n\n[The log's last page, in a cramped hand: "Light out at four. God forgive me."]`,
+      `${body}  Tom Arden's coat dripped on the flagstones.`,
+      "She did not stop. \"Never write to me again,\" Ilse said.",
+      "[A bell rang.]",
+    ]) {
+      expect(stripEcho(text, rules)).toBe(text);
+    }
+    expect(stripEcho(body, "")).toBe(body);
+  });
+
+  test("the saved reply and the page never carry it", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    t.provider.narration.push(`${body}\n\n${seen}`);
+    const events = await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I come in." });
+    expect((events.find((e) => e.type === "assistant") as any).message.content).toBe(body);
+    expect((await t.json("GET", `/api/sessions/${sessionId}`)).messages.at(-1).content).toBe(body);
+  });
+
+  test("a reply saved with the rules in it is not sent back to the narrator that way", () => {
+    const sent = assemble([
+      { role: "user", content: "I come in." },
+      { role: "assistant", content: `${body}\n\n${seen}` },
+      { role: "user", content: "I sit down." },
+    ]).messages;
+    expect(sent.at(-2)).toEqual({ role: "assistant", content: body });
   });
 });
 

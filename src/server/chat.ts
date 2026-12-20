@@ -1,5 +1,5 @@
 import type { TurnEvent, WorldEvent } from "../shared/types.ts";
-import { assembleContext } from "./context.ts";
+import { assembleContext, stripEcho } from "./context.ts";
 import type { DB } from "./db.ts";
 import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
@@ -99,8 +99,8 @@ export function trimToSentence(text: string): string {
   return end > 0 ? text.slice(0, end) : text;
 }
 
-const cleanReply = (text: string, player?: string, stopped = false) => {
-  const plain = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+const cleanReply = (text: string, rules: string, player?: string, stopped = false) => {
+  const plain = stripEcho(text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim(), rules);
   // What the player stopped by hand is kept exactly as it stood.
   return stopped ? plain : trimPrompting(trimToSentence(plain), player);
 };
@@ -172,7 +172,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
       // Stopping mid-reply keeps what was written so far.
       if (!signal?.aborted) throw err;
     }
-    return cleanReply(out, world.playerId ? entities.get(world.playerId)?.name : undefined, signal?.aborted);
+    return cleanReply(out, ctx.rules, world.playerId ? entities.get(world.playerId)?.name : undefined, signal?.aborted);
   }
 
   const entities = loadEntities(db, world.id);

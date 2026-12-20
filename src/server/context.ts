@@ -72,7 +72,45 @@ export function renderEntity(e: Entity, template: Template, entities: EntityMap,
 
 export interface AssembledContext {
   messages: ChatMessage[];
+  /** The writing rules as the narrator was given them, so a reply that copies them out can be cleaned. */
+  rules: string;
   debug: TurnDebug;
+}
+
+/**
+ * A small model now and then copies the writing rules into its reply: "[Tom is the player's character: never write…]".
+ * A bracketed aside made of the rules' own words goes, and so does any sentence lifted from them whole.
+ */
+export function stripEcho(text: string, rules: string): string {
+  const ruleWords = norm(rules).split(" ").filter(Boolean);
+  if (ruleWords.length === 0) return text;
+  const known = new Set(ruleWords);
+  const ruleText = ` ${ruleWords.join(" ")} `;
+  const wordsOf = (s: string) => norm(s).split(" ").filter(Boolean);
+  const madeOfRules = (s: string) => {
+    const w = wordsOf(s);
+    return w.length >= 6 && w.filter((x) => known.has(x)).length / w.length >= 0.75;
+  };
+  const lifted = (s: string) => {
+    const w = wordsOf(s);
+    return w.length >= 5 && ruleText.includes(` ${w.join(" ")} `);
+  };
+  let changed = false;
+  const drop = () => ((changed = true), "");
+  const unbracketed = text.replace(/\[[^\[\]]{20,1200}\]/g, (block) => (madeOfRules(block) ? drop() : block));
+  const lines = unbracketed.split("\n").map((line) => {
+    const sentences = line.split(/(?<=[.!?])\s+/);
+    const kept = sentences.filter((s) => !lifted(s));
+    if (kept.length === sentences.length) return line;
+    changed = true;
+    return kept.join(" ");
+  });
+  if (!changed) return text;
+  return lines
+    .map((l) => l.trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export function assembleContext(input: {
@@ -192,9 +230,11 @@ export function assembleContext(input: {
   let historyTokens = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const m = history[i]!;
-    const tokens = estimateTokens(m.content) + 4;
+    // A reply saved before the rules were cleaned out of it is not shown to the narrator as an example to follow.
+    const content = m.role === "assistant" ? stripEcho(m.content, rules) || m.content : m.content;
+    const tokens = estimateTokens(content) + 4;
     if (tokens > room && kept.length > 0) break;
-    kept.unshift({ role: m.role, content: m.content });
+    kept.unshift({ role: m.role, content });
     room -= tokens;
     historyTokens += tokens;
   }
@@ -214,6 +254,7 @@ export function assembleContext(input: {
 
   return {
     messages: [{ role: "system", content: system }, ...kept],
+    rules,
     debug: {
       system,
       sections,
