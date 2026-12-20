@@ -65,6 +65,13 @@ export interface CardResult {
   notes: string[];
 }
 
+/** A character whose sheet lacks something the narrator leans on. */
+export interface Gap {
+  entityId: string;
+  name: string;
+  missing: string[];
+}
+
 export type EventAction = "undo" | "redo" | "accept" | "reject";
 
 async function failure(res: Response): Promise<Error> {
@@ -135,6 +142,8 @@ export const api = {
   importWorld: (bundle: WorldBundle) => request<WorldView>("POST", "/api/worlds/import", bundle),
   saveType: (worldId: string, input: CustomTypeInput & { id?: string }) => request<WorldView>("POST", `/api/worlds/${worldId}/types`, input),
   deleteType: (worldId: string, typeId: string) => request<WorldView>("DELETE", `/api/worlds/${worldId}/types/${typeId}`),
+  gaps: async (worldId: string) => (await request<{ gaps: Gap[] }>("GET", `/api/worlds/${worldId}/upgrade`)).gaps,
+  draftGaps: (worldId: string) => request<WorldView & { drafted: number; failed: string[] }>("POST", `/api/worlds/${worldId}/upgrade`, {}),
   patchWorld: (id: string, patch: WorldPatch) => request<WorldView>("PATCH", `/api/worlds/${id}`, patch),
   deleteWorld: (id: string) => request<{ ok: boolean }>("DELETE", `/api/worlds/${id}`),
   overview: () => request<WorldOverview[]>("GET", "/api/overview"),

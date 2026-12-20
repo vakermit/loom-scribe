@@ -96,7 +96,8 @@ export interface Change {
   value?: FieldValue;
 }
 
-export type EventSource = "user" | "extraction" | "import" | "seed";
+/** "draft" is something the model wrote at the user's request for them to accept or reject. */
+export type EventSource = "user" | "extraction" | "import" | "seed" | "draft";
 export type EventStatus = "applied" | "pending" | "rejected" | "undone";
 
 export interface WorldEvent {

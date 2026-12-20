@@ -31,6 +31,7 @@ import { setCustomTypes,
   updateWorld,
 } from "./store.ts";
 import { MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
+import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
 export const VERSION = "0.2.0";
@@ -133,6 +134,12 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       pending: listEvents(db, { worldId: id, status: "pending" }),
       sessions: listSessions(db, id),
     };
+  };
+
+  const openGaps = (worldId: string) => {
+    const world = getWorld(db, worldId);
+    const waiting = new Set(listEvents(db, { worldId, status: "pending" }).filter((e) => e.source === "draft").map((e) => `${e.change.entityId}:${e.change.field}`));
+    return gapsOf(world, templateOf(world), loadEntities(db, worldId), waiting);
   };
 
   type Ctx = { req: Request; url: URL; p: string[]; body: () => Promise<any> };
@@ -260,6 +267,29 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         }
         const events = recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "user" as const })));
         return { events, ...worldView(world.id) };
+      },
+    ],
+    [
+      // What the characters' sheets lack that the narrator leans on. Fields with a draft already waiting are left out.
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/upgrade$/,
+      ({ p }) => ({ gaps: openGaps(p[0]!) }),
+    ],
+    [
+      // Has the model draft what is missing. Every draft waits in Review: nothing is applied here.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/upgrade$/,
+      async ({ req, p }) => {
+        const world = getWorld(db, p[0]!);
+        const { provider, config } = deps();
+        const model = config.extractModel || config.chatModel;
+        if (!model) throw new HttpError(400, "Choose a chat model in Settings first");
+        const gaps = openGaps(world.id);
+        const replies = listSessions(db, world.id).flatMap((s) => listMessages(db, s.id).filter((m) => m.role === "assistant").map((m) => m.content));
+        const template = templateOf(world);
+        const { events, failed } = await draftUpgrade({ provider, model, world, template, entities: loadEntities(db, world.id), gaps, replies, signal: req.signal });
+        recordEvents(db, world.id, template, events);
+        return { drafted: events.length, failed, ...worldView(world.id) };
       },
     ],
     [

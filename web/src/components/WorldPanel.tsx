@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
-import type { CardResult, WorldPatch, WorldView } from "../api.ts";
+import type { CardResult, Gap, WorldPatch, WorldView } from "../api.ts";
 import { EntityEditor } from "./EntityEditor.tsx";
 import { TypeForm } from "./TypeForm.tsx";
 
@@ -13,11 +13,15 @@ interface Props {
   onImportCard: (file: File) => Promise<CardResult>;
   /** Takes the world as the server answered it after its types changed. */
   onWorld: (view: WorldView) => void;
+  /** Shows the changes waiting for the user's call. */
+  onReview: () => void;
 }
+
+const GAP_LABELS: Record<string, string> = { pronouns: "pronouns", wants: "what they want", voice: "example lines", secrets: "a secret in one block" };
 
 type CardOutcome = { title: string; notes: string[]; error?: string };
 
-export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld }: Props) {
+export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, onReview }: Props) {
   const { world, template, entities } = view;
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -27,6 +31,9 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld }: 
   /** "new" while a type is being defined, or the id of the type being reshaped. */
   const [typing, setTyping] = useState<string | null>(null);
   const [typeError, setTypeError] = useState("");
+  const [gaps, setGaps] = useState<Gap[]>([]);
+  const [drafting, setDrafting] = useState(false);
+  const [drafted, setDrafted] = useState<{ count: number; failed: string[]; error?: string } | null>(null);
   const cardInput = useRef<HTMLInputElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const open = entities.find((e) => e.id === openId);
@@ -38,6 +45,34 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld }: 
     setTyping(null);
     setTypeError("");
   }, [world.id]);
+
+  // Asked again whenever the record or the review queue changes, since either can close a gap.
+  const stamp = `${entities.map((e) => `${e.id}:${Object.keys(e.data).length}`).join(",")}|${view.pending.length}`;
+  useEffect(() => {
+    let live = true;
+    api.gaps(world.id).then(
+      (g) => live && setGaps(g),
+      () => live && setGaps([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [world.id, stamp]);
+  useEffect(() => setDrafted(null), [world.id]);
+
+  const draft = async () => {
+    setDrafting(true);
+    setDrafted(null);
+    try {
+      const result = await api.draftGaps(world.id);
+      onWorld(result);
+      setDrafted({ count: result.drafted, failed: result.failed });
+    } catch (err) {
+      setDrafted({ count: 0, failed: [], error: errorText(err) });
+    } finally {
+      setDrafting(false);
+    }
+  };
 
   const importCard = async (file: File) => {
     setImporting(true);
@@ -91,6 +126,42 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld }: 
   return (
     <div className="world">
       <WorldDetails view={view} onPatch={onPatch} />
+      {(gaps.length > 0 || drafted) && (
+        <div className="card gaps" role="status">
+          {gaps.length > 0 && (
+            <>
+              <p className="card-title">
+                {gaps.length === 1 ? "1 character is" : `${gaps.length} characters are`} missing details the narrator leans on
+              </p>
+              <ul className="notes">
+                {gaps.map((g) => (
+                  <li key={g.entityId}>
+                    {g.name}: {g.missing.map((m) => GAP_LABELS[m] ?? m).join(", ")}
+                  </li>
+                ))}
+              </ul>
+              <div className="card-actions">
+                <button type="button" className="btn" disabled={drafting} onClick={() => void draft()}>
+                  {drafting ? "Drafting" : "Draft them for me"}
+                </button>
+                <span className="card-meta">The model writes a suggestion for each. Nothing changes until you accept it in Review.</span>
+              </div>
+            </>
+          )}
+          {drafted?.error && <p className="banner-inline">{drafted.error}</p>}
+          {drafted && !drafted.error && (
+            <p className="card-meta">
+              {drafted.count === 0 ? "The model drafted nothing usable." : `${drafted.count} ${drafted.count === 1 ? "suggestion is" : "suggestions are"} waiting.`}{" "}
+              {drafted.failed.length > 0 && `No usable answer for ${drafted.failed.join(", ")}. `}
+              {drafted.count > 0 && (
+                <button type="button" className="link-btn" onClick={onReview}>
+                  Open Review
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       {Object.entries(template.types).map(([type, def]) => {
         const group = entities.filter((e) => e.type === type);
         return (

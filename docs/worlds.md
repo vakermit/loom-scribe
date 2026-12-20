@@ -52,6 +52,14 @@ A character whose status is dead can no longer act. Anything the reader reports 
 
 The reader may also add new characters, locations and items when the story introduces them.
 
+### Filling in what a character is missing
+
+Pronouns, Wants, Example lines and a secret written in pieces all change how the narrator writes a character, and a world made before those fields existed, or from a character card, has none of them. When any character lacks one, the World tab says so at the top and lists who is missing what.
+
+**Draft them for me** asks the model for a suggestion per character, going by the sheet and by what the story has already said of them. Each suggestion waits in **Review**: nothing changes until you accept it, and you can edit the character afterwards. Your own character is only ever asked for pronouns. A secret is offered for splitting only when it is one long block (30 words or more, or three sentences); a draft that came back as a confession in the character's own voice is dropped, since the narrator would read it as something already said.
+
+Read the drafts before accepting. The model is guessing at your story, and a drafted want can be wrong in ways that matter.
+
 ## Types of your own
 
 A template's types are fixed, but a world can add up to eight of its own: factions, ships, spells, house rules, whatever this story keeps track of. **+ Add a type of your own** at the foot of the World tab asks for:

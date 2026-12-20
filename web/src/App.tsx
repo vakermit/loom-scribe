@@ -522,7 +522,7 @@ export function App() {
           </div>
           <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {!view && <p className="muted pad">Loading</p>}
-            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} />}
+            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} onReview={() => setTab("review")} />}
             {view && tab === "saves" && <CheckpointsPanel worldId={view.world.id} onLoaded={afterCheckpointLoad} onBranched={adoptWorld} disabled={busy || acting} />}
             {view && tab === "review" && <ReviewPanel pending={view.pending} onAction={eventAction} disabled={busy || acting} />}
             {view && tab === "log" && <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />}

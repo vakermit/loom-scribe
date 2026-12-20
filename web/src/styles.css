@@ -1444,3 +1444,13 @@ pre {
 .type-field .row {
   margin-bottom: 0;
 }
+
+.gaps {
+  margin-bottom: 14px;
+}
+
+.gaps .card-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
