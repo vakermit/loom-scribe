@@ -42,6 +42,8 @@ What the proxy does not do, because the client owns the chat: trim history to fi
 | `DELETE /api/worlds/:id` | | `{ ok: true }` |
 | `GET /api/worlds/:id/export` | | The world as a `.loomscribe.json` download |
 | `POST /api/worlds/import` | An exported bundle | A world view of the new world |
+| `POST /api/worlds/:id/reset` | `{}` | A world view. Every session is removed, the record returns to how it was set up, and one session is left. An automatic checkpoint is saved first. |
+| `GET /api/overview` | | Every world with its sessions: `[{ world, sessions: [{ session, messages, lastAt }] }]` |
 | `GET /api/templates` | | The built-in templates with every field definition |
 
 A **world view** is `{ world, template, entities, pending, sessions }`: the world and its settings, its template, the current record, the changes waiting for review, and its sessions.
@@ -78,7 +80,10 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `POST /api/worlds/:id/sessions` | `{ title? }` (send `{}` for none) | The new session |
 | `GET /api/sessions/:id` | | `{ session, messages }`. Each message carries its changes and its debug record. |
 | `PATCH /api/sessions/:id` | `{ title? , summary? }` | The session. An empty `summary` clears it, and the messages it covered are sent in full again. |
-| `DELETE /api/sessions/:id` | | `{ ok: true }` |
+| `DELETE /api/sessions/:id` | | `{ ok: true }`. Takes back what the session changed in the record. An automatic checkpoint is saved first. |
+| `POST /api/sessions/:id/reset` | `{}` | `{ session, messages }`. Empties the session and takes back what it changed. An opening passage is kept. An automatic checkpoint is saved first. |
+| `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
+| `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
 | `POST /api/sessions/:id/turn` | `{ text }` | An event stream |
 | `POST /api/sessions/:id/regenerate` | | An event stream. Replaces the newest reply. |

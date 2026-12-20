@@ -6,11 +6,13 @@ import type {
   Message,
   ModelInfo,
   Session,
+  SessionBundle,
   Template,
   TurnEvent,
   World,
   WorldBundle,
   WorldEvent,
+  WorldOverview,
   WorldSettings,
 } from "../../src/shared/types.ts";
 
@@ -132,6 +134,8 @@ export const api = {
   importWorld: (bundle: WorldBundle) => request<WorldView>("POST", "/api/worlds/import", bundle),
   patchWorld: (id: string, patch: WorldPatch) => request<WorldView>("PATCH", `/api/worlds/${id}`, patch),
   deleteWorld: (id: string) => request<{ ok: boolean }>("DELETE", `/api/worlds/${id}`),
+  overview: () => request<WorldOverview[]>("GET", "/api/overview"),
+  resetWorld: (id: string) => request<WorldView>("POST", `/api/worlds/${id}/reset`, {}),
   exportUrl: (id: string) => `/api/worlds/${id}/export`,
   changes: (id: string, changes: Change[]) =>
     request<WorldView & { events: WorldEvent[] }>("POST", `/api/worlds/${id}/changes`, { changes }),
@@ -150,6 +154,10 @@ export const api = {
   session: (id: string) => request<SessionView>("GET", `/api/sessions/${id}`),
   patchSession: (id: string, patch: { summary?: string; title?: string }) => request<Session>("PATCH", `/api/sessions/${id}`, patch),
   deleteLast: (id: string) => request<SessionView>("DELETE", `/api/sessions/${id}/last`),
+  deleteSession: (id: string) => request<{ ok: boolean }>("DELETE", `/api/sessions/${id}`),
+  resetSession: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/reset`, {}),
+  importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
+  sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
     stream(`/api/sessions/${id}/turn`, { text }, onEvent, signal),
   regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>

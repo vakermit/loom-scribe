@@ -1201,6 +1201,173 @@ pre {
 
 /* Narrow windows: the record slides over the story instead of sitting beside it. */
 
+/* Manage pages: every world, and every session of one world */
+
+.main[hidden] {
+  display: none;
+}
+
+.manage-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.manage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.crumbs a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.crumbs a:hover {
+  text-decoration: underline;
+}
+
+.manage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.manage-head h2 {
+  font: 600 22px/1.25 var(--prose);
+}
+
+.manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manage-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+}
+
+.manage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.manage-table th,
+.manage-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.manage-table tbody tr:last-child th,
+.manage-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.manage-table thead th {
+  color: var(--text-dim);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  background: var(--bg-inset);
+}
+
+.manage-table tbody th {
+  font-weight: 500;
+  white-space: normal;
+}
+
+.manage-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+.manage-table .num {
+  text-align: right;
+}
+
+.manage-table td.num a {
+  display: inline-block;
+  min-width: 28px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  text-align: center;
+  text-decoration: none;
+}
+
+.manage-table td.num a:hover {
+  background: var(--accent);
+  color: #0a0e18;
+}
+
+.name-btn {
+  color: var(--text-strong);
+  font-size: 14px;
+  text-align: left;
+}
+
+.row-actions {
+  text-align: right;
+}
+
+.row-actions .link-btn {
+  margin-left: 14px;
+  text-decoration: none;
+}
+
+.row-actions .link-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.link-btn.danger {
+  color: var(--danger);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .manage-table .col-wide {
+    display: none;
+  }
+
+  .manage-table th,
+  .manage-table td {
+    white-space: normal;
+  }
+
+  .row-actions .link-btn {
+    margin: 0 0 0 10px;
+  }
+}
+
 @media (max-width: 1000px) {
   .main {
     grid-template-columns: minmax(0, 1fr);

@@ -74,7 +74,7 @@ From a checkout, `bun run start` is `serve` and `bun run bench` is `bench`. Pass
 Everything is in one SQLite file, `data/loom-scribe.db` inside the project folder unless you pass `--data`. That covers worlds, the change log, chat history, checkpoints and your connection settings.
 
 - The `data/` folder is ignored by git. So are exported world files (`*.loomscribe.json`).
-- To back up one world, export it from **Settings** under **Backup**. An export contains the whole story, so keep it somewhere private.
+- To back up one world, export it from **Manage worlds…** in the World menu, or from **Settings** under **Backup**. An export contains the whole story, so keep it somewhere private.
 - To back up everything, stop the server and copy the `data` folder.
 
 ## Privacy

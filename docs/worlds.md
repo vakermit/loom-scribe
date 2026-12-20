@@ -72,6 +72,26 @@ Undo corrects the record, not the story. If the text still says a thing happened
 
 A world can have several sessions, chosen from the menu in the header. Each session has its own chat history and its own running summary. All sessions share one record, so what happens in one is true in the others.
 
+## The Manage pages
+
+**Manage worlds…** at the foot of the World menu lists every world with what it tracks, how many sessions and messages it holds and when it was last played. **Manage sessions…** at the foot of the Session menu lists the sessions of the open world. The number in a world's **Sessions** column opens that world's sessions, whichever world is open.
+
+On the worlds page:
+
+- **Open** returns to the story in that world.
+- **Export** downloads the world as a `.loomscribe.json` file. **Import a world file** loads one as a new world.
+- **Reset** starts the world's story over. Every session and message goes, and the record returns to how the world was set up: what you entered by hand, what a character card brought and what the world started with all stay. One session is left, with the opening passage if the story began with one.
+- **Delete** removes the world with its sessions, saves and history. This is the one action here that cannot be taken back, so export first if in doubt.
+
+On a world's sessions page:
+
+- **Open** and **Rename** do what they say. **New session** adds an empty one.
+- **Export** downloads one session's text as a `.session.loomscribe.json` file: its messages, name and running summary. **Import a session file** adds such a file to this world as a new session. Only the text comes across. What that story changed in its own world's record is not replayed, because the two worlds need not hold the same characters and places.
+- **Reset** empties the session and takes back what it changed in the record. Other sessions are left alone.
+- **Delete** removes the session and takes back what it changed in the record.
+
+Before a reset, or before a session is deleted, the world is saved as an automatic checkpoint, so the action can be taken back from the **Saves** tab.
+
 ## The story summary
 
 When a session no longer fits the model's context, its oldest messages are folded into a summary that is sent in their place. It appears as **Story so far** above the chat, and you can correct it there. See [How it works](how-it-works.md#6-the-running-summary) for the details and [Settings](settings.md) to turn it off.
@@ -86,7 +106,7 @@ The **Saves** tab keeps named copies of the whole world: the record, the log and
 
 ## Backup and moving worlds
 
-In **Settings**, under **Backup**, export the current world to a `.loomscribe.json` file. It contains the record, the full log, every session and every message, so keep it private. Under **Import**, load such a file; it arrives as a new world and never overwrites an existing one.
+From **Manage worlds…**, or in **Settings** under **Backup**, export a world to a `.loomscribe.json` file. It contains the record, the full log, every session and every message, so keep it private. Under **Import**, load such a file; it arrives as a new world and never overwrites an existing one.
 
 ## Character cards
 

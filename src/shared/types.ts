@@ -226,6 +226,22 @@ export type TurnEvent =
   | { type: "error"; message: string }
   | { type: "done" };
 
+/** One session's text, for moving a story between worlds or keeping a copy. It carries no record changes. */
+export interface SessionBundle {
+  format: "loom-scribe-session";
+  version: 1;
+  /** Where it came from, for the reader's information only. */
+  world: { name: string; templateId: string };
+  session: Pick<Session, "title" | "summary" | "summaryThrough" | "createdAt">;
+  messages: Pick<Message, "id" | "role" | "content" | "createdAt">[];
+}
+
+/** A world with its sessions and how much has been written in each. */
+export interface WorldOverview {
+  world: World;
+  sessions: { session: Session; messages: number; lastAt: string | null }[];
+}
+
 export interface WorldBundle {
   format: "loom-scribe-world";
   version: 1;

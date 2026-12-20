@@ -39,6 +39,7 @@ src/server/
   summary.ts             the running summary and its cap
   checkpoints.ts         saving and loading whole-world copies
   bundle.ts              export and import
+  manage.ts              the Manage pages: overview, reset, session files
   cards.ts               character card import
   proxy.ts               the OpenAI-compatible endpoint
   sample.ts, seed.ts     the sample world

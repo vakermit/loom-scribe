@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { join, normalize, resolve, sep } from "node:path";
-import type { AppSettings, Change, TurnEvent, WorldBundle } from "../shared/types.ts";
+import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
 import { deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
+import { exportSession, importSession, overview, removeSession, resetSession, resetWorld } from "./manage.ts";
 import { createProvider, listProviders } from "./providers/index.ts";
 import type { Provider } from "./providers/types.ts";
 import { proxyChat } from "./proxy.ts";
@@ -17,7 +18,6 @@ import {
   addMessage,
   createSession,
   createWorld,
-  deleteSession,
   deleteWorld,
   getProviderConfig,
   getSession,
@@ -34,6 +34,9 @@ import { TEMPLATES, getTemplate } from "./templates.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
 export const VERSION = "0.1.0";
+
+/** A name made safe for a download's file name: plain letters and digits only, since a header cannot carry anything else. */
+const fileSlug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
 export interface AppOptions {
   db: DB;
@@ -151,6 +154,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     ["GET", /^\/api\/templates$/, () => Object.values(TEMPLATES)],
 
     ["GET", /^\/api\/worlds$/, () => listWorlds(db)],
+    ["GET", /^\/api\/overview$/, () => overview(db)],
+    ["POST", /^\/api\/worlds\/([\w-]+)\/reset$/, ({ p }) => worldView(resetWorld(db, p[0]!).id)],
     [
       "POST",
       /^\/api\/worlds$/,
@@ -196,7 +201,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       /^\/api\/worlds\/([\w-]+)\/export$/,
       ({ p }) => {
         const bundle = exportWorld(db, p[0]!);
-        const file = `${norm(bundle.world.name).replaceAll(" ", "-") || "world"}.loomscribe.json`;
+        const file = `${fileSlug(bundle.world.name) || "world"}.loomscribe.json`;
         return new Response(JSON.stringify(bundle, null, 2), {
           headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${file}"` },
         });
@@ -273,6 +278,19 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     ],
 
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions$/, async ({ p, body }) => createSession(db, p[0]!, (await body()).title)],
+    ["POST", /^\/api\/worlds\/([\w-]+)\/sessions\/import$/, async ({ p, body }) => importSession(db, p[0]!, (await body()) as SessionBundle)],
+    [
+      "GET",
+      /^\/api\/sessions\/([\w-]+)\/export$/,
+      ({ p }) => {
+        const bundle = exportSession(db, p[0]!);
+        const file = `${fileSlug(bundle.world.name) || "world"}-${fileSlug(bundle.session.title) || "session"}.session.loomscribe.json`;
+        return new Response(JSON.stringify(bundle, null, 2), {
+          headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${file}"` },
+        });
+      },
+    ],
+    ["POST", /^\/api\/sessions\/([\w-]+)\/reset$/, ({ p }) => ({ session: resetSession(db, p[0]!), messages: listMessages(db, p[0]!) })],
     ["GET", /^\/api\/sessions\/([\w-]+)$/, ({ p }) => ({ session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) })],
     [
       "PATCH",
@@ -290,7 +308,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       "DELETE",
       /^\/api\/sessions\/([\w-]+)$/,
       ({ p }) => {
-        deleteSession(db, p[0]!);
+        removeSession(db, p[0]!);
         return { ok: true };
       },
     ],

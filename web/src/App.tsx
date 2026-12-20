@@ -5,6 +5,7 @@ import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts"
 import { Chat } from "./components/Chat.tsx";
 import type { StreamState } from "./components/Chat.tsx";
 import { CreateWorld } from "./components/CreateWorld.tsx";
+import { Manage } from "./components/Manage.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { CheckpointsPanel, DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
 import { WorldPanel } from "./components/WorldPanel.tsx";
@@ -13,6 +14,18 @@ type Tab = "world" | "review" | "log" | "saves" | "debug";
 type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
 
 const NEW = "__new";
+const MANAGE = "__manage";
+
+/** The Manage pages live behind the address's hash, so Back and a reload behave as they would on any page. */
+type Route = { worldId: string | null } | null;
+const readRoute = (): Route => {
+  const m = /^#\/manage(?:\/([\w-]+))?$/.exec(window.location.hash);
+  return m ? { worldId: m[1] ?? null } : null;
+};
+const go = (hash: string) => {
+  if (hash) window.location.hash = hash;
+  else if (window.location.hash) history.pushState(null, "", window.location.pathname + window.location.search), window.dispatchEvent(new HashChangeEvent("hashchange"));
+};
 const sessionKey = (worldId: string) => `loom.session.${worldId}`;
 
 export function App() {
@@ -34,6 +47,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [logKey, setLogKey] = useState(0);
   const [acting, setActing] = useState(false);
+  const [route, setRoute] = useState<Route>(readRoute);
   const abort = useRef<AbortController | null>(null);
   const lastReplyId = useRef<string | null>(null);
   const busy = stream !== null;
@@ -51,6 +65,12 @@ export function App() {
   }, []);
 
   useEffect(boot, [boot]);
+
+  useEffect(() => {
+    const onHash = () => setRoute(readRoute());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   // A remembered world id may no longer exist, so nothing is fetched until the server has confirmed it.
   const worldKnown = worlds?.some((w) => w.id === worldId) ?? false;
@@ -200,6 +220,36 @@ export function App() {
       await refresh();
     });
 
+  /** After the Manage pages changed something: worlds may be gone, sessions emptied or removed, the record rolled back. */
+  const resync = async () => {
+    try {
+      const ws = await api.worlds();
+      setWorlds(ws);
+      if (!ws.some((w) => w.id === worldId)) {
+        localStorage.removeItem(sessionKey(worldId));
+        setWorldId(ws[0]?.id ?? "");
+        if (ws.length === 0) go("");
+        return;
+      }
+      let next = await api.world(worldId);
+      if (next.sessions.length === 0) next = { ...next, sessions: [await api.createSession(worldId)] };
+      setView(next);
+      setLogKey((k) => k + 1);
+      if (next.sessions.some((s) => s.id === sessionId)) setMessages((await api.session(sessionId)).messages);
+      else setSessionId(next.sessions.at(-1)!.id);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const openFromManage = (id: string, session?: string) => {
+    if (session) localStorage.setItem(sessionKey(id), session);
+    if (id === worldId) {
+      if (session) setSessionId(session);
+    } else setWorldId(id);
+    go("");
+  };
+
   const eventAction = (id: number, action: EventAction) =>
     void attempt(async () => {
       await api.eventAction(id, action);
@@ -232,6 +282,7 @@ export function App() {
     setWorldId(next.world.id);
     setCreating(false);
     setSettingsOpen(false);
+    go("");
   };
 
   const importCard = async (file: File) => {
@@ -341,7 +392,14 @@ export function App() {
           <select
             value={worldId}
             disabled={busy}
-            onChange={(e) => (e.target.value === NEW ? setCreating(true) : setWorldId(e.target.value))}
+            onChange={(e) => {
+              if (e.target.value === NEW) setCreating(true);
+              else if (e.target.value === MANAGE) go("#/manage");
+              else {
+                setWorldId(e.target.value);
+                go("");
+              }
+            }}
           >
             {worlds.map((w) => (
               <option key={w.id} value={w.id}>
@@ -349,6 +407,7 @@ export function App() {
               </option>
             ))}
             <option value={NEW}>+ New world</option>
+            <option value={MANAGE}>Manage worlds…</option>
           </select>
         </label>
 
@@ -357,7 +416,14 @@ export function App() {
           <select
             value={sessionId}
             disabled={busy || !view}
-            onChange={(e) => (e.target.value === NEW ? newSession() : setSessionId(e.target.value))}
+            onChange={(e) => {
+              if (e.target.value === NEW) newSession();
+              else if (e.target.value === MANAGE) go(`#/manage/${worldId}`);
+              else {
+                setSessionId(e.target.value);
+                go("");
+              }
+            }}
           >
             {(view?.sessions ?? []).map((s) => (
               <option key={s.id} value={s.id}>
@@ -365,6 +431,7 @@ export function App() {
               </option>
             ))}
             <option value={NEW}>+ New session</option>
+            <option value={MANAGE}>Manage sessions…</option>
           </select>
         </label>
 
@@ -398,7 +465,21 @@ export function App() {
         </div>
       )}
 
-      <main className="main">
+      {route && (
+        <main className="manage-page">
+          <Manage
+            worldId={route.worldId}
+            templates={templates}
+            currentWorldId={worldId}
+            currentSessionId={sessionId}
+            onChanged={resync}
+            onOpen={openFromManage}
+            onNewWorld={() => setCreating(true)}
+          />
+        </main>
+      )}
+
+      <main className="main" hidden={route !== null}>
         <Chat
           messages={messages}
           stream={stream}
