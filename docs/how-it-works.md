@@ -46,7 +46,7 @@ The system prompt has three parts.
 
 Each entry has a full form and, for most, a short form. When the budget cannot hold everything, every entry gets its short form first and the remainder buys full forms in the order above. What did not fit is marked *dropped* in the Debug tab.
 
-**How to write.** The world's narration style, then the player rule: write the world and the other characters only, never what the player's character says, thinks or does, and stop at the player's turn.
+**How to write.** The world's narration style, then the player rule: the other characters answer what the player's character said and did, and the narrator never writes what the player's character says, thinks or does, and stop at the player's turn.
 
 After the system prompt comes as much recent chat as fits. The narration rules are also added in brackets to the newest player message as it is sent, because a small model weighs what it read last far above the system prompt. That note is not stored in the chat.
 

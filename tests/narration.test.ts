@@ -28,7 +28,10 @@ describe("narration rules", () => {
     const system = ctx.messages[0]!.content;
     const rules = system.slice(system.indexOf("# How to write\n") + "# How to write\n".length);
     expect(rules).toContain("Narrate in third person, past tense.");
-    expect(rules).toContain("never write what Tom Arden says, thinks, decides or does next");
+    // What to do comes before what not to do: the others answer the player, and only then the ban on writing the player's part.
+    expect(rules).toContain("each message from the player is what Tom Arden says and does");
+    expect(rules).toContain("the other characters hear it, answer Tom Arden directly");
+    expect(rules.indexOf("answer Tom Arden directly")).toBeLessThan(rules.indexOf("Never write what Tom Arden says, thinks, decides or does next"));
     expect(rules).toContain('Call Tom Arden by name, never "you".');
     expect(system.endsWith(rules)).toBe(true);
 
@@ -55,7 +58,7 @@ describe("narration rules", () => {
   test("a world written in second person is not told to avoid \"you\"", () => {
     const ctx = assemble([{ role: "user", content: "I look around." }], { style: "Narrate in second person, present tense." });
     expect(ctx.messages[0]!.content).not.toContain('never "you"');
-    expect(ctx.messages[0]!.content).toContain("never write what Tom Arden says");
+    expect(ctx.messages[0]!.content).toContain("Never write what Tom Arden says");
   });
 });
 

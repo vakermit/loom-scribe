@@ -214,7 +214,9 @@ export function assembleContext(input: {
   const rules = [
     world.style,
     who
-      ? `Write what happens next: the world and the other characters only. ${who} is the player's character: never write what ${who} says, thinks, decides or does next.${byName} Stop as soon as it is ${who}'s turn to speak or act. Do not ask what ${who} does and do not offer choices.`
+      ? // Said as what to do before what not to do: told only to leave the player's part alone, a small model writes the others talking among
+        // themselves and now and then takes the player's line for one of theirs.
+        `${who} is the player's character, and each message from the player is what ${who} says and does. Write what happens next in answer to it: the other characters hear it, answer ${who} directly and act on what they themselves want, each in their own voice. Never write what ${who} says, thinks, decides or does next.${byName} Stop as soon as it is ${who}'s turn to speak or act. Do not ask what ${who} does and do not offer choices.`
       : "",
   ]
     .filter(Boolean)

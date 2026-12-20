@@ -208,7 +208,7 @@ describe("summaries under strain", () => {
     await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength, replyReserve, extraction: "off" } });
     const summary = `Tom rowed out at slack water and Mara met him on the landing stage. ${"She would not say why the lamp was dark, and he wrote down everything. ".repeat(18)}`;
     await t.json("PATCH", `/api/sessions/${t.sessionId}`, { summary });
-    t.provider.summaries = Array.from({ length: 10 }, () => summary);
+    t.provider.summaries = Array.from({ length: 30 }, () => summary);
     for (let n = 1; n <= 10; n++) {
       t.provider.narration = [long(n)];
       await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `Turn ${n}: I wait.` });
