@@ -33,7 +33,7 @@ import {
 import { TEMPLATES, getTemplate } from "./templates.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 /** A name made safe for a download's file name: plain letters and digits only, since a header cannot carry anything else. */
 const fileSlug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

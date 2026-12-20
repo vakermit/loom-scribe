@@ -1,5 +1,5 @@
 import type { Message, TurnEvent, WorldEvent } from "../shared/types.ts";
-import { assembleContext, stripEcho } from "./context.ts";
+import { assembleContext, stripEcho, styleTense } from "./context.ts";
 import type { DB } from "./db.ts";
 import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
@@ -79,6 +79,26 @@ export function repeats(reply: string, previous: string): boolean {
   const a = norm(reply);
   const b = norm(previous);
   return a === b || (a.length > 200 && b.length > 200 && a.slice(0, 200) === b.slice(0, 200));
+}
+
+const TENSE_PAIRS =
+  "says/said looks/looked turns/turned glances/glanced shakes/shook is/was has/had sits/sat stands/stood leans/leaned takes/took meets/met shifts/shifted flickers/flickered rests/rested watches/watched pauses/paused moves/moved reaches/reached speaks/spoke answers/answered begins/began sighs/sighed narrows/narrowed tightens/tightened does/did goes/went comes/came keeps/kept holds/held nods/nodded asks/asked"
+    .split(" ")
+    .map((p) => p.split("/") as [string, string]);
+
+/**
+ * The tense the narration is in, judged outside quoted speech by counting a few dozen common verbs in each form.
+ * English only, and deliberately cautious: it answers only when one tense outnumbers the other two to one and there are
+ * at least three verbs to go on.
+ */
+export function narratedTense(text: string): "past" | "present" | undefined {
+  const prose = text.replace(/"[^"]*"|\u201c[^\u201d]*\u201d/g, " ").toLowerCase();
+  const count = (word: string) => (prose.match(new RegExp(`\\b${word}\\b`, "g")) ?? []).length;
+  const present = TENSE_PAIRS.reduce((n, [a]) => n + count(a), 0);
+  const past = TENSE_PAIRS.reduce((n, [, b]) => n + count(b), 0);
+  if (present >= 3 && present >= 2 * past) return "present";
+  if (past >= 3 && past >= 2 * present) return "past";
+  return undefined;
 }
 
 const TITLES = new Set("the a an sir lady lord dr mr mrs ms miss captain old young brother sister father mother".split(" "));
@@ -211,6 +231,19 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     const nudge = "[Your reply repeated the one before it. Write what happens next instead.]";
     const again = ctx.messages.map((m, i) => (i === ctx.messages.length - 1 ? { ...m, content: `${m.content}\n\n${nudge}` } : m));
     reply = (yield* narrate(again)) || reply;
+  }
+  // A reply in the wrong tense sets the tense of everything after it, so it is written once more before it is kept.
+  const asked = styleTense(world.style);
+  const got = reply ? narratedTense(reply) : undefined;
+  if (asked && got && got !== asked && !signal?.aborted) {
+    yield { type: "restart" };
+    const fix = `[That reply was in the ${got} tense. The same moment again, in the ${asked} tense throughout.]`;
+    const again = ctx.messages.map((m, i) => (i === ctx.messages.length - 1 ? { ...m, content: `${m.content}\n\n${fix}` } : m));
+    const second = yield* narrate(again);
+    if (second) {
+      debug.regenerated = { reason: `The reply was written in the ${got} tense and the style asks for the ${asked} tense.`, previous: reply };
+      reply = second;
+    }
   }
   if (!reply) {
     if (signal?.aborted) return;

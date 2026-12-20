@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { playerStops, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { narratedTense, playerStops, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
 import { assembleContext, stripEcho } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
@@ -37,7 +37,7 @@ describe("narration rules", () => {
 
     const last = ctx.messages.at(-1)!;
     expect(last.role).toBe("user");
-    expect(last.content).toBe(`I look around.\n\n[${rules.replace(/\n/g, " ")}]`);
+    expect(last.content).toBe(`I look around.\n\n[${rules.replace(/\n/g, " ")} Past tense throughout (she said, she looked), never the present (she says, she looks).]`);
   });
 
   test("the note is counted against the context length", () => {
@@ -500,5 +500,59 @@ describe("what the reader is shown of a secret", () => {
       .join("\n");
     expect(sent).toContain("secrets (hidden: they do not say this aloud or admit it unless the story forces it out of them)");
     expect(sent).not.toContain("given up one piece at a time");
+  });
+});
+
+describe("the tense of the narration", () => {
+  const past = 'Mara Venn looked at the log and said nothing. She turned the mug in her hands. "It is what it is," she said. The range ticked.';
+  const present = 'Mara Venn looks at the log and says nothing. She turns the mug in her hands. "It was a fault," she says. The range ticks.';
+
+  test("is judged outside quoted speech, and only when it is clear", () => {
+    expect(narratedTense(past)).toBe("past");
+    expect(narratedTense(present)).toBe("present");
+    // Speech in the other tense does not count, and neither does a reply too short to tell.
+    expect(narratedTense('"I was there. I saw it. It was dark and he was gone," she says.')).toBeUndefined();
+    expect(narratedTense("Mara nods.")).toBeUndefined();
+    expect(narratedTense("Mara looked up and says it again. She turned, then shakes her head.")).toBeUndefined();
+  });
+
+  test("the note to the narrator ends on the tense, with a verb in each form", () => {
+    const style = "Narrate in third person, past tense.";
+    const first = assemble([{ role: "user", content: "I sit down." }], { style }).messages.at(-1)!.content;
+    expect(first.endsWith("do not offer choices. Past tense throughout (she said, she looked), never the present (she says, she looks).]")).toBe(true);
+    const presentStyle = assemble([{ role: "user", content: "I sit down." }], { style: "Narrate in second person, present tense." }).messages.at(-1)!.content;
+    expect(presentStyle.endsWith("Present tense throughout (she says, she looks), never the past (she said, she looked).]")).toBe(true);
+    // A model that copies the reminder into its reply has it cleaned out again.
+    const ctx = assemble([{ role: "user", content: "I sit down." }], { style });
+    expect(stripEcho(`[Past tense throughout (she said, she looked), never the present (she says, she looks).]\n\n${past}`, ctx.rules)).toBe(past);
+    const unnamed = assemble([{ role: "user", content: "I sit down." }], { style: "Keep it short." }).messages.at(-1)!.content;
+    expect(unnamed).not.toContain("tense throughout");
+  });
+
+  test("a reply in the wrong tense is written once more, and the first try is kept in the debug record", async () => {
+    const t = await sampleApp();
+    t.provider.narration.push(present, past);
+    const events = await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I sit down." });
+    expect(events.some((e) => e.type === "restart")).toBe(true);
+    expect(t.provider.streamCalls).toHaveLength(2);
+    expect(t.provider.streamCalls[1]!.messages.at(-1)!.content).toContain("[That reply was in the present tense. The same moment again, in the past tense throughout.]");
+    const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    const reply = messages.at(-1);
+    expect(reply.content).toBe(past);
+    expect(reply.debug.regenerated.previous).toBe(present);
+    expect(reply.debug.regenerated.reason).toContain("present tense");
+  });
+
+  test("a reply in the right tense, or in a world whose style names no tense, is left alone", async () => {
+    const t = await sampleApp();
+    t.provider.narration.push(past);
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I sit down." });
+    expect(t.provider.streamCalls).toHaveLength(1);
+
+    const free = await sampleApp();
+    await free.json("PATCH", `/api/worlds/${free.worldId}`, { style: "Keep it short." });
+    free.provider.narration.push(present);
+    await free.turn(`/api/sessions/${free.sessionId}/turn`, { text: "I sit down." });
+    expect(free.provider.streamCalls).toHaveLength(1);
   });
 });

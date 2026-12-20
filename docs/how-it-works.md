@@ -68,6 +68,11 @@ The reply is streamed as it is written. Three things are done to it without a mo
 
 If the reply repeats the previous one, it is thrown away and written once more with the model told why.
 
+**Tense.** You will usually write your own part as "I sit down across from her": first person, present tense. A small model follows that. With a style that asked for the past tense, about one first reply in five came back in the present, and once the first reply is in the wrong tense the rest of the session follows it. Two things are done about it when the world's style names a tense:
+
+- The note sent with your message ends on the tense, with a verb in each form: "Past tense throughout (she said, she looked), never the present (she says, she looks)." Naming the tense without the example verbs made no measurable difference.
+- A reply that still comes back in the other tense is thrown away and written once more. The first try is kept in the Debug tab. The check counts a few dozen common verbs outside quoted speech and only acts when one tense clearly outnumbers the other, so it is for stories in English; in another language it does nothing.
+
 ### 3. Reading the reply
 
 A second model call is given the record, your message and the reply, and must answer with a JSON object that fits a schema built for this world at this moment. The schema is a checklist:

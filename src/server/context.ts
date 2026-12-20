@@ -78,6 +78,11 @@ export interface AssembledContext {
   debug: TurnDebug;
 }
 
+/** The tense a world's style asks for, when it names one. */
+export function styleTense(style: string): "past" | "present" | undefined {
+  return /past tense/i.test(style) ? "past" : /present tense/i.test(style) ? "present" : undefined;
+}
+
 /**
  * What the narrator is told when the player has asked three questions running. It is worded without present-tense
  * verbs, because a small model tends to narrate in the tense it is addressed in.
@@ -238,7 +243,18 @@ export function assembleContext(input: {
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
   const push = input.nudge ? nudgeText(world.style, who) : "";
-  const note = [rules ? `[${rules.replace(/\n/g, " ")}]` : "", push].filter(Boolean).join("\n\n");
+  // The player usually writes "I sit down…": first person, present tense. About one first reply in five followed that
+  // into the present tense (16 of 80), whatever the style line at the head of the note said. Naming the tense again as
+  // the very last words did nothing on its own; naming it with a verb in each form brought it down to 2 of 40.
+  const asked = styleTense(world.style);
+  const tenseLast =
+    asked === "past"
+      ? "Past tense throughout (she said, she looked), never the present (she says, she looks)."
+      : asked === "present"
+        ? "Present tense throughout (she says, she looks), never the past (she said, she looked)."
+        : "";
+  const noted = [rules.replace(/\n/g, " "), tenseLast].filter(Boolean).join(" ");
+  const note = [noted ? `[${noted}]` : "", push].filter(Boolean).join("\n\n");
   const noteTokens = note ? estimateTokens(note) + 2 : 0;
   let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;
   const kept: ChatMessage[] = [];
@@ -269,7 +285,7 @@ export function assembleContext(input: {
 
   return {
     messages: [{ role: "system", content: system }, ...kept],
-    rules: [rules, push].filter(Boolean).join(" "),
+    rules: [rules, tenseLast, push].filter(Boolean).join(" "),
     debug: {
       system,
       sections,
