@@ -153,6 +153,30 @@ describe("character cards", () => {
   });
 });
 
+describe("a second fold", () => {
+  test("covers only what the first one did not, and builds on the summary so far", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength: 2000, replyReserve: 200, extraction: "off" } });
+    const long = (n: number) => `Reply ${n}. ${"The tide ran on past the rock and nobody spoke. ".repeat(14)}`;
+    t.provider.summaries = ["First summary.", "Second summary."];
+
+    const folds: { messages: number; request: string }[] = [];
+    for (let turn = 1; folds.length < 2 && turn <= 30; turn++) {
+      t.provider.narration = [long(turn)];
+      const events = await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `Turn ${turn}: I wait.` });
+      const done = (events.find((e) => e.type === "changes") as any).debug.summarized;
+      if (done?.messages) folds.push({ messages: done.messages, request: t.provider.chatCalls.at(-1)!.messages[1]!.content });
+    }
+    expect(folds).toHaveLength(2);
+    const firstNew = folds[0]!.messages / 2 + 1;
+    expect(folds[1]!.request).toStartWith(`SUMMARY SO FAR\nFirst summary.\n\nNEW PASSAGE\nTom Arden: Turn ${firstNew}: I wait.`);
+    expect(folds[1]!.request).not.toContain("Reply 1.");
+    const { session, messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(session.summary).toBe("Second summary.");
+    expect(session.summaryThrough).toBe(messages[folds[0]!.messages + folds[1]!.messages - 1].id);
+  });
+});
+
 describe("summaries under strain", () => {
   const long = (n: number) => `Reply ${n}. ${"The tide ran on past the rock and nobody spoke. ".repeat(14)}`;
 
