@@ -67,6 +67,9 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let clashFound = 0;
   let extra = 0;
   let failed = 0;
+  let quiet = 0;
+  let quietClean = 0;
+  let needlessRewrites = 0;
   let totalMs = 0;
 
   for (const c of CORPUS) {
@@ -86,6 +89,16 @@ export async function runBench(options: { provider: Provider; model: string; ver
     clashWanted += c.clash?.length ?? 0;
     clashFound += clashHits.length;
     extra += surplus + falseClashes;
+    // The two mistakes that cost the player most: a quiet turn that moves someone or something, and a reply rewritten for nothing.
+    const structural = result.events.filter(({ change, status }) => {
+      const kind = change.field ? template.types[entities.get(change.entityId)?.type ?? ""]?.fields[change.field]?.kind : undefined;
+      return status === "applied" && (change.op === "create" || kind === "ref" || kind === "enum" || kind === "flag");
+    });
+    if (!c.expect && !c.clash) {
+      quiet++;
+      if (structural.length === 0) quietClean++;
+    }
+    needlessRewrites += Math.max(0, result.clashes.filter((k) => k.policy === "regenerate").length - (c.clash?.length ?? 0));
 
     const ok = !result.error && hits.length === (c.expect?.length ?? 0) && clashHits.length === (c.clash?.length ?? 0);
     const notes = [
@@ -106,6 +119,8 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`\nExpected changes found:   ${found}/${wanted} (${pct(found, wanted)})`);
   console.log(`Conflicts caught:         ${clashFound}/${clashWanted} (${pct(clashFound, clashWanted)})`);
   console.log(`Unasked-for proposals:    ${extra} across ${CORPUS.length} exchanges`);
+  console.log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
+  console.log(`Needless rewrites:        ${needlessRewrites}`);
   console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);
   if (failed) console.log(`Readings that failed:     ${failed}`);
   console.log("\nExtra proposals are not always wrong; run with --verbose to read them.");
