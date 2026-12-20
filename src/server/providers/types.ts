@@ -32,6 +32,11 @@ export interface Provider {
    * The provider adds it to requests itself; callers use it to leave room in the context. Optional.
    */
   reasoningAllowance?(model: string): number;
+  /**
+   * Told what a model was seen to spend thinking, in tokens, by a caller that sent the request itself (the proxy).
+   * `starved` says the answer never started, so the allowance must go up even if the count alone would not move it.
+   */
+  noteReasoning?(model: string, tokens: number, starved?: boolean): void;
   /** One vector per text, from an embedding model. Optional: without it, recall matches words only. */
   embed?(model: string, texts: string[], signal?: AbortSignal): Promise<number[][]>;
   /** Sends an OpenAI-format request through unchanged, for the proxy endpoint. */

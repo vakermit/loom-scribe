@@ -25,6 +25,16 @@ export class OpenAICompatProvider implements Provider {
     return true;
   }
 
+  /** The answer never started because the model was still thinking: make sure there is more room next time. */
+  private starve(model: string): void {
+    thinking.set(`${this.options.baseUrl}|${model}`, Math.min(MAX_ALLOWANCE, Math.max(1000, this.reasoningAllowance(model) * 2)));
+  }
+
+  noteReasoning(model: string, tokens: number, starved = false): void {
+    const raised = this.learn(model, tokens);
+    if (starved && !raised) this.starve(model);
+  }
+
   constructor(protected options: ProviderOptions) {}
 
   protected url(path: string): string {
@@ -84,7 +94,7 @@ export class OpenAICompatProvider implements Provider {
     const first = await this.chatOnce(req, signal);
     // The answer ran into the limit, or never started, because the model was still thinking: ask once more with room.
     if (first.thought === 0 || !(first.cut || !first.content.trim()) || signal?.aborted) return first.content;
-    if (!first.raised) thinking.set(`${this.options.baseUrl}|${req.model}`, Math.min(MAX_ALLOWANCE, Math.max(1000, this.reasoningAllowance(req.model) * 2)));
+    if (!first.raised) this.starve(req.model);
     return (await this.chatOnce(req, signal)).content;
   }
 
@@ -112,7 +122,7 @@ export class OpenAICompatProvider implements Provider {
     // Nothing but thinking came back: the budget went on it. Now that the model's appetite is known, ask once more.
     if (first.answered > 0 || first.thought === 0 || signal?.aborted) return;
     // The estimate of what it spent can fall short of what it needs: when it did not move the allowance, double it.
-    if (!first.raised) thinking.set(`${this.options.baseUrl}|${req.model}`, Math.min(MAX_ALLOWANCE, Math.max(1000, this.reasoningAllowance(req.model) * 2)));
+    if (!first.raised) this.starve(req.model);
     yield* this.streamOnce(req, signal);
   }
 
