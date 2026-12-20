@@ -13,6 +13,7 @@ import { exportSession, importSession, overview, removeSession, resetSession, re
 import { createProvider, listProviders } from "./providers/index.ts";
 import type { Provider } from "./providers/types.ts";
 import { proxyChat, proxyComplete } from "./proxy.ts";
+import { searchWorld } from "./search.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
 import { seedChanges } from "./seed.ts";
 import { setCustomTypes,
@@ -171,6 +172,14 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
 
     ["GET", /^\/api\/worlds$/, () => listWorlds(db)],
     ["GET", /^\/api\/overview$/, () => overview(db)],
+    [
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/search$/,
+      ({ url, p }) => {
+        const world = getWorld(db, p[0]!);
+        return searchWorld(db, world, templateOf(world), (url.searchParams.get("q") ?? "").slice(0, 200));
+      },
+    ],
     ["POST", /^\/api\/worlds\/([\w-]+)\/reset$/, ({ p }) => worldView(resetWorld(db, p[0]!).id)],
     [
       "POST",

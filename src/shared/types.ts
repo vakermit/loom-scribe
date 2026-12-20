@@ -350,3 +350,14 @@ export interface WorldBundle {
   /** Characters' pictures, base64. In a downloaded world and a branch; left out of checkpoints, which are about the story. */
   portraits?: { entityId: string; mime: string; data: string }[];
 }
+
+/** What a search of one world found. Each list is newest first and stops at a limit; `more` says which were cut short. */
+export interface SearchResult {
+  query: string;
+  /** The words and quoted phrases looked for, in lower case. */
+  terms: string[];
+  messages: { messageId: string; sessionId: string; sessionTitle: string; role: "user" | "assistant"; text: string; createdAt: string }[];
+  events: { eventId: number; summary: string; evidence?: string; status: string; source: string; messageId?: string; sessionId?: string; createdAt: string }[];
+  entries: { entityId: string; name: string; type: string; field: string; text: string }[];
+  more: { messages: boolean; events: boolean; entries: boolean };
+}

@@ -1,4 +1,4 @@
-import type {
+import type { SearchResult,
   CustomTypeInput,
   AppSettings,
   Change,
@@ -150,6 +150,7 @@ export const api = {
   templates: () => request<Template[]>("GET", "/api/templates"),
 
   worlds: () => request<World[]>("GET", "/api/worlds"),
+  search: (worldId: string, q: string) => request<SearchResult>("GET", `/api/worlds/${worldId}/search?q=${encodeURIComponent(q)}`),
   world: (id: string) => request<WorldView>("GET", `/api/worlds/${id}`),
   createWorld: (input: { name: string; templateId: string; premise: string }) => request<WorldView>("POST", "/api/worlds", input),
   createSampleWorld: () => request<WorldView>("POST", "/api/worlds", { sample: true, opening: true }),

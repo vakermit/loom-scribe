@@ -130,6 +130,16 @@ Before a reset, or before a session is deleted, the world is saved as an automat
 
 When a session no longer fits the model's context, its oldest messages are folded into a summary that is sent in their place. It appears as **Story so far** above the chat, and you can correct it there. See [How it works](how-it-works.md#6-the-running-summary) for the details and [Settings](settings.md) to turn it off.
 
+## Finding things
+
+The **Find** tab looks through the world you are in: every session's story, the record, and the log of changes. Type a name, a word or two, or a `"phrase in quotes"`. Every word has to be there, in any order; capitals do not matter.
+
+- **In the story** lists the messages, newest first, with the session each is in. Click one to go to it: its session opens if another was showing, and the message is brought into view and outlined for a moment.
+- **In the record** lists the entries that hold the words, and which field. A character is found by the place they are in, and an item by who holds it, because links are read as the names they point to. Click one to open it on the World tab.
+- **In the log** lists changes whose summary, or the passage they were read from, holds the words. Click one to see the reply it came from.
+
+Each list stops at the newest 40. Search stays inside the one world, and secrets are included: this is your own record you are looking through.
+
 ## Checkpoints
 
 The **Saves** tab keeps named copies of the whole world: the record, the log and every session.

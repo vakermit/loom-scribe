@@ -15,13 +15,15 @@ interface Props {
   onWorld: (view: WorldView) => void;
   /** Shows the changes waiting for the user's call. */
   onReview: () => void;
+  /** An entry to open, asked for from elsewhere (a search result). */
+  openEntry?: { id: string; n: number } | null;
 }
 
 const GAP_LABELS: Record<string, string> = { pronouns: "pronouns", wants: "what they want", voice: "example lines", secrets: "a secret in one block" };
 
 type CardOutcome = { type: string; title: string; notes: string[]; error?: string };
 
-export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, onReview }: Props) {
+export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, onReview, openEntry: asked }: Props) {
   const { world, template, entities } = view;
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -51,6 +53,14 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
     setTyping(null);
     setTypeError("");
   }, [world.id]);
+
+  // Declared after the reset above, so that an entry asked for as the tab opens is the one left showing.
+  useEffect(() => {
+    if (!asked || !entities.some((e) => e.id === asked.id)) return;
+    setAdding(null);
+    setTyping(null);
+    setOpenId(asked.id);
+  }, [asked?.n]);
 
   // Asked again whenever the record or the review queue changes, since either can close a gap.
   const stamp = `${entities.map((e) => `${e.id}:${Object.keys(e.data).length}`).join(",")}|${view.pending.length}`;

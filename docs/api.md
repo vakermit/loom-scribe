@@ -107,6 +107,7 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `DELETE /api/sessions/:id` | | `{ ok: true }`. Takes back what the session changed in the record. An automatic checkpoint is saved first. |
 | `POST /api/sessions/:id/reset` | `{}` | `{ session, messages }`. Empties the session and takes back what it changed. An opening passage is kept. An automatic checkpoint is saved first. |
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
+| `GET /api/worlds/:id/search?q=` | | What the text was found in: `{ query, terms, messages, events, entries, more }`. See below. |
 | `GET /api/sessions/:id/story` | | The session as a Markdown file to read: narration as prose, the player's turns as quotations under their character's name |
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `PATCH /api/messages/:id` | `{ content }` | `{ session, messages }`. Rewrites a message in place. A player's line only changes. The newest reply is read for changes again and the new reading replaces the old; an older reply keeps its changes and anything newly read is left pending. Reading takes a few seconds. |
@@ -116,6 +117,8 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `POST /api/sessions/:id/opening` | `{ index }` | `{ session, messages }`. Starts an empty session from one of the world's openings (`world.settings.openings`, counted from 0). 409 when the session already has messages, 400 when there is no such opening. |
 | `DELETE /api/worlds/:id/openings/:index` | | A world view. Removes one opening. Openings are otherwise added by importing a card; a settings patch cannot change them. |
 | `POST /api/sessions/:id/version` | `{ index }` | `{ session, messages }`. Shows another version of the newest reply (counted from 0) and reads it for changes again, so it can take a few seconds. 400 when the newest message has no such version. |
+
+**Search** looks through one world: every message of every session, the record as it reads (links by the name they point to), and the log of changes with the passage each was read from. `q` is words and `"quoted phrases"`; a match holds all of them, in any order, whatever the case. `messages` items are `{ messageId, sessionId, sessionTitle, role, text, createdAt }`, `entries` are `{ entityId, name, type, field, text }`, and `events` are `{ eventId, summary, evidence?, status, source, messageId?, sessionId?, createdAt }`. `text` is the words around the first match. Each list is newest first and stops at 40; `more` says which were cut short. A query of one letter is refused with 400.
 
 ### The turn event stream
 

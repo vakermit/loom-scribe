@@ -39,6 +39,9 @@ interface Props {
   summary: string;
   /** How many messages the summary stands in for, when known. */
   summaryCount: number | null;
+  /** A message to scroll to and mark; the number makes asking for the same one twice count. */
+  jumpTo?: { id: string; n: number } | null;
+  onJumped?: () => void;
   onSaveSummary: (text: string) => Promise<boolean>;
 }
 
@@ -131,6 +134,23 @@ export function Chat(props: Props) {
     const el = scroller.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [messages, stream]);
+
+  // A message asked for from a search: brought to the middle and marked for a moment. It waits for the message to
+  // be on the page, since its session may still be loading.
+  const jumped = useRef(0);
+  useEffect(() => {
+    const jump = props.jumpTo;
+    if (!jump || jump.n === jumped.current) return;
+    const el = document.getElementById(`msg-${jump.id}`);
+    if (!el) return;
+    jumped.current = jump.n;
+    pinned.current = false;
+    el.scrollIntoView({ block: "center" });
+    el.classList.add("msg-found");
+    setTimeout(() => el.classList.remove("msg-found"), 2400);
+    // Told it is done, so that coming back to this session later does not jump again.
+    props.onJumped?.();
+  }, [props.jumpTo, messages]);
 
   useEffect(() => {
     const el = input.current;
@@ -226,6 +246,7 @@ export function Chat(props: Props) {
             return (
               <article
                 key={m.id}
+                id={`msg-${m.id}`}
                 className={`msg msg-${m.role}${revising ? " msg-revising" : ""}${debugOn && props.selectedId === m.id ? " msg-selected" : ""}`}
               >
                 <header className="msg-head">

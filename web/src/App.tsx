@@ -9,10 +9,11 @@ import type { StreamState } from "./components/Chat.tsx";
 import { CreateWorld } from "./components/CreateWorld.tsx";
 import { Manage } from "./components/Manage.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import { FindPanel } from "./components/FindPanel.tsx";
 import { CheckpointsPanel, DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
 import { WorldPanel } from "./components/WorldPanel.tsx";
 
-type Tab = "world" | "review" | "log" | "saves" | "debug";
+type Tab = "world" | "review" | "log" | "find" | "saves" | "debug";
 type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
 
 const NEW = "__new";
@@ -48,6 +49,10 @@ export function App() {
   const [creating, setCreating] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [logKey, setLogKey] = useState(0);
+  const [findQuery, setFindQuery] = useState("");
+  /** A message the story should scroll to, and an entry the World tab should open; the number makes a repeat count. */
+  const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  const [openEntry, setOpenEntry] = useState<{ id: string; n: number } | null>(null);
   const [acting, setActing] = useState(false);
   const [route, setRoute] = useState<Route>(readRoute);
   const abort = useRef<AbortController | null>(null);
@@ -437,6 +442,7 @@ export function App() {
     ["world", "World"],
     ["review", "Review"],
     ["log", "Log"],
+    ["find", "Find"],
     ["saves", "Saves"],
   ];
   if (debugOn) tabs.push(["debug", "Debug"]);
@@ -576,6 +582,8 @@ export function App() {
           onEventAction={eventAction}
           summary={session?.summary ?? ""}
           summaryCount={summaryEnd >= 0 ? summaryEnd + 1 : null}
+          jumpTo={jump}
+          onJumped={() => setJump(null)}
           onSaveSummary={saveSummary}
         />
 
@@ -599,7 +607,23 @@ export function App() {
           </div>
           <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {!view && <p className="muted pad">Loading</p>}
-            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} onReview={() => setTab("review")} />}
+            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} onReview={() => setTab("review")} openEntry={openEntry} />}
+            {view && tab === "find" && (
+              <FindPanel
+                worldId={view.world.id}
+                query={findQuery}
+                onQuery={setFindQuery}
+                onMessage={(sid, mid) => {
+                  if (sid !== sessionId) setSessionId(sid);
+                  setJump({ id: mid, n: Date.now() });
+                  setPanelOpen(false);
+                }}
+                onEntry={(id) => {
+                  setOpenEntry({ id, n: Date.now() });
+                  setTab("world");
+                }}
+              />
+            )}
             {view && tab === "saves" && <CheckpointsPanel
                 worldId={view.world.id}
                 worlds={worlds}

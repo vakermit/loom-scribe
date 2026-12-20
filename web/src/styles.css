@@ -1676,3 +1676,84 @@ pre {
   display: grid;
   gap: 4px;
 }
+
+/* Find */
+.find input[type="search"] {
+  width: 100%;
+}
+
+.find-group h3 {
+  margin: 0;
+  padding: 10px 14px 6px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.find-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.find-group .field-hint {
+  padding: 4px 14px 10px;
+}
+
+.find-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 14px;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.find-hit:hover,
+.find-hit:focus-visible {
+  background: var(--bg-hover);
+}
+
+.find-still {
+  cursor: default;
+}
+
+.find-still:hover {
+  background: none;
+}
+
+.find-where {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.find-text {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.find-quote {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.find mark {
+  background: var(--accent-soft);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.msg-found {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
