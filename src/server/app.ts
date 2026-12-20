@@ -419,7 +419,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ req, p, body }) => {
         const sent = await body();
         const text = String(sent.text ?? "");
-        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction) }));
+        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
       },
     ],
     [
@@ -427,7 +427,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       /^\/api\/sessions\/([\w-]+)\/regenerate$/,
       async ({ req, p, body }) => {
         const sent = await body().catch(() => ({}) as Record<string, unknown>);
-        return sse(req, (signal) => regenerateTurn(deps(), p[0]!, signal, { direction: cleanDirection(sent.direction) }));
+        return sse(req, (signal) => regenerateTurn(deps(), p[0]!, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
       },
     ],
 

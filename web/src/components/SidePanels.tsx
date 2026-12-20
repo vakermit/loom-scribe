@@ -338,6 +338,12 @@ export function DebugPanel({
             </dd>
           </>
         )}
+        {debug.speaker && (
+          <>
+            <dt>Asked to answer</dt>
+            <dd>{debug.speaker}</dd>
+          </>
+        )}
         {debug.direction && (
           <>
             <dt>Direction</dt>

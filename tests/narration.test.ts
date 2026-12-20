@@ -745,3 +745,38 @@ describe("a direction for one reply", () => {
     expect(cleanDirection(undefined)).toBeUndefined();
   });
 });
+
+describe("choosing who answers", () => {
+  test("the narrator is asked, for that reply alone", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { extraction: "off" } });
+    t.provider.narration.push("Ilse Brandt laughed from the doorway.", "Mara Venn said nothing.");
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I ask what happened on Tuesday.", speaker: t.id("Ilse Brandt"), direction: "She is in a hurry." });
+    const sent = t.provider.streamCalls[0]!.messages.at(-1)!.content;
+    // Ilse is down at the landing stage, so she has to come in first.
+    expect(sent).toEndWith(
+      "[A request for this one reply, from outside the story: Ilse Brandt arrives and is the one who answers. Begin the reply with Ilse Brandt coming in. She is in a hurry.]",
+    );
+    let { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.at(-1).debug.speaker).toBe("Ilse Brandt");
+
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I wait." });
+    expect(t.provider.streamCalls[1]!.messages.at(-1)!.content).not.toContain("A request for this one reply");
+    ({ messages } = await t.json("GET", `/api/sessions/${t.sessionId}`));
+    expect(messages.at(-1).debug.speaker).toBeUndefined();
+  });
+
+  test("the player's own character, a thing, or a made-up id is no choice at all", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { extraction: "off" } });
+    for (const speaker of [t.id("Tom Arden"), t.id("Brass Key"), "nobody", 7, null]) {
+      t.provider.narration.push("Mara Venn shrugged.");
+      const at = t.provider.streamCalls.length;
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I ask again.", speaker });
+      expect(t.provider.streamCalls[at]!.messages.at(-1)!.content).not.toContain("A request for this one reply");
+    }
+    t.provider.narration.push("Mara Venn spoke at last.");
+    await t.turn(`/api/sessions/${t.sessionId}/regenerate`, { speaker: t.id("Mara Venn") });
+    expect(t.provider.streamCalls.at(-1)!.messages.at(-1)!.content).toContain("[A request for this one reply, from outside the story: Mara Venn to answer, with the reply opening on Mara Venn's own words or action.]");
+  });
+});

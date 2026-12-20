@@ -74,6 +74,8 @@ Set the context length back to match your model afterwards.
 
 Under the message box, **Direct the next reply** opens a one-line field for a word to the narrator: *Make her lose her temper. Bring Ilse in. A storm breaks outside.* It goes with your next message, or with **Regenerate** if you press that instead, and is then forgotten. It is not part of the story: the reply shows a small *You asked* line, and nothing else keeps it.
 
+The same panel has a list, **Who answers**. Pick a character and the next reply opens with them; pick one who is somewhere else and they come in first. Without it, a narrator with two characters in the room tends to let the same one do the talking: in nine undirected replies with both women in the kitchen, the keeper was named first every time and the pilot appeared twice. Chosen, the pilot led all nine.
+
 **Regenerate** keeps what it replaces. Once the newest reply has been regenerated, arrows beside it step back and forward through its versions, up to eight. The one you leave showing is the one the story goes on from: its text is put in place and read for changes again, and what the other version had changed in the record is withdrawn. Once you send your next message the choice is made; older replies keep their versions in an export but can no longer be switched.
 
 **Edit**, which appears beside a message's name when you point at it, rewrites that message where it stands.

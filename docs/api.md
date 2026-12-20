@@ -96,8 +96,8 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `PATCH /api/messages/:id` | `{ content }` | `{ session, messages }`. Rewrites a message in place. A player's line only changes. The newest reply is read for changes again and the new reading replaces the old; an older reply keeps its changes and anything newly read is left pending. Reading takes a few seconds. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
-| `POST /api/sessions/:id/turn` | `{ text, direction? }` | An event stream. `direction` is a one-line request for this reply only ("make her angrier"); it is shown to the narrator and not kept. |
-| `POST /api/sessions/:id/regenerate` | `{ direction? }` or nothing | An event stream. Replaces the newest reply, keeping the old one as a version of it. |
+| `POST /api/sessions/:id/turn` | `{ text, direction?, speaker? }` | An event stream. `direction` is a one-line request for this reply only ("make her angrier"); it is shown to the narrator and not kept. `speaker` is the id of the character who should answer; anything else is ignored. |
+| `POST /api/sessions/:id/regenerate` | `{ direction?, speaker? }` or nothing | An event stream. Replaces the newest reply, keeping the old one as a version of it. |
 | `POST /api/sessions/:id/version` | `{ index }` | `{ session, messages }`. Shows another version of the newest reply (counted from 0) and reads it for changes again, so it can take a few seconds. 400 when the newest message has no such version. |
 
 ### The turn event stream

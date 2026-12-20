@@ -153,6 +153,8 @@ export function assembleContext(input: {
   recalled?: string[];
   /** What the player asked of this one reply, from outside the story ("make her angrier"). Never kept. */
   direction?: string;
+  /** The character the player wants to hear from in this one reply, and whether they are in the scene already. */
+  speaker?: { name: string; here: boolean };
 }): AssembledContext {
   const { world, template, entities, history, corrections } = input;
   const { settings } = world;
@@ -282,7 +284,19 @@ export function assembleContext(input: {
   // A direction is the player speaking to the narrator, not their character acting. It is the last thing read:
   // measured on a 12B model, 16 of 18 were followed there against 12 of 18 ahead of the rules, and in neither place
   // did an order given in the present tense pull the narration into it (0 of 36).
-  const directed = input.direction ? `[A request for this one reply, from outside the story: ${input.direction}]` : "";
+  // Who answers is asked for the same way. Three wordings were measured on a 12B model, nine replies each. A
+  // past-tense note of its own ("Ilse was the one who answered") named the chosen character first in 4 of 9 with her
+  // in the room and brought her in 2 of 9 times from elsewhere. "Ilse is the one who answers. Begin the reply with
+  // what Ilse says or does." did 8 of 9 and 9 of 9, but its present-tense verbs had six of nine replies written twice
+  // for the tense. For a character in the scene the wording without a finite verb did 9 of 9 with no rewrites; for
+  // one who has to arrive it did 4 of 9, so that case keeps the plain order (one rewrite in nine).
+  const answers = input.speaker
+    ? input.speaker.here
+      ? `${input.speaker.name} to answer, with the reply opening on ${input.speaker.name}'s own words or action.`
+      : `${input.speaker.name} arrives and is the one who answers. Begin the reply with ${input.speaker.name} coming in.`
+    : "";
+  const requests = [answers, input.direction ?? ""].filter(Boolean).join(" ");
+  const directed = requests ? `[A request for this one reply, from outside the story: ${requests}]` : "";
   const note = [noted ? `[${noted}]` : "", push, directed].filter(Boolean).join("\n\n");
   const noteTokens = note ? estimateTokens(note) + 2 : 0;
   let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;

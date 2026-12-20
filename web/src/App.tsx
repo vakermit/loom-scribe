@@ -396,6 +396,16 @@ export function App() {
   }
 
   const player = view?.entities.find((e) => e.id === view.world.playerId);
+  // Who could be asked to answer next: every character but the player's own, those in the scene first.
+  const presence = view?.template.presence;
+  const cast = (view?.entities ?? [])
+    .filter((e) => e.type === "character" && e.id !== player?.id)
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      here: presence?.mode === "flag" ? e.data[presence.field] === true : !player?.data.location || e.data.location === player.data.location,
+    }))
+    .sort((x, y) => Number(y.here) - Number(x.here));
   const session = view?.sessions.find((s) => s.id === sessionId);
   const summaryEnd = session?.summaryThrough ? messages.findIndex((m) => m.id === session.summaryThrough) : -1;
   const pendingCount = view?.pending.length ?? 0;
@@ -516,6 +526,7 @@ export function App() {
           stream={stream}
           debugOn={debugOn}
           playerName={player?.name ?? null}
+          cast={cast}
           blocked={view ? blocked : "Loading the world"}
           selectedId={selectedId}
           onSelect={(id) => {

@@ -214,6 +214,8 @@ export interface TurnDebug {
   recalled?: { text: string; score: number; by?: "words" | "meaning" | "both" }[];
   /** What the player asked of this one reply, from outside the story. */
   direction?: string;
+  /** The character the player asked to hear from in this reply. */
+  speaker?: string;
   /** Why recall by meaning was not used on this turn, when it was asked for. */
   recallNote?: string;
   /** This turn carried the request to let something give, because the player had asked three questions running. */

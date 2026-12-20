@@ -261,6 +261,8 @@ const cleanReply = (text: string, rules: string, player?: string, stopped = fals
 export interface TurnOptions {
   /** A request from outside the story: "make her angrier", "bring the pilot in". */
   direction?: string;
+  /** The id of the character who should answer. Anything that is not a character other than the player is ignored. */
+  speaker?: string;
 }
 
 /** A direction as it is sent: one line, no brackets of its own, and not long enough to crowd out the story. */
@@ -431,7 +433,9 @@ async function* generateReply(
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
   const direction = cleanDirection(options.direction);
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction };
+  const wanted = typeof options.speaker === "string" ? entities.get(options.speaker) : undefined;
+  const speaker = wanted?.type === "character" && wanted.id !== world.playerId ? { name: wanted.name, here: inScene.has(wanted.id) } : undefined;
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction, speaker };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -462,6 +466,7 @@ async function* generateReply(
   const debug = ctx.debug;
   if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
   if (direction) debug.direction = direction;
+  if (speaker) debug.speaker = speaker.name;
   let reply = yield* narrate(ctx.messages);
   // A small model now and then hands back a reply it has already given, word for word: most often the one before, and
   // in a scene that stands still one from a few turns back. It gets one more try, told what went wrong.

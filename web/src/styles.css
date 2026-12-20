@@ -1521,3 +1521,7 @@ pre {
 .msg-editor .field-hint {
   margin: 4px 0 8px;
 }
+
+.direction select {
+  width: 100%;
+}

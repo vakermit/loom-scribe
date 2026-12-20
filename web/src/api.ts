@@ -31,6 +31,8 @@ export interface SettingsView extends AppSettings {
 /** What may be asked of a single reply. */
 export interface TurnOptions {
   direction?: string;
+  /** The id of the character who should answer. */
+  speaker?: string;
 }
 
 export interface SettingsPatch {

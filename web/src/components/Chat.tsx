@@ -17,6 +17,8 @@ interface Props {
   stream: StreamState | null;
   debugOn: boolean;
   playerName: string | null;
+  /** The characters who could be asked to answer, those in the scene first. */
+  cast: { id: string; name: string; here: boolean }[];
   blocked: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -94,12 +96,16 @@ export function Chat(props: Props) {
   // A direction is for one reply: it leaves with the next Send or Regenerate, whichever comes first.
   const [directing, setDirecting] = useState(false);
   const [direction, setDirection] = useState("");
+  const [speaker, setSpeaker] = useState("");
   const takeOptions = (): TurnOptions | undefined => {
     const text = direction.trim();
+    const who = props.cast.some((c) => c.id === speaker) ? speaker : "";
     setDirection("");
+    setSpeaker("");
     setDirecting(false);
-    return text ? { direction: text } : undefined;
+    return text || who ? { ...(text ? { direction: text } : {}), ...(who ? { speaker: who } : {}) } : undefined;
   };
+  const steered = direction.trim() !== "" || speaker !== "";
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const saveEdit = async (m: Message) => {
@@ -185,7 +191,9 @@ export function Chat(props: Props) {
                   )}
                 </header>
                 {revising && <p className="msg-note">Revising: conflicted with the record</p>}
-                {m.role === "assistant" && m.debug?.direction && !revising && <p className="msg-asked">You asked: {m.debug.direction}</p>}
+                {m.role === "assistant" && (m.debug?.direction || m.debug?.speaker) && !revising && (
+                  <p className="msg-asked">You asked: {[m.debug.speaker ? `${m.debug.speaker} to answer.` : "", m.debug.direction ?? ""].filter(Boolean).join(" ")}</p>
+                )}
                 {editing?.id === m.id ? (
                   <div className="msg-editor">
                     <textarea
@@ -225,7 +233,7 @@ export function Chat(props: Props) {
                 {isLast && !busy && (
                   <footer className="msg-actions">
                     <button type="button" className="link-btn" onClick={() => props.onRegenerate(takeOptions())} disabled={blocked !== null}>
-                      {m.role !== "assistant" ? "Generate reply" : direction.trim() ? "Regenerate as directed" : "Regenerate"}
+                      {m.role !== "assistant" ? "Generate reply" : steered ? "Regenerate as directed" : "Regenerate"}
                     </button>
                     <button type="button" className="link-btn" onClick={props.onDeleteLast}>
                       Delete last message
@@ -298,9 +306,20 @@ export function Chat(props: Props) {
           )}
         </div>
         {directing && (
-          <label className="direction">
+          <div className="direction">
             <span className="field-label">For the next reply only</span>
+            {props.cast.length > 0 && (
+              <select aria-label="Who answers" value={speaker} onChange={(e) => setSpeaker(e.target.value)}>
+                <option value="">Whoever the narrator picks answers</option>
+                {props.cast.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} answers{c.here ? "" : " (not in the scene)"}
+                  </option>
+                ))}
+              </select>
+            )}
             <input
+              aria-label="Direction for the next reply"
               type="text"
               value={direction}
               maxLength={400}
@@ -310,13 +329,14 @@ export function Chat(props: Props) {
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   setDirection("");
+                  setSpeaker("");
                   setDirecting(false);
                   input.current?.focus();
                 }
               }}
             />
             <span className="field-hint">A word to the narrator, not part of the story. It goes with your next message, or with Regenerate, and is then forgotten.</span>
-          </label>
+          </div>
         )}
         <p className="composer-hint">
           Enter sends. Shift+Enter starts a new line.{" "}
