@@ -41,6 +41,15 @@ describe("turns", () => {
     expect(messages[1].content).toBe("Mara turned, her grey eyes narrowing.");
     expect(messages[1].debug.regenerated.previous).toContain("green eyes");
     expect(session.corrections).toEqual([]);
+
+    // The debug record of a turn: what was injected and how large, what the extractor said, what was refused, what clashed.
+    const debug = messages[1].debug;
+    expect(debug.sections.every((s: any) => typeof s.tokens === "number" && s.tokens > 0)).toBe(true);
+    expect(debug.system).toContain("Mara Venn");
+    expect(typeof debug.extraction.raw).toBe("string");
+    expect(Array.isArray(debug.extraction.dropped)).toBe(true);
+    expect(Array.isArray(debug.extraction.clashes)).toBe(true);
+    expect(debug.regenerated.reason).toContain("grey");
   });
 
   test("a softer slip is carried into the next turn as a reminder, then cleared", async () => {

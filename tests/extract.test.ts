@@ -89,6 +89,14 @@ describe("extraction validator", () => {
     expect(r.events[0]).toMatchObject({ status: "pending", risk: "high" });
   });
 
+  test("removing an entry from the world always waits for review", () => {
+    const r = resolve("The brass key slipped through the grating and was gone into the sea.", [
+      { op: "delete", entity: "Brass Key", entity_type: "item", confidence: 1, evidence: "was gone into the sea" },
+    ]);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ status: "pending", risk: "high", change: { op: "delete", entityId: r.id("Brass Key") } });
+  });
+
   test("a quote that is not in the text halves confidence and holds the change", () => {
     const r = resolve("Mara poured the tea.", [change({ entity: "Mara Venn", field: "mood", value: "terrified", confidence: 0.9, evidence: "she screamed in terror" })]);
     expect(r.events[0]!.confidence).toBeCloseTo(0.45);

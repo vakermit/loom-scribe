@@ -50,6 +50,10 @@ describe("checkpoints", () => {
     const saved = await t.json("GET", `/api/worlds/${t.worldId}/checkpoints`);
     expect(saved.filter((c: any) => c.auto)).toHaveLength(5);
     expect(saved.filter((c: any) => !c.auto)).toHaveLength(1);
+    // Each is listed with a name and when it was made, newest first.
+    expect(saved.every((c: any) => c.name && !Number.isNaN(Date.parse(c.createdAt)))).toBe(true);
+    expect(saved.find((c: any) => !c.auto).name).toBe("Mine");
+    expect(saved.map((c: any) => c.createdAt)).toEqual([...saved.map((c: any) => c.createdAt)].sort().reverse());
   });
 });
 
