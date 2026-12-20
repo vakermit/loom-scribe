@@ -70,6 +70,8 @@ The reply is streamed as it is written. Three things are done to it without a mo
 
 If the reply repeats the previous one, it is thrown away and written once more with the model told why.
 
+**Models that think first.** Some models reason before they answer, and the thinking is charged to the same token limit as the reply. With a 500-token reply limit, a 30B reasoning model came back empty on 2 turns in 6 and cut short on the rest. The model provider now watches what each model spends on thinking, adds that much (with headroom, up to 3,000 tokens) to its later requests, and keeps the same amount of the context free. A reply that was nothing but thinking is asked for once more. The thinking itself is never shown or stored, whether the server sends it apart or the model writes it between `<think>` tags. What a model needs is learned again after a restart, so its first turn can be slow.
+
 **Tense.** You will usually write your own part as "I sit down across from her": first person, present tense. A small model follows that. With a style that asked for the past tense, about one first reply in five came back in the present, and once the first reply is in the wrong tense the rest of the session follows it. Two things are done about it when the world's style names a tense:
 
 - The note sent with your message ends on the tense, with a verb in each form: "Past tense throughout (she said, she looked), never the present (she says, she looks)." Naming the tense without the example verbs made no measurable difference.

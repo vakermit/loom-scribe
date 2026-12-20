@@ -21,6 +21,11 @@ export interface Provider {
   listModels(): Promise<ModelInfo[]>;
   chat(req: ChatRequest, signal?: AbortSignal): Promise<string>;
   chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string>;
+  /**
+   * Extra tokens this model is known to spend thinking before it answers, on top of any `max_tokens` asked for.
+   * The provider adds it to requests itself; callers use it to leave room in the context. Optional.
+   */
+  reasoningAllowance?(model: string): number;
   /** Sends an OpenAI-format request through unchanged, for the proxy endpoint. */
   forward(path: string, init: { method: string; body?: string; signal?: AbortSignal }): Promise<Response>;
 }

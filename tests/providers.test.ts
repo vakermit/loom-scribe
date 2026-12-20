@@ -126,3 +126,47 @@ describe("providers", () => {
     expect(() => createProvider("no-such-backend", { baseUrl: "", apiKey: "" })).toThrow("Unknown provider: no-such-backend");
   });
 });
+
+describe("a model that thinks before it answers", () => {
+  const sse = (deltas: Record<string, string>[]) =>
+    new Response([...deltas.map((delta) => `data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`), "data: [DONE]\n\n"].join(""), { headers: { "content-type": "text/event-stream" } });
+  const collect = async (provider: Provider, model: string) => {
+    let out = "";
+    for await (const piece of provider.chatStream({ model, messages: [{ role: "user", content: "Go on." }], max_tokens: 500 })) out += piece;
+    return out;
+  };
+
+  test("thinking sent apart from the answer is not passed on, and later requests leave room for it", async () => {
+    const thinkingText = "Let me consider the scene. ".repeat(40);
+    const { baseUrl, seen } = fakeServer(() => sse([{ reasoning_content: thinkingText }, { content: "Mara " }, { content: "looked up." }]));
+    const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
+    expect(provider.reasoningAllowance!("thinker")).toBe(0);
+    expect(await collect(provider, "thinker")).toBe("Mara looked up.");
+    const allowance = provider.reasoningAllowance!("thinker");
+    expect(allowance).toBeGreaterThan(400);
+    expect(seen[0]!.body.max_tokens).toBe(500);
+    await collect(provider, "thinker");
+    expect(seen[1]!.body.max_tokens).toBe(500 + allowance);
+    // What one model needs is not charged to another.
+    expect(provider.reasoningAllowance!("plain")).toBe(0);
+  });
+
+  test("a reply that was all thinking is asked for once more with the room it needs", async () => {
+    let calls = 0;
+    const { baseUrl, seen } = fakeServer(() => (++calls === 1 ? sse([{ reasoning_content: "Thinking it through. ".repeat(80) }]) : sse([{ reasoning_content: "Briefly. " }, { content: "The lamp was out." }])));
+    const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
+    expect(await collect(provider, "thinker-2")).toBe("The lamp was out.");
+    expect(calls).toBe(2);
+    expect(seen[1]!.body.max_tokens).toBeGreaterThan(seen[0]!.body.max_tokens);
+  });
+
+  test("thinking written at the head of the answer between <think> tags is dropped as well", async () => {
+    const { baseUrl } = fakeServer(() => sse([{ content: "<th" }, { content: "ink>She would lie " }, { content: "here.</think>\n\n" }, { content: "Mara said nothing." }]));
+    const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
+    expect(await collect(provider, "inline")).toBe("Mara said nothing.");
+    expect(provider.reasoningAllowance!("inline")).toBeGreaterThan(0);
+
+    const plain = fakeServer(() => sse([{ content: "<" }, { content: "em>Hush,</em> she said." }]));
+    expect(await collect(createProvider("openai-compatible", { baseUrl: plain.baseUrl, apiKey: "" }), "plain")).toBe("<em>Hush,</em> she said.");
+  });
+});

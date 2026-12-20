@@ -1,9 +1,29 @@
 import type { ModelInfo } from "../../shared/types.ts";
-import { HttpError } from "../util.ts";
+import { estimateTokens, HttpError } from "../util.ts";
 import type { ChatRequest, Provider, ProviderModule, ProviderOptions } from "./types.ts";
+
+/**
+ * Models that reason before they answer spend part of `max_tokens` on the thinking, and a reply budgeted for 500 tokens
+ * can come back cut short or empty. What each model was seen to spend is kept here, with headroom, and added to its
+ * later requests. Kept per server and model for the life of the process; it is learned again after a restart.
+ */
+const thinking = new Map<string, number>();
+const MAX_ALLOWANCE = 3000;
 
 export class OpenAICompatProvider implements Provider {
   id = "openai-compatible";
+
+  reasoningAllowance(model: string): number {
+    return thinking.get(`${this.options.baseUrl}|${model}`) ?? 0;
+  }
+
+  /** Remembers what a model spent thinking. Returns true when that raised its allowance. */
+  private learn(model: string, tokens: number): boolean {
+    const want = Math.min(MAX_ALLOWANCE, Math.ceil(tokens * 1.5) + 100);
+    if (tokens <= 0 || want <= this.reasoningAllowance(model)) return false;
+    thinking.set(`${this.options.baseUrl}|${model}`, want);
+    return true;
+  }
 
   constructor(protected options: ProviderOptions) {}
 
@@ -36,7 +56,7 @@ export class OpenAICompatProvider implements Provider {
   private async post(req: ChatRequest, stream: boolean, signal?: AbortSignal): Promise<Response> {
     const res = await this.request(this.url("/chat/completions"), {
       method: "POST",
-      body: JSON.stringify({ ...req, stream }),
+      body: JSON.stringify({ ...req, max_tokens: req.max_tokens === undefined ? undefined : req.max_tokens + this.reasoningAllowance(req.model), stream }),
       signal,
     });
     if (!res.ok) {
@@ -53,9 +73,47 @@ export class OpenAICompatProvider implements Provider {
   }
 
   async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {
+    const first = yield* this.streamOnce(req, signal);
+    // Nothing but thinking came back: the budget went on it. Now that the model's appetite is known, ask once more.
+    if (first.answered > 0 || first.thought === 0 || signal?.aborted) return;
+    // The estimate of what it spent can fall short of what it needs: when it did not move the allowance, double it.
+    if (!first.raised) thinking.set(`${this.options.baseUrl}|${req.model}`, Math.min(MAX_ALLOWANCE, Math.max(1000, this.reasoningAllowance(req.model) * 2)));
+    yield* this.streamOnce(req, signal);
+  }
+
+  /**
+   * One streamed request. Thinking is never passed on, whether the server sends it apart (`reasoning_content`) or the
+   * model writes it at the head of its answer between <think> tags.
+   */
+  private async *streamOnce(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string, { answered: number; thought: number; raised: boolean }> {
     const res = await this.post(req, true, signal);
     const decoder = new TextDecoder();
     let buffer = "";
+    let thought = "";
+    let answered = 0;
+    // Inline thinking: held back until it is clear whether the answer opens with <think>, then dropped up to </think>.
+    let head = "";
+    let headDone = false;
+    const OPEN = "<think>";
+    const pass = (text: string): string => {
+      if (headDone) return text;
+      head += text;
+      const lead = head.trimStart();
+      if (lead.length < OPEN.length && OPEN.startsWith(lead)) return "";
+      if (!lead.startsWith(OPEN)) {
+        headDone = true;
+        return head;
+      }
+      const end = lead.indexOf("</think>");
+      if (end < 0) return "";
+      thought += lead.slice(OPEN.length, end);
+      headDone = true;
+      return lead.slice(end + "</think>".length).trimStart();
+    };
+    const finish = () => {
+      const spent = estimateTokens(thought + (headDone ? "" : head));
+      return { answered, thought: spent, raised: this.learn(req.model, spent) };
+    };
     for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
       buffer += decoder.decode(chunk, { stream: true });
       let nl: number;
@@ -64,16 +122,21 @@ export class OpenAICompatProvider implements Provider {
         buffer = buffer.slice(nl + 1);
         if (!line.startsWith("data:")) continue;
         const data = line.slice(5).trim();
-        if (data === "[DONE]") return;
+        if (data === "[DONE]") return finish();
         try {
-          const text = (JSON.parse(data) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta
-            ?.content;
-          if (text) yield text;
+          const delta = (JSON.parse(data) as { choices?: { delta?: { content?: string; reasoning_content?: string; reasoning?: string } }[] }).choices?.[0]?.delta;
+          thought += delta?.reasoning_content ?? delta?.reasoning ?? "";
+          const text = delta?.content ? pass(delta.content) : "";
+          if (text) {
+            answered += text.length;
+            yield text;
+          }
         } catch {
           // A partial or non-JSON keep-alive line; the next chunk completes it or it is noise.
         }
       }
     }
+    return finish();
   }
 }
 

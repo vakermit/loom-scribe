@@ -311,7 +311,9 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const cast = [...entities.values()].filter((e) => e.type === "character");
   const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
   const nudge = world.settings.nudge && pressing(stored);
-  const told = { world, template, entities, history, summary: session.summary, nudge };
+  // A model that thinks before it answers needs that much more of the context kept free.
+  const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
+  const told = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge };
   const ctx = assembleContext({ ...told, corrections: session.corrections });
   const debug = ctx.debug;
   if (nudge) debug.nudged = true;
@@ -396,7 +398,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
       world,
       session,
       playerName: world.playerId ? entities.get(world.playerId)?.name : undefined,
-      room: world.settings.contextLength - world.settings.replyReserve - debug.systemTokens,
+      room: world.settings.contextLength - reserve - debug.systemTokens,
       signal,
     });
   }
