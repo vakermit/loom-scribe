@@ -15,6 +15,7 @@ import {
   setCorrections,
   setVersions,
   updateMessage,
+  samplerParams,
 } from "./store.ts";
 import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
@@ -403,6 +404,7 @@ async function* generateReply(
           model: config.chatModel,
           messages,
           temperature: world.settings.temperature,
+          ...samplerParams(world.settings.sampler),
           max_tokens: world.settings.replyReserve,
           stop: world.settings.stopAtPlayer ? playerStops(world.playerId ? entities.get(world.playerId)?.name : undefined, world.style) : undefined,
         },

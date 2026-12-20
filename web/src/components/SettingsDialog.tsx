@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ModelInfo, World, WorldBundle, WorldSettings } from "../../../src/shared/types.ts";
+import type { ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
 import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
 
@@ -135,6 +135,29 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
       </label>
     );
 
+  /** A sampler setting. An empty box means it is not sent, and the model server's own setting applies. */
+  const sample = (key: keyof Sampler, label: string, hint: string, step: number, min: number, max: number) =>
+    worldSettings && (
+      <label className="field">
+        <span className="field-label">{label}</span>
+        <input
+          type="number"
+          step={step}
+          min={min}
+          max={max}
+          placeholder="the model server's own"
+          value={worldSettings.sampler?.[key] ?? ""}
+          onChange={(e) => {
+            const sampler = { ...worldSettings.sampler };
+            if (e.target.value.trim() === "" || !Number.isFinite(Number(e.target.value))) delete sampler[key];
+            else sampler[key] = Number(e.target.value);
+            setWorldSettings({ ...worldSettings, sampler });
+          }}
+        />
+        <span className="field-hint">{hint}</span>
+      </label>
+    );
+
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabIndex={-1} ref={dialog}>
@@ -253,6 +276,10 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 {num("injectBudget", "World state budget", "Most tokens of world record sent per turn.", 100, 0, 100000)}
                 {num("replyReserve", "Reply length", "Tokens kept free for each reply.", 50, 50, 100000)}
                 {num("temperature", "Temperature", "Higher is more varied.", 0.05, 0, 2)}
+                {sample("topP", "Top P", "0.9 to 0.95 trims the unlikeliest words. 1 keeps them all.", 0.01, 0.01, 1)}
+                {sample("topK", "Top K", "How many of the likeliest words stay in play. 40 is a common choice.", 1, 1, 1000)}
+                {sample("minP", "Min P", "Drops words far less likely than the best one. 0.05 to 0.1 is usual; 0 is off.", 0.01, 0, 1)}
+                {sample("repeatPenalty", "Repeat penalty", "Above 1 makes repeated words less likely. 1 is off; 1.05 to 1.15 is usual.", 0.01, 0.5, 2)}
                 {num("autoApplyThreshold", "Auto-apply threshold", "Changes the extractor is less sure of than this wait for review. 0 applies everything.", 0.05, 0, 1)}
                 <label className="field">
                   <span className="field-label">Extraction</span>

@@ -9,6 +9,12 @@ export interface ChatRequest {
   model: string;
   messages: ChatMessage[];
   temperature?: number;
+  /** Standard OpenAI. */
+  top_p?: number;
+  /** The next three are not in OpenAI's own API. LM Studio, llama.cpp, KoboldCpp and Ollama's OpenAI route take them. */
+  top_k?: number;
+  min_p?: number;
+  repeat_penalty?: number;
   max_tokens?: number;
   /** Up to four strings; generation ends before the first one the model would write. */
   stop?: string[];

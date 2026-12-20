@@ -127,6 +127,21 @@ export interface Opening {
   text: string;
 }
 
+/**
+ * How the narrator's model picks each word, beyond temperature. Each one is optional: left out, it is not sent,
+ * and the model server's own setting applies.
+ */
+export interface Sampler {
+  /** Keep the likeliest words that together make up this share of the probability. Above 0, up to 1. */
+  topP?: number;
+  /** Keep only this many of the likeliest words. A whole number, 1 or more. */
+  topK?: number;
+  /** Drop words less likely than this fraction of the likeliest one. 0 to 1. */
+  minP?: number;
+  /** Make words already used less likely. 1 is off; above 1 discourages repeats. */
+  repeatPenalty?: number;
+}
+
 export interface WorldSettings {
   /** Tokens the model can hold. Match this to the context length the model is loaded with. */
   contextLength: number;
@@ -135,6 +150,8 @@ export interface WorldSettings {
   /** Tokens kept free for the reply. */
   replyReserve: number;
   temperature: number;
+  /** Narration only. Empty by default: nothing but temperature is sent. */
+  sampler: Sampler;
   extraction: "auto" | "off";
   /** Extraction changes below this confidence wait for review. */
   autoApplyThreshold: number;

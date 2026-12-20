@@ -1,4 +1,4 @@
-import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings, Opening } from "../shared/types.ts";
+import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -9,6 +9,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   injectBudget: 2000,
   replyReserve: 500,
   temperature: 0.8,
+  sampler: {},
   extraction: "auto",
   autoApplyThreshold: 0.6,
   regenerateOnClash: true,
@@ -47,7 +48,38 @@ const toWorld = (r: WorldRow): World => ({
 
 /** Custom types can arrive in an imported file, so they are rebuilt from their checked parts every time a world is read. */
 function withCleanTypes(settings: WorldSettings, templateId: string): WorldSettings {
-  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId), openings: cleanOpenings(settings.openings) };
+  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId), openings: cleanOpenings(settings.openings), sampler: cleanSampler(settings.sampler) };
+}
+
+/** The range each sampler setting is kept to, and whether it is a whole number. */
+export const SAMPLER_RANGES: Record<keyof Sampler, { min: number; max: number; whole?: boolean; above?: boolean }> = {
+  topP: { min: 0, max: 1, above: true },
+  topK: { min: 1, max: 1000, whole: true },
+  minP: { min: 0, max: 1 },
+  repeatPenalty: { min: 0.5, max: 2 },
+};
+
+/** Keeps the sampler settings that are numbers in range. Anything else (blank, text, out of range) is left out, which means "not sent". */
+export function cleanSampler(raw: unknown): Sampler {
+  const out: Sampler = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [key, range] of Object.entries(SAMPLER_RANGES) as [keyof Sampler, (typeof SAMPLER_RANGES)[keyof Sampler]][]) {
+    const v = (raw as Record<string, unknown>)[key];
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    if (v < range.min || v > range.max || (range.above && v === range.min) || (range.whole && !Number.isInteger(v))) continue;
+    out[key] = v;
+  }
+  return out;
+}
+
+/** The sampler settings as an OpenAI-style request carries them. Only what is set. */
+export function samplerParams(s: Sampler): { top_p?: number; top_k?: number; min_p?: number; repeat_penalty?: number } {
+  return {
+    ...(s.topP === undefined ? {} : { top_p: s.topP }),
+    ...(s.topK === undefined ? {} : { top_k: s.topK }),
+    ...(s.minP === undefined ? {} : { min_p: s.minP }),
+    ...(s.repeatPenalty === undefined ? {} : { repeat_penalty: s.repeatPenalty }),
+  };
 }
 
 export const MAX_OPENINGS = 24;
