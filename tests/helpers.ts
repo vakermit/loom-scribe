@@ -3,6 +3,20 @@ import { createApp } from "../src/server/app.ts";
 import { openDb } from "../src/server/db.ts";
 import type { ChatRequest, Provider } from "../src/server/providers/types.ts";
 
+type Script = { changes?: Record<string, any>[]; conflicts?: Record<string, any>[] };
+
+/** Writes scripted changes and conflicts the way a model fills in the extraction checklist. */
+export function checklist(script: Script): Record<string, unknown[]> {
+  const out: Record<string, unknown[]> = {};
+  const put = (key: string, item: unknown) => void (out[key] ??= []).push(item);
+  for (const c of script.changes ?? []) {
+    if (c.op === "create") put(`new_${c.entity_type}`, { name: c.entity, quote: c.evidence });
+    else put(`${c.entity_type}_${c.field}`, { name: c.entity, key: c.key, value: c.value, quote: c.evidence });
+  }
+  for (const c of script.conflicts ?? []) put("contradictions", { name: c.entity, field: c.field, text_says: c.stated, quote: c.evidence });
+  return out;
+}
+
 /** Stands in for a model server: narration and extraction replies are played back in the order given. */
 export class ScriptedProvider implements Provider {
   id = "scripted";
@@ -18,7 +32,7 @@ export class ScriptedProvider implements Provider {
 
   async chat(req: ChatRequest): Promise<string> {
     this.chatCalls.push(req);
-    return JSON.stringify(this.extraction.shift() ?? { changes: [], conflicts: [] });
+    return JSON.stringify(checklist((this.extraction.shift() ?? {}) as Script));
   }
 
   async *chatStream(req: ChatRequest): AsyncGenerator<string> {

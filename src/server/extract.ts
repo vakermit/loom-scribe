@@ -1,22 +1,24 @@
 import type { Clash, Entity, FieldDef, FieldValue, Template, World } from "../shared/types.ts";
 import { mentionedIn, renderEntity, sceneOf } from "./context.ts";
-import { type EntityMap, type NewEvent, applyChange, displayValue } from "./events.ts";
+import { type EntityMap, type NewEvent, applyChange, displayValue, isEmpty } from "./events.ts";
 import type { ChatRequest, Provider } from "./providers/types.ts";
 import { clashPolicy, extractMode } from "./templates.ts";
 import { clip, newId, norm } from "./util.ts";
 
-interface RawChange {
+/** One proposed change in the form the validator checks, whatever shape the model answered in. */
+export interface RawChange {
   op?: string;
   entity?: string;
   entity_type?: string;
   field?: string;
   key?: string;
   value?: unknown;
+  /** 0 to 1. Left out when the model gave none, which is the normal case. */
   confidence?: unknown;
   evidence?: string;
 }
 
-interface RawConflict {
+export interface RawConflict {
   entity?: string;
   field?: string;
   key?: string;
@@ -24,43 +26,146 @@ interface RawConflict {
   evidence?: string;
 }
 
+export interface RawExtraction {
+  changes: RawChange[];
+  conflicts: RawConflict[];
+  /** The model's one-sentence account of the exchange. */
+  summary?: string;
+}
+
 export interface ExtractionResult {
+  summary?: string;
   events: NewEvent[];
   clashes: Clash[];
   dropped: { item: unknown; reason: string }[];
 }
 
-const INSTRUCTIONS = `You keep the record for an ongoing story. Read the latest exchange and report two things as JSON.
+const INSTRUCTIONS = `You keep the record for an ongoing story. Compare the newest exchange with the RECORD, then fill in the CHECKLIST as one JSON object.
 
-"changes": facts the exchange clearly establishes that are new or different from the record. Report only what the text states outright. Do not guess, do not report what the record already says, and do not report passing feelings as lasting facts.
-"conflicts": places where the exchange gets a recorded fact wrong, such as a different eye colour, a dead character acting, or an item somewhere the record says it is not.
+Rules
+- Leave a list [] unless the exchange clearly shows it. On most turns most lists stay empty.
+- Report only what the exchange itself says. Do not guess, and never copy a value from the record: an entry means something is new or different.
+- Put each fact in the one list that fits it best.
+- What the player writes counts as much as what the narrator writes.
+- "name" is who or what the fact is about, spelled as in the record.
+- "quote" is a few words copied exactly from the exchange that show the fact.`;
 
-Each change has:
-- "op": "set" gives a field a value. "add" or "remove" changes one entry of a list field. "create" records a new named character, place or item that is missing from the record. "delete" is only for something destroyed for good.
-- "entity": the name exactly as the record spells it. For "create", the new name.
-- "entity_type": the kind of entity.
-- "field": a field name from FIELDS. Use "" for create and delete.
-- "key": only for fields marked [key], otherwise "".
-- "value": the new value as short plain text. Where a field points at a character or place, give its name from the record.
-- "confidence": 0 to 1.
-- "evidence": a short exact quote from the exchange.
+const SUMMARY = "what_happened";
+const HAPPENS = "changes during this exchange";
+const ASSUMED = "was already so before this exchange";
 
-Each conflict has "entity", "field", "key", "stated" (what the exchange claims) and "evidence".
+/** One list in the checklist the model fills in. Small models follow a fixed list of named questions far better than a free-form change format. */
+interface Slot {
+  key: string;
+  type: string;
+  /** Absent for the lists that report new entities. */
+  field?: string;
+  def?: FieldDef;
+}
 
-If nothing changed, answer {"changes": [], "conflicts": []}.`;
+const asksHow = (def: FieldDef) => def.kind === "ref" && !def.hard && clashPolicy(def) !== "ignore";
 
-function describeField(name: string, def: FieldDef): string {
-  const keyed = def.kind === "map" ? "[key]" : "";
-  const kind =
-    def.kind === "enum"
-      ? (def.options ?? []).join(" | ")
-      : def.kind === "ref"
-        ? `name of a ${def.refType}`
-        : def.kind === "flag"
-          ? "true | false"
-          : def.kind;
-  const once = extractMode(def) === "once" ? "; fill only when the record has no value" : "";
-  return `  ${name}${keyed} (${kind}): ${def.hint}${once}`;
+function slotHelp(owner: string, field: string, def: FieldDef): string {
+  const label = field.replace(/_/g, " ");
+  const parts = [
+    def.hard
+      ? `The exchange states a detail of ${owner}'s ${label} that is missing from the record or differs from it. Copy the detail as the text gives it.`
+      : extractMode(def) === "once"
+        ? `${owner} has no ${label} on record and the exchange supplies one.`
+        : def.kind === "list"
+          ? `Something to add to ${owner}'s ${label}.`
+          : `A change to ${owner}'s ${label}.`,
+    `${def.hint}.`,
+  ];
+  if (def.kind === "ref") parts.push('Use "none" when it becomes nobody or nowhere.');
+  if (def.kind === "map") parts.push(def.keyRefType ? `"key" is the other ${def.keyRefType}.` : '"key" names which detail.');
+  if (asksHow(def)) {
+    parts.push(`"shown" is "${HAPPENS}" when the text shows it happening, or "${ASSUMED}" when the text treats it as an existing fact although the record says otherwise.`);
+  }
+  return parts.join(" ");
+}
+
+/** Builds the checklist for this world: one list per changeable field, with names limited to what is on record. */
+export function buildChecklist(template: Template, entities: EntityMap): { slots: Slot[]; schema: object; help: string } {
+  const namesOf = (type?: string) => [...entities.values()].filter((e) => e.type === type).map((e) => e.name);
+  const str = { type: "string" };
+  const oneOf = (values: string[]) => ({ type: "string", enum: values });
+  const list = (props: Record<string, unknown>) => ({
+    type: "array",
+    items: { type: "object", additionalProperties: false, required: Object.keys(props), properties: props },
+  });
+  const slots: Slot[] = [];
+  const properties: Record<string, unknown> = {};
+  const help: string[] = [];
+  const add = (slot: Slot, props: Record<string, unknown>, text: string) => {
+    slots.push(slot);
+    properties[slot.key] = list(props);
+    help.push(`${slot.key} {${Object.keys(props).join(", ")}}: ${text}`);
+  };
+
+  // New arrivals come first: they are the easiest thing for a model to overlook once it is deep in the list.
+  for (const [type, typeDef] of Object.entries(template.types)) {
+    if (!typeDef.discover) continue;
+    const props: Record<string, unknown> = { name: str };
+    if (typeDef.fields.description) props.description = str;
+    for (const [field, def] of Object.entries(typeDef.fields)) {
+      if (def.kind === "ref" && extractMode(def) !== false && namesOf(def.refType).length > 0) props[field] = oneOf([...namesOf(def.refType), "none"]);
+    }
+    props.quote = str;
+    add({ key: `new_${type}`, type }, props, `${typeDef.label} that appears in the exchange and is missing from the record. Give it a short plain name.`);
+  }
+
+  // Where things are and who holds them first, free text next, established facts last.
+  const rank = (def: FieldDef) => (def.hard ? 5 : { ref: 0, flag: 0, enum: 1, text: 2, map: 3, list: 4 }[def.kind]);
+  const fieldNames = new Set<string>();
+  const all = Object.entries(template.types).flatMap(([type, typeDef]) =>
+    Object.entries(typeDef.fields).map(([field, def]) => ({ type, typeDef, field, def })),
+  );
+  for (const { type, typeDef, field, def } of all.sort((a, b) => rank(a.def) - rank(b.def))) {
+    const owner = `${/^[aeiou]/i.test(typeDef.label) ? "an" : "a"} ${typeDef.label.toLowerCase()}`;
+    {
+      const mode = extractMode(def);
+      // A fill-once field is only worth asking about for the entities still missing it.
+      const names = [...entities.values()]
+        .filter((e) => e.type === type && (mode !== "once" || def.hard || isEmpty(e.data[field])))
+        .map((e) => e.name);
+      if (mode === false || names.length === 0) continue;
+      const pointsAt = def.refType && (def.kind === "ref" || def.kind === "list") ? namesOf(def.refType) : undefined;
+      const keys = def.keyRefType ? namesOf(def.keyRefType) : undefined;
+      if (pointsAt?.length === 0 || (keys && keys.length < 2)) continue;
+      const props: Record<string, unknown> = { name: oneOf(names) };
+      if (def.kind === "map") props.key = keys ? oneOf(keys) : def.keys ? oneOf(def.keys) : str;
+      props.value =
+        def.kind === "enum"
+          ? oneOf(def.options ?? [])
+          : def.kind === "flag"
+            ? oneOf(["true", "false"])
+            : pointsAt
+              ? oneOf(def.kind === "ref" ? [...pointsAt, "none"] : pointsAt)
+              : str;
+      if (asksHow(def)) props.shown = oneOf([HAPPENS, ASSUMED]);
+      props.quote = str;
+      fieldNames.add(field);
+      add({ key: `${type}_${field}`, type, field, def }, props, slotHelp(owner, field, def));
+    }
+  }
+
+  const everyone = [...entities.values()].filter((e) => e.type !== "lore").map((e) => e.name);
+  if (everyone.length > 0 && fieldNames.size > 0) {
+    add(
+      { key: "contradictions", type: "" },
+      { name: oneOf(everyone), field: oneOf([...fieldNames]), text_says: str, quote: str },
+      'The exchange states something that disagrees with the record. "field" is which part of the record, "text_says" is what the exchange claims.',
+    );
+  }
+
+  // Writing one plain sentence first gives the model a place to read the exchange before it starts filling lists.
+  const withSummary = { [SUMMARY]: str, ...properties };
+  return {
+    slots,
+    help: `${SUMMARY}: One plain sentence saying what happened in the exchange.\n${help.join("\n")}`,
+    schema: { type: "object", additionalProperties: false, required: Object.keys(withSummary), properties: withSummary },
+  };
 }
 
 export function buildExtractionRequest(input: {
@@ -70,20 +175,9 @@ export function buildExtractionRequest(input: {
   entities: EntityMap;
   userText: string;
   replyText: string;
-}): ChatRequest {
+}): { request: ChatRequest; slots: Slot[] } {
   const { world, template, entities, userText, replyText } = input;
-  const types = Object.entries(template.types).filter(([, t]) =>
-    Object.values(t.fields).some((f) => extractMode(f) !== false),
-  );
-  const fields = types
-    .map(
-      ([id, t]) =>
-        `${id}:\n${Object.entries(t.fields)
-          .filter(([, f]) => extractMode(f) !== false)
-          .map(([name, f]) => describeField(name, f))
-          .join("\n")}`,
-    )
-    .join("\n");
+  const checklist = buildChecklist(template, entities);
 
   const scene = sceneOf(world, template, entities);
   const detailed = new Map<string, Entity>();
@@ -91,7 +185,6 @@ export function buildExtractionRequest(input: {
   for (const e of entities.values()) if (e.type === "plot_thread" && e.data.status !== "resolved") detailed.set(e.id, e);
   for (const e of mentionedIn(`${userText}\n${replyText}`, entities, new Set(detailed.keys()))) detailed.set(e.id, e);
   const others = [...entities.values()].filter((e) => !detailed.has(e.id) && e.type !== "lore");
-
   const record = [
     ...[...detailed.values()].filter((e) => e.type !== "lore").map((e) => renderEntity(e, template, entities, "full")),
     others.length > 0 ? `Also on record: ${others.map((e) => `${e.name} (${e.type})`).join(", ")}` : "",
@@ -99,73 +192,57 @@ export function buildExtractionRequest(input: {
     .filter(Boolean)
     .join("\n\n");
 
-  const playerLabel = scene.player ? `Player (as ${scene.player.name})` : "Player";
-  const str = { type: "string" };
+  const who = scene.player ? `The player, as ${scene.player.name}, wrote` : "The player wrote";
   return {
-    model: input.model,
-    temperature: 0,
-    max_tokens: 900,
-    messages: [
-      { role: "system", content: INSTRUCTIONS },
-      {
-        role: "user",
-        content: `FIELDS\n${fields}\n\nRECORD\n${record || "(empty)"}\n\nEXCHANGE\n${playerLabel}: ${userText}\n\nNarrator: ${replyText}`,
-      },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: "story_record_update",
-        strict: true,
-        schema: {
-          type: "object",
-          additionalProperties: false,
-          required: ["changes", "conflicts"],
-          properties: {
-            changes: {
-              type: "array",
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["op", "entity", "entity_type", "field", "key", "value", "confidence", "evidence"],
-                properties: {
-                  op: { type: "string", enum: ["set", "add", "remove", "create", "delete"] },
-                  entity: str,
-                  entity_type: { type: "string", enum: types.map(([id]) => id) },
-                  field: str,
-                  key: str,
-                  value: str,
-                  confidence: { type: "number" },
-                  evidence: str,
-                },
-              },
-            },
-            conflicts: {
-              type: "array",
-              items: {
-                type: "object",
-                additionalProperties: false,
-                required: ["entity", "field", "key", "stated", "evidence"],
-                properties: { entity: str, field: str, key: str, stated: str, evidence: str },
-              },
-            },
-          },
+    slots: checklist.slots,
+    request: {
+      model: input.model,
+      temperature: 0,
+      max_tokens: 1200,
+      messages: [
+        { role: "system", content: INSTRUCTIONS },
+        {
+          role: "user",
+          content: `CHECKLIST\n${checklist.help}\n\nRECORD\n${record || "(empty)"}\n\nEXCHANGE\n${who}:\n${userText}\n\nThe narrator replied:\n${replyText}`,
         },
-      },
+      ],
+      response_format: { type: "json_schema", json_schema: { name: "story_record_update", strict: true, schema: checklist.schema } },
     },
   };
 }
 
-export function parseExtraction(raw: string): { changes: RawChange[]; conflicts: RawConflict[] } {
+/** Reads the model's filled-in checklist into plain proposed changes and conflicts. */
+export function parseExtraction(raw: string, slots: Slot[]): RawExtraction {
   const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("The extractor did not return JSON");
-  const parsed = JSON.parse(text.slice(start, end + 1)) as { changes?: unknown; conflicts?: unknown };
-  return {
-    changes: Array.isArray(parsed.changes) ? (parsed.changes as RawChange[]) : [],
-    conflicts: Array.isArray(parsed.conflicts) ? (parsed.conflicts as RawConflict[]) : [],
-  };
+  const parsed = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+  const s = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
+  const out: RawExtraction = { changes: [], conflicts: [], summary: s(parsed[SUMMARY]) || undefined };
+
+  for (const slot of slots) {
+    const items = Array.isArray(parsed[slot.key]) ? (parsed[slot.key] as Record<string, unknown>[]) : [];
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+      const entity = s(item.name);
+      const evidence = s(item.quote);
+      if (slot.key === "contradictions") {
+        out.conflicts.push({ entity, field: s(item.field), key: "", stated: s(item.text_says), evidence });
+      } else if (slot.def && slot.field) {
+        const base = { entity, field: slot.field, key: s(item.key), evidence };
+        if (item.shown === ASSUMED) out.conflicts.push({ ...base, stated: s(item.value) });
+        else out.changes.push({ ...base, op: slot.def.kind === "list" ? "add" : "set", entity_type: slot.type, value: s(item.value) });
+      } else {
+        out.changes.push({ op: "create", entity, entity_type: slot.type, evidence });
+        for (const [field, value] of Object.entries(item)) {
+          if (field === "name" || field === "quote" || !s(value) || s(value) === "none") continue;
+          out.changes.push({ op: "set", entity, entity_type: slot.type, field, key: "", value: s(value), evidence });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function findEntity(entities: EntityMap, name: string | undefined, type?: string): Entity | undefined {
@@ -224,7 +301,7 @@ export function correctionText(c: Clash): string {
 
 /** Checks everything the model proposed against the template and the record. Nothing reaches the event log without passing here. */
 export function resolveExtraction(input: {
-  raw: { changes: RawChange[]; conflicts: RawConflict[] };
+  raw: RawExtraction;
   world: World;
   template: Template;
   entities: EntityMap;
@@ -233,11 +310,22 @@ export function resolveExtraction(input: {
 }): ExtractionResult {
   const { raw, world, template } = input;
   const work: EntityMap = structuredClone(input.entities);
-  const exchange = ` ${norm(`${input.userText} ${input.replyText}`)} `;
+  const spoken = new Set(norm(`${input.userText} ${input.replyText}`).split(" "));
   const events: NewEvent[] = [];
   const clashes: Clash[] = [];
   const dropped: ExtractionResult["dropped"] = [];
   const drop = (item: unknown, reason: string) => void dropped.push({ item, reason });
+
+  /** A quote counts as real when nearly all of its words occur in the exchange; an invented one means the model is working from memory. */
+  const grounded = (quote: string) => {
+    const words = norm(quote.replace(/^\s*(the\s+)?(narrator|player)[^:]{0,40}:/i, "")).split(" ").filter((w) => w.length > 2);
+    return words.length >= 1 && words.filter((w) => spoken.has(w)).length / words.length >= 0.8;
+  };
+
+  const inText = (value: string) => {
+    const words = norm(value).split(" ").filter((w) => w.length > 2);
+    return words.length > 0 && words.filter((w) => spoken.has(w)).length / words.length >= 0.6;
+  };
 
   const addClash = (e: Entity, def: FieldDef, key: string, known: string, stated: string, evidence: string) => {
     const policy = clashPolicy(def);
@@ -265,12 +353,9 @@ export function resolveExtraction(input: {
 
   for (const c of raw.changes) {
     const op = String(c.op ?? "");
-    const rawConfidence = Number(c.confidence);
-    let confidence = Number.isFinite(rawConfidence) ? Math.min(1, Math.max(0, rawConfidence)) : 0.5;
+    const given = Number(c.confidence);
     const evidence = clip(String(c.evidence ?? "").trim(), 240);
-    const quoted = norm(evidence);
-    // A quote that is not in the exchange means the model is working from memory, not the text.
-    if (quoted.length < 4 || !exchange.includes(quoted)) confidence *= 0.5;
+    const confidence = (c.confidence !== undefined && Number.isFinite(given) ? Math.min(1, Math.max(0, given)) : 0.9) * (grounded(evidence) ? 1 : 0.5);
     const gate = (risk: "low" | "high") =>
       risk === "high" || confidence < world.settings.autoApplyThreshold ? "pending" : "applied";
     const base = { source: "extraction" as const, confidence, evidence };
@@ -278,8 +363,7 @@ export function resolveExtraction(input: {
     if (op === "create") {
       const type = String(c.entity_type ?? "");
       const name = clip(String(c.entity ?? "").trim(), 80);
-      const typeDef = template.types[type];
-      if (!typeDef || !Object.values(typeDef.fields).some((f) => extractMode(f) !== false)) drop(c, "unknown entity type");
+      if (!template.types[type]?.discover) drop(c, "this kind of entry is added by hand only");
       else if (!name) drop(c, "no name");
       else if (findEntity(work, name)) drop(c, "already on record");
       else push({ ...base, risk: "low", change: { op: "create", entityId: newId(), type, name } }, gate("low"));
@@ -302,14 +386,31 @@ export function resolveExtraction(input: {
     }
 
     const { field, key: rawKey } = splitField(String(c.field ?? ""), String(c.key ?? "").trim());
-    const def = template.types[entity.type]?.fields[field];
+    const fields = template.types[entity.type]?.fields ?? {};
+    const def = fields[field];
     const mode = def ? extractMode(def) : false;
     if (!def || mode === false) {
       drop(c, def ? "field is edited by hand only" : "unknown field");
       continue;
     }
+    // Someone recorded as dead cannot change mood or walk into a room: the text has them acting, which is the clash.
+    const inert = Object.entries(fields).find(([f, d]) => f !== field && d.inert?.includes(String(entity.data[f] ?? "")));
+    if (inert) {
+      addClash(entity, inert[1], "", String(entity.data[inert[0]]), "active in the scene", evidence);
+      drop(c, `${entity.name} is ${String(entity.data[inert[0]])}`);
+      continue;
+    }
     const text = typeof c.value === "string" ? c.value.trim() : c.value == null ? "" : String(c.value);
     const risk = def.risk ?? "low";
+    if (/\b(no change|unchanged|same as before|not stated|unknown)\b/i.test(text)) {
+      drop(c, "no change");
+      continue;
+    }
+    // An established fact is only taken from the story's own words: a detail the text never states is the model filling a gap.
+    if (def.hard && !inText(text)) {
+      drop(c, "detail is not in the text");
+      continue;
+    }
 
     const key = resolveKey(entity, field, def, rawKey);
     if (key === null) {
@@ -383,21 +484,33 @@ export function resolveExtraction(input: {
       drop(c, "conflict names an entity not on record");
       continue;
     }
-    const { field, key: rawKey } = splitField(String(c.field ?? ""), String(c.key ?? "").trim());
-    const def = template.types[entity.type]?.fields[field];
+    const split = splitField(String(c.field ?? ""), String(c.key ?? "").trim());
+    const def = template.types[entity.type]?.fields[split.field];
     if (!def) {
       drop(c, "conflict names an unknown field");
       continue;
     }
-    const key = resolveKey(entity, field, def, rawKey) ?? undefined;
+    const stated = String(c.stated ?? "").trim();
+    const evidence = clip(String(c.evidence ?? ""), 240);
+    let rawKey = split.key;
+    if (def.kind === "map" && !rawKey && !def.keyRefType) {
+      // "green eyes" against a map of details: find which recorded detail the claim is about.
+      const claim = ` ${norm(`${stated} ${evidence}`)} `;
+      rawKey = Object.keys((entity.data[split.field] as Record<string, string> | undefined) ?? {}).find((k) => claim.includes(` ${stem(k)}`)) ?? "";
+      if (!rawKey) {
+        drop(c, "cannot tell which recorded detail this is about");
+        continue;
+      }
+    }
+    const key = resolveKey(entity, split.field, def, rawKey) ?? undefined;
     // Compare against the record as it stood before this exchange: a change reported above is not a conflict with itself.
-    const before = valueAt(input.entities, entity.id, field, def, key);
+    const before = valueAt(input.entities, entity.id, split.field, def, key);
     if (!before) drop(c, "nothing recorded to conflict with");
-    else if (valueAt(work, entity.id, field, def, key) !== before) drop(c, "reported as a change instead");
-    else addClash(entity, def, key === undefined ? "" : rawKey, before, String(c.stated ?? "").trim(), clip(String(c.evidence ?? ""), 240));
+    else if (valueAt(work, entity.id, split.field, def, key) !== before) drop(c, "reported as a change instead");
+    else addClash(entity, def, key === undefined ? "" : rawKey, before, stated, evidence);
   }
 
-  return { events, clashes, dropped };
+  return { summary: raw.summary, events, clashes, dropped };
 }
 
 export async function runExtraction(input: {
@@ -411,17 +524,19 @@ export async function runExtraction(input: {
   signal?: AbortSignal;
 }): Promise<ExtractionResult & { raw: string; error?: string; ms: number }> {
   const started = performance.now();
-  const req = buildExtractionRequest(input);
+  const { request, slots } = buildExtractionRequest(input);
   let raw = "";
   try {
     try {
-      raw = await input.provider.chat(req, input.signal);
+      raw = await input.provider.chat(request, input.signal);
     } catch (err) {
-      // Servers without structured output reject response_format; the prompt alone still asks for JSON.
+      // Servers without structured output reject response_format; spell the shape out in the prompt and try once more.
       if (input.signal?.aborted || !/answered 4\d\d/.test(String(err))) throw err;
-      raw = await input.provider.chat({ ...req, response_format: undefined }, input.signal);
+      const keys = slots.map((s) => `"${s.key}"`).join(", ");
+      const plain = [...request.messages, { role: "user" as const, content: `Answer with one JSON object and nothing else. Its keys are exactly: ${keys}.` }];
+      raw = await input.provider.chat({ ...request, messages: plain, response_format: undefined }, input.signal);
     }
-    const resolved = resolveExtraction({ ...input, raw: parseExtraction(raw) });
+    const resolved = resolveExtraction({ ...input, raw: parseExtraction(raw, slots) });
     return { ...resolved, raw, ms: Math.round(performance.now() - started) };
   } catch (err) {
     if (input.signal?.aborted) throw err;

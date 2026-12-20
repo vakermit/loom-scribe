@@ -19,9 +19,13 @@ export interface FieldDef {
   refType?: string;
   /** For map fields whose keys name other entities. */
   keyRefType?: string;
+  /** For map fields with free keys: the keys the extractor may use. The editor accepts any key. */
+  keys?: string[];
   options?: string[];
   /** Fields emptied when this one is set, for either/or pairs such as an item's holder and location. */
   clears?: string[];
+  /** Values that mean the entity can no longer act, such as a status of dead. The story changing anything else about it is then a contradiction. */
+  inert?: string[];
 }
 
 export interface EntityTypeDef {
@@ -30,6 +34,8 @@ export interface EntityTypeDef {
   fields: Record<string, FieldDef>;
   /** Fields included when an entity is only mentioned in passing. */
   brief: string[];
+  /** The extractor may add new entities of this type when the story introduces them. */
+  discover?: boolean;
 }
 
 export interface Template {

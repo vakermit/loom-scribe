@@ -21,6 +21,7 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
   return {
     label: "Character",
     plural: "Characters",
+    discover: true,
     brief: ["description", "status", "mood"],
     fields: {
       description: {
@@ -33,7 +34,8 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
       appearance: {
         kind: "map",
         label: "Appearance",
-        hint: "Permanent physical details keyed by part: eyes, hair, build, height, age, marks",
+        hint: "Permanent physical details keyed by part: eyes, hair, build, height, age, skin, marks",
+        keys: ["eyes", "hair", "build", "height", "age", "skin", "marks"],
         hard: true,
       },
       outfit: { kind: "text", label: "Outfit", hint: "What they are wearing now", clash: "ignore" },
@@ -57,6 +59,7 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         hint: "alive, unconscious, missing or dead",
         risk: "high",
         clash: "regenerate",
+        inert: ["dead"],
       },
       ...where,
       relationships: {
@@ -81,7 +84,7 @@ const plotThread: EntityTypeDef = {
   plural: "Plot threads",
   brief: ["summary", "status"],
   fields: {
-    summary: { kind: "text", label: "Summary", hint: "What this thread is about", clash: "ignore" },
+    summary: { kind: "text", label: "Summary", hint: "What this thread is about", extract: "once", clash: "ignore" },
     status: {
       kind: "enum",
       options: ["active", "foreshadowed", "resolved"],
@@ -91,7 +94,7 @@ const plotThread: EntityTypeDef = {
     developments: {
       kind: "list",
       label: "Developments",
-      hint: "Short notes on what has happened in this thread so far",
+      hint: "One short note when the exchange reveals something new about this thread",
     },
   },
 };
@@ -114,6 +117,7 @@ const lore: EntityTypeDef = {
 const location: EntityTypeDef = {
   label: "Location",
   plural: "Locations",
+  discover: true,
   brief: ["description", "state"],
   fields: {
     description: {
@@ -126,7 +130,7 @@ const location: EntityTypeDef = {
     state: {
       kind: "text",
       label: "Current state",
-      hint: "Temporary condition: dark, flooded, on fire, crowded",
+      hint: "Temporary condition of the place itself, not who is in it: dark, flooded, on fire",
       clash: "ignore",
     },
     exits: {
@@ -142,6 +146,7 @@ const location: EntityTypeDef = {
 const item: EntityTypeDef = {
   label: "Item",
   plural: "Items",
+  discover: true,
   brief: ["description", "state", "holder", "location"],
   fields: {
     description: {
@@ -151,7 +156,7 @@ const item: EntityTypeDef = {
       extract: "once",
       clash: "ignore",
     },
-    state: { kind: "text", label: "State", hint: "Condition: broken, lit, locked, empty", clash: "ignore" },
+    state: { kind: "text", label: "State", hint: "Physical condition, not where it is: broken, lit, locked, empty", clash: "ignore" },
     holder: {
       kind: "ref",
       refType: "character",

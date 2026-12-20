@@ -20,7 +20,7 @@ describe("turns", () => {
     expect(view.entities.find((e: any) => e.name === "Brass Key").data.holder).toBe(t.id("Tom Arden"));
 
     const extraction = t.provider.chatCalls[0]!;
-    expect(extraction.messages[1]!.content).toContain("Player (as Tom Arden): I ask for the key.");
+    expect(extraction.messages[1]!.content).toContain("The player, as Tom Arden, wrote:\nI ask for the key.");
     expect((extraction.response_format as any).type).toBe("json_schema");
   });
 

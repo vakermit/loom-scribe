@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { parseExtraction, resolveExtraction, sameFact } from "../src/server/extract.ts";
+import { buildChecklist, parseExtraction, resolveExtraction, sameFact } from "../src/server/extract.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { change } from "./helpers.ts";
 
@@ -127,9 +127,64 @@ describe("extraction validator", () => {
     expect(r.events[0]!.change).toMatchObject({ op: "add", field: "developments", value: entry });
   });
 
-  test("model output wrapped in thinking or a code fence still parses", () => {
-    const raw = '<think>Let me see {not json}</think>\n```json\n{"changes": [], "conflicts": [{"entity": "x"}]}\n```';
-    expect(parseExtraction(raw).conflicts).toHaveLength(1);
-    expect(() => parseExtraction("I could not find any changes.")).toThrow();
+  test("a filled-in checklist is read into changes and conflicts, even wrapped in thinking or a code fence", () => {
+    const { slots, schema } = buildChecklist(template, sampleWorld().entities);
+    const keys = Object.keys((schema as any).properties);
+    expect(keys).toContain("character_mood");
+    expect(keys).toContain("item_holder");
+    expect(keys).not.toContain("character_secrets");
+    expect(keys).not.toContain("character_description");
+    expect((schema as any).properties.item_holder.items.properties.value.enum).toEqual(["Tom Arden", "Mara Venn", "Ilse Brandt", "none"]);
+
+    const answer = {
+      what_happened: "Mara hands over the key.",
+      character_mood: [{ name: "Mara Venn", value: "amused", quote: "Mara laughed" }],
+      item_holder: [
+        { name: "Brass Key", value: "Tom Arden", shown: "changes during this exchange", quote: "dropped it into his palm" },
+        { name: "Keeper's Log", value: "Ilse Brandt", shown: "was already so before this exchange", quote: "Ilse closed the log she had been carrying" },
+      ],
+      new_item: [{ name: "Sea Chart", description: "A folded chart with a pencilled cross", holder: "none", location: "Keeper's Kitchen", quote: "a folded sea chart" }],
+      contradictions: [{ name: "Mara Venn", field: "appearance", text_says: "green eyes", quote: "her green eyes" }],
+    };
+    const parsed = parseExtraction(`<think>Let me see {not json}</think>\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``, slots);
+    expect(parsed.changes.map((c) => [c.op, c.entity, c.field ?? "", c.value ?? ""])).toEqual([
+      ["create", "Sea Chart", "", ""],
+      ["set", "Sea Chart", "description", "A folded chart with a pencilled cross"],
+      ["set", "Sea Chart", "location", "Keeper's Kitchen"],
+      ["set", "Brass Key", "holder", "Tom Arden"],
+      ["set", "Mara Venn", "mood", "amused"],
+    ]);
+    expect(parsed.summary).toBe("Mara hands over the key.");
+    expect(parsed.conflicts.map((c) => [c.entity, c.field, c.stated])).toEqual([
+      ["Keeper's Log", "holder", "Ilse Brandt"],
+      ["Mara Venn", "appearance", "green eyes"],
+    ]);
+    expect(() => parseExtraction("I could not find any changes.", slots)).toThrow();
+  });
+
+  test("someone recorded as dead cannot act: the change is refused and raised as a clash", () => {
+    const { world, entities } = sampleWorld();
+    const ilse = [...entities.values()].find((e) => e.name === "Ilse Brandt")!;
+    ilse.data.status = "dead";
+    const reply = "Ilse came whistling up from the landing stage and into the kitchen.";
+    const r = resolveExtraction({
+      raw: { changes: [change({ entity: "Ilse Brandt", field: "location", value: "Keeper's Kitchen", evidence: "into the kitchen" })], conflicts: [] },
+      world, template, entities, userText: "I wait.", replyText: reply,
+    });
+    expect(r.events).toHaveLength(0);
+    expect(r.clashes).toHaveLength(1);
+    expect(r.clashes[0]).toMatchObject({ entityName: "Ilse Brandt", field: "status", known: "dead", policy: "regenerate" });
+  });
+
+  test("a newly met character is added along with where they are", () => {
+    const reply = "A boy of about twelve stood on the step, dripping. \"Pell,\" he said.";
+    const r = resolve(reply, [
+      change({ op: "create", entity: "Pell", evidence: "A boy of about twelve stood on the step" }),
+      change({ entity: "Pell", field: "location", value: "Keeper's Kitchen", evidence: "stood on the step" }),
+      change({ op: "create", entity: "The Storm", entity_type: "plot_thread", evidence: "stood on the step, dripping" }),
+    ]);
+    expect(r.events.map((e) => e.change.op)).toEqual(["create", "set"]);
+    expect(r.events[1]!.change.entityId).toBe(r.events[0]!.change.entityId);
+    expect(r.dropped[0]!.reason).toBe("this kind of entry is added by hand only");
   });
 });
