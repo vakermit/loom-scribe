@@ -24,7 +24,8 @@ bun run dev
 ## Layout
 
 ```
-src/cli.ts               serve and bench commands
+src/cli.ts               the loom-scribe command: start, stop, status, open, doctor, setup, serve, bench
+src/launcher.ts          what those commands are made of: the run-state file, LM Studio's CLI, the doctor's checks
 src/shared/types.ts      types used by server and UI: templates, changes, events, settings, turn events
 src/server/
   app.ts                 HTTP routes, the localhost guard, the event stream

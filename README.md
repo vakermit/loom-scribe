@@ -31,12 +31,13 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 ## Quick start
 
 ```sh
-bun install
-bun run build
-bun run start
+./install.sh          # Windows: .\install.ps1
+loom-scribe open
 ```
 
-Open http://localhost:4747, pick your model in Settings, and load the sample world to try it.
+The installer builds the app, adds the `loom-scribe` command, and checks that LM Studio and a model are there. `loom-scribe open` starts the app (and, with LM Studio, its server and your model) and opens http://localhost:4747. Pick your model in Settings, and load the sample world to try it. `loom-scribe stop` shuts down what it started, and `loom-scribe doctor` tells you what is wrong when something is.
+
+Without the installer: `bun install`, `bun run build`, `bun run start`.
 
 Set the world's context length (Settings) to match the context length your model is loaded with. Token counts are estimated, and the estimate errs on the high side.
 

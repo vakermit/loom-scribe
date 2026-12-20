@@ -144,7 +144,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
 
   type Ctx = { req: Request; url: URL; p: string[]; body: () => Promise<any> };
   const routes: [string, RegExp, (c: Ctx) => unknown][] = [
-    ["GET", /^\/api\/health$/, () => ({ ok: true, version: VERSION })],
+    // The process id lets `loom-scribe stop` be sure that what answers on the port is the server it started.
+    ["GET", /^\/api\/health$/, () => ({ ok: true, version: VERSION, pid: process.pid })],
     ["GET", /^\/api\/settings$/, () => settings(getProviderConfig(db))],
     [
       "PUT",

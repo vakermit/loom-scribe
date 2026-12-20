@@ -1,0 +1,314 @@
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+/** What `start` did, so that `stop` can undo exactly that and nothing it did not do. */
+export interface RunState {
+  pid: number;
+  port: number;
+  startedAt: string;
+  /** `start` started LM Studio's server because it was not running. */
+  lmsServerStarted: boolean;
+  /** Models `start` loaded because they were not in memory. */
+  modelsLoaded: string[];
+}
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  pid: number;
+}
+
+export const statePath = (dataDir: string) => join(dataDir, "loom-scribe.run.json");
+export const logPath = (dataDir: string) => join(dataDir, "loom-scribe.log");
+
+export function readState(dataDir: string): RunState | undefined {
+  try {
+    const s = JSON.parse(readFileSync(statePath(dataDir), "utf8")) as RunState;
+    return typeof s.pid === "number" && typeof s.port === "number" ? { ...s, modelsLoaded: s.modelsLoaded ?? [], lmsServerStarted: Boolean(s.lmsServerStarted) } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function writeState(dataDir: string, state: RunState): void {
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(statePath(dataDir), JSON.stringify(state, null, 2));
+}
+
+export function clearState(dataDir: string): void {
+  rmSync(statePath(dataDir), { force: true });
+}
+
+/** Asks whatever listens on the port whether it is Loom Scribe. Anything else, or nothing, is `undefined`. */
+export async function health(port: number, timeoutMs = 1500): Promise<Health | undefined> {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(timeoutMs) });
+    const body = (await res.json()) as Partial<Health>;
+    return res.ok && body.ok === true && typeof body.version === "string" ? { ok: true, version: body.version, pid: Number(body.pid) || 0 } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function waitFor<T>(probe: () => Promise<T | undefined>, want: (v: T | undefined) => boolean, timeoutMs: number, everyMs = 200): Promise<T | undefined> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await probe();
+    if (want(v) || Date.now() >= until) return v;
+    await Bun.sleep(everyMs);
+  }
+}
+
+/** Starts the server as a process of its own that outlives this command. Its output goes to the log file. */
+export function spawnServer(options: { cli: string; port: number; dataDir: string }): number {
+  mkdirSync(options.dataDir, { recursive: true });
+  const log = openSync(logPath(options.dataDir), "a");
+  const child = Bun.spawn([process.execPath, options.cli, "serve", "--port", String(options.port), "--data", options.dataDir], {
+    stdio: ["ignore", log, log],
+    detached: true,
+    windowsHide: true,
+  });
+  child.unref();
+  return child.pid;
+}
+
+/** The command that opens a URL in the default browser on this system. */
+export function openCommand(url: string, platform: string = process.platform): string[] {
+  if (platform === "win32") return ["cmd", "/c", "start", "", url];
+  if (platform === "darwin") return ["open", url];
+  return ["xdg-open", url];
+}
+
+// ---- LM Studio ----
+
+export interface LmsModel {
+  /** The key the model is loaded and addressed by. */
+  key: string;
+  type: "llm" | "embedding";
+  name: string;
+  sizeBytes: number;
+  /** Loaded models only. */
+  contextLength?: number;
+}
+
+export type Run = (cmd: string[]) => Promise<{ code: number; out: string }>;
+
+export const run: Run = async (cmd) => {
+  try {
+    const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+    return { code, out: out + err };
+  } catch (err) {
+    return { code: 127, out: String(err) };
+  }
+};
+
+/** LM Studio's command-line tool: on the PATH, or where LM Studio puts it. */
+export function findLms(env: Record<string, string | undefined> = process.env, home = homedir()): string | undefined {
+  const exe = process.platform === "win32" ? "lms.exe" : "lms";
+  const onPath = Bun.which("lms", { PATH: env.PATH ?? env.Path ?? "" });
+  if (onPath) return onPath;
+  const bundled = join(home, ".lmstudio", "bin", exe);
+  return existsSync(bundled) ? bundled : undefined;
+}
+
+const parseModels = (text: string): LmsModel[] => {
+  try {
+    const list = JSON.parse(text.slice(text.indexOf("["))) as Record<string, unknown>[];
+    return list.map((m) => ({
+      key: String(m.identifier ?? m.modelKey ?? ""),
+      type: m.type === "embedding" ? "embedding" : "llm",
+      name: String(m.displayName ?? m.modelKey ?? ""),
+      sizeBytes: Number(m.sizeBytes) || 0,
+      contextLength: typeof m.contextLength === "number" ? m.contextLength : undefined,
+    }));
+  } catch {
+    return [];
+  }
+};
+
+export class Lms {
+  constructor(
+    readonly bin: string,
+    private readonly exec: Run = run,
+  ) {}
+
+  async serverRunning(): Promise<boolean> {
+    const { out } = await this.exec([this.bin, "server", "status", "--json"]);
+    try {
+      return (JSON.parse(out.slice(out.indexOf("{"))) as { running?: boolean }).running === true;
+    } catch {
+      return false;
+    }
+  }
+  startServer = async () => (await this.exec([this.bin, "server", "start"])).code === 0;
+  stopServer = async () => (await this.exec([this.bin, "server", "stop"])).code === 0;
+  /** Models downloaded to this machine. */
+  onDisk = async () => parseModels((await this.exec([this.bin, "ls", "--json"])).out);
+  /** Models in memory right now. */
+  loaded = async () => parseModels((await this.exec([this.bin, "ps", "--json"])).out);
+  load = async (key: string, contextLength?: number) =>
+    this.exec([this.bin, "load", key, ...(contextLength ? ["-c", String(contextLength)] : []), "-y"]);
+  unload = async (key: string) => (await this.exec([this.bin, "unload", key])).code === 0;
+}
+
+/** True for a model server on this machine, which is the only kind `start` and `stop` will touch. */
+export function isLocalUrl(baseUrl: string): boolean {
+  try {
+    return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(baseUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a model server answers at the address, and which models it offers. */
+export async function serverModels(baseUrl: string, apiKey = "", timeoutMs = 2500): Promise<string[] | undefined> {
+  try {
+    const res = await fetch(`${baseUrl.replace(/\/+$/, "")}/models`, {
+      headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return undefined;
+    const body = (await res.json()) as { data?: { id: string }[] };
+    return (body.data ?? []).map((m) => m.id);
+  } catch {
+    return undefined;
+  }
+}
+
+// ---- doctor ----
+
+export type Level = "ok" | "warn" | "fail" | "info";
+
+export interface Check {
+  level: Level;
+  title: string;
+  /** What to do about it, when there is something to do. */
+  fix?: string;
+}
+
+export interface DoctorInput {
+  bunVersion: string;
+  depsInstalled: boolean;
+  uiBuilt: boolean;
+  dataWritable: boolean;
+  running?: Health;
+  port: number;
+  /** Something other than Loom Scribe is listening on the port. */
+  portTaken: boolean;
+  provider: string;
+  baseUrl: string;
+  chatModel: string;
+  extractModel: string;
+  /** Model ids the server offers, or undefined when it does not answer. */
+  served?: string[];
+  lmsFound: boolean;
+  onDisk: LmsModel[];
+  loaded: LmsModel[];
+  /** The largest context length any world is set to. */
+  worldContext: number;
+}
+
+const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+
+/** A model the benchmark in BENCH.md was developed against, offered when nothing is on disk yet. */
+export const SUGGESTED_MODEL = { get: "mradermacher/MN-Violet-Lotus-12B-GGUF", name: "MN Violet Lotus 12B", size: "about 7 GB at Q4" };
+
+/** Turns what was found on the machine into a list of findings. No side effects, so it can be tested as a table. */
+export function diagnose(d: DoctorInput): Check[] {
+  const out: Check[] = [];
+  const [major = 0, minor = 0] = d.bunVersion.split(".").map(Number);
+  out.push(
+    major > 1 || (major === 1 && minor >= 3)
+      ? { level: "ok", title: `Bun ${d.bunVersion}` }
+      : { level: "fail", title: `Bun ${d.bunVersion} is older than 1.3`, fix: "Update with: bun upgrade" },
+  );
+  out.push(d.depsInstalled ? { level: "ok", title: "Dependencies installed" } : { level: "fail", title: "Dependencies are not installed", fix: "Run: bun install" });
+  out.push(d.uiBuilt ? { level: "ok", title: "Web UI built" } : { level: "fail", title: "The web UI has not been built", fix: "Run: bun run build" });
+  out.push(d.dataWritable ? { level: "ok", title: "Data folder is writable" } : { level: "fail", title: "The data folder cannot be written to", fix: "Check its permissions, or choose another with --data <dir>" });
+  if (d.running) out.push({ level: "ok", title: `Loom Scribe ${d.running.version} is running at http://localhost:${d.port}` });
+  else if (d.portTaken) out.push({ level: "fail", title: `Port ${d.port} is in use by another program`, fix: "Stop that program, or start with --port <number>" });
+  else out.push({ level: "info", title: `Loom Scribe is not running (port ${d.port} is free)`, fix: "Start it with: loom-scribe start" });
+
+  const lmStudio = d.provider === "lmstudio";
+  const local = isLocalUrl(d.baseUrl);
+  if (lmStudio && local) {
+    out.push(
+      d.lmsFound
+        ? { level: "ok", title: "LM Studio command-line tool found" }
+        : {
+            level: d.served ? "warn" : "fail",
+            title: "LM Studio's command-line tool (lms) was not found",
+            fix: "Install LM Studio from https://lmstudio.ai and open it once. Without lms, start its server and load models from the LM Studio window.",
+          },
+    );
+  }
+  // With LM Studio's tool at hand, a server that is down between sessions is the normal state: start brings it up.
+  const canBringUp = lmStudio && local && d.lmsFound;
+  if (d.served) out.push({ level: "ok", title: `Model server answers at ${d.baseUrl}` });
+  else if (canBringUp && !d.running) out.push({ level: "info", title: "LM Studio's server is not running", fix: "loom-scribe start will start it" });
+  else
+    out.push({
+      level: "fail",
+      title: `No model server answers at ${d.baseUrl}`,
+      fix: canBringUp ? "Run: lms server start" : "Start your model server, or correct the address in Settings",
+    });
+
+  const llms = d.onDisk.filter((m) => m.type === "llm");
+  if (lmStudio && local && d.lmsFound) {
+    out.push(
+      llms.length > 0
+        ? { level: "ok", title: `${llms.length} chat ${llms.length === 1 ? "model" : "models"} on disk` }
+        : {
+            level: "fail",
+            title: "No chat model has been downloaded",
+            fix: `Download one in LM Studio, or run: lms get ${SUGGESTED_MODEL.get}  (${SUGGESTED_MODEL.name}, ${SUGGESTED_MODEL.size}). BENCH.md compares several.`,
+          },
+    );
+  }
+
+  const known = (id: string) => d.onDisk.some((m) => m.key === id) || d.loaded.some((m) => m.key === id) || (d.served ?? []).includes(id);
+  const checkModel = (role: string, id: string) => {
+    const canList = d.served !== undefined || (lmStudio && d.lmsFound);
+    if (canList && !known(id)) {
+      out.push({ level: "fail", title: `The ${role} model "${id}" is not available`, fix: "Choose another in Settings, or download it in LM Studio" });
+      return;
+    }
+    const mem = d.loaded.find((m) => m.key === id);
+    if (!lmStudio || !d.lmsFound) out.push({ level: canList ? "ok" : "info", title: `${role[0]!.toUpperCase()}${role.slice(1)} model: ${id}` });
+    else if (!mem && !d.running) out.push({ level: "info", title: `The ${role} model "${id}" is on disk and not loaded`, fix: "loom-scribe start will load it" });
+    else if (!mem) out.push({ level: "warn", title: `The ${role} model "${id}" is not loaded`, fix: `Run: lms load ${id} -c ${d.worldContext}` });
+    else if (mem.contextLength !== undefined && mem.contextLength < d.worldContext)
+      out.push({
+        level: "warn",
+        title: `The ${role} model is loaded with a context of ${mem.contextLength} tokens, and a world is set to ${d.worldContext}`,
+        fix: `Reload it with: lms load ${id} -c ${d.worldContext}   or lower the world's context length in Settings`,
+      });
+    else out.push({ level: "ok", title: `${role[0]!.toUpperCase()}${role.slice(1)} model "${id}" is loaded${mem.contextLength ? ` (context ${mem.contextLength})` : ""}` });
+  };
+  if (!d.chatModel) {
+    const pick = llms[0];
+    out.push({
+      level: "fail",
+      title: "No chat model has been chosen",
+      fix: pick ? `Open Settings in the app and choose one. On disk: ${llms.slice(0, 5).map((m) => `${m.key} (${gb(m.sizeBytes)})`).join(", ")}` : "Open Settings in the app once a model is available",
+    });
+  } else checkModel("chat", d.chatModel);
+  if (d.extractModel && d.extractModel !== d.chatModel) checkModel("reader", d.extractModel);
+  return out;
+}
+
+const MARK: Record<Level, string> = { ok: "ok  ", warn: "WARN", fail: "FAIL", info: "-   " };
+
+export function printChecks(checks: Check[], write: (line: string) => void = console.log): boolean {
+  for (const c of checks) {
+    write(`${MARK[c.level]}  ${c.title}`);
+    if (c.fix && c.level !== "ok") write(`      ${c.fix}`);
+  }
+  const fails = checks.filter((c) => c.level === "fail").length;
+  const warns = checks.filter((c) => c.level === "warn").length;
+  write("");
+  write(fails === 0 && warns === 0 ? "Everything is in place." : `${fails} to fix, ${warns} to look at.`);
+  return fails === 0;
+}

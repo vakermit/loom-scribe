@@ -1,2 +1,3 @@
-* text=auto eol=lf
-*.png binary
+# Shell scripts must keep Unix line endings to run at all; batch files want Windows ones.
+*.sh text eol=lf
+*.cmd text eol=crlf

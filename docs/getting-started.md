@@ -6,21 +6,50 @@
 - A model server that speaks the OpenAI chat API. [LM Studio](https://lmstudio.ai) is the default. Any other server with an OpenAI-compatible `/v1` address works through the generic module.
 - A model. Anything your machine runs comfortably will narrate. How well it keeps the record is a separate question: see [BENCH.md](../BENCH.md) and `bun run bench`.
 
-## Install and start
+## Install
 
-```sh
-bun install
-bun run build
-bun run start
-```
+From the folder you cloned or unpacked:
 
-Then open http://localhost:4747.
+| System | Command |
+| --- | --- |
+| Windows (PowerShell) | `.\install.ps1` |
+| macOS, Linux | `./install.sh` |
 
-`bun run build` builds the web UI once. If you skip it, the server answers with "The web UI has not been built. Run: bun run build".
+The installer:
+
+1. Checks for Bun. If it is missing it offers to run Bun's own installer, and stops if you say no.
+2. Installs the dependencies and builds the web UI.
+3. Creates a `loom-scribe` command in Bun's bin folder (`~/.bun/bin`, or `~/.local/bin` on a system where Bun lives elsewhere), and tells you if that folder is not on your PATH.
+4. Checks LM Studio: that its command-line tool is there, and that there is a chat model on disk. With none, it offers to download one through LM Studio (`lms get`); with some but none chosen, it lists them and asks which should narrate.
+5. Prints the same report as `loom-scribe doctor`.
+
+It asks before installing Bun and before downloading a model, and does neither with `-Yes` (`--yes`). `-NoCommand` (`--no-command`) skips step 3. `-Uninstall` (`--uninstall`) removes the command and nothing else: your stories stay in the `data` folder.
+
+If PowerShell refuses to run the script, start it with `powershell -ExecutionPolicy Bypass -File .\install.ps1`.
+
+To do it by hand instead: `bun install`, `bun run build`, and then `bun src/cli.ts` wherever this guide says `loom-scribe`.
+
+## Start, stop, check
+
+| Command | What it does |
+| --- | --- |
+| `loom-scribe open` | Starts the app if it is not running, and opens it in your browser. |
+| `loom-scribe start` | Starts the app in the background at http://localhost:4747. With LM Studio it also starts LM Studio's server and loads the chosen model, if they are not already up. `--no-model` leaves the model server alone. |
+| `loom-scribe stop` | Stops the app and undoes what `start` did: it unloads the models `start` loaded and stops LM Studio's server if `start` was what started it. Anything that was already running is left running. `--keep-model` leaves the models too. |
+| `loom-scribe status` | Says whether the app is running, and where. |
+| `loom-scribe doctor` | Checks Bun, the build, the data folder, the port, LM Studio, the models on disk, and whether the chosen model is loaded with enough context for your worlds. Each problem comes with what to do about it. Exits non-zero when something has to be fixed. |
+| `loom-scribe setup` | The installer's last step by itself: offers a model download when there is none, and a choice of narrator when none is chosen. |
+| `loom-scribe serve` | Runs the app in the terminal until you press Ctrl+C. Nothing is started or stopped for you. |
+
+`start.cmd` and `stop.cmd` (Windows, double-click) and `start.sh` and `stop.sh` do the same as `loom-scribe open` and `loom-scribe stop` without the command being installed.
+
+All of them take `--data <dir>` for a data folder other than `data`, and `start`, `open`, `doctor` and `serve` take `--port <number>`. A background server writes its output to `loom-scribe.log` in the data folder. `stop` only ever stops a server that `start` started from the same data folder; one run with `serve` is stopped in its own terminal.
+
+A model is loaded with the largest context length any of your worlds is set to (8192 if none is larger). With a model server other than LM Studio, or LM Studio on another machine, `start` and `stop` leave the model server alone and `doctor` only checks that it answers and offers the chosen model.
 
 ## Connect your model server
 
-1. In LM Studio, load a model and start the local server (Developer tab, or `lms server start`). Note the context length the model is loaded with.
+1. `loom-scribe start` does this step for LM Studio once a model is chosen. The first time, or by hand: in LM Studio, load a model and start the local server (Developer tab, or `lms server start`). Note the context length the model is loaded with.
 2. In Loom Scribe, open **Settings**. On a fresh install the button on the first screen is **Settings and import**.
 3. Under **Model server**:
    - **Provider**: *LM Studio*, or *OpenAI-compatible server* for anything else.
