@@ -188,3 +188,30 @@ describe("extraction validator", () => {
     expect(r.dropped[0]!.reason).toBe("this kind of entry is added by hand only");
   });
 });
+
+describe("colour check without a model", () => {
+  const clashesFor = (reply: string, ilseInRoom = false) => {
+    const { world, entities } = sampleWorld();
+    const byName = (name: string) => [...entities.values()].find((e) => e.name === name)!;
+    if (ilseInRoom) byName("Ilse Brandt").data.location = byName("Keeper's Kitchen").id;
+    const r = resolveExtraction({ raw: { changes: [], conflicts: [] }, world, template, entities, userText: "I wait.", replyText: reply });
+    return r.clashes.map((c) => `${c.entityName} ${c.key}: ${c.known} / ${c.stated}`);
+  };
+
+  test("a wrong colour is caught even when the model reports nothing", () => {
+    expect(clashesFor("Mara turned from the range, her green eyes narrowing.")).toEqual(["Mara Venn eyes: grey / green"]);
+    expect(clashesFor("Mara's eyes were blue in the lamplight.")).toEqual(["Mara Venn eyes: grey / blue"]);
+    expect(clashesFor("She pushed back her long red hair.")).toEqual(["Mara Venn hair: white, in a single long braid / red"]);
+  });
+
+  test("the right colour, in either spelling, passes", () => {
+    expect(clashesFor("Mara's gray eyes gave nothing away. She tugged her white braid.")).toEqual([]);
+  });
+
+  test("it stays silent when it cannot tell whose detail is meant", () => {
+    expect(clashesFor("Tom rubbed his hazel eyes and yawned.")).toEqual([]);
+    expect(clashesFor("She looked up, and her brown eyes were bright.", true)).toEqual([]);
+    expect(clashesFor("Ilse's blue eyes were bright.", true)).toEqual(["Ilse Brandt eyes: brown / blue"]);
+    expect(clashesFor("The green door stood open and her eyes went to it.")).toEqual([]);
+  });
+});

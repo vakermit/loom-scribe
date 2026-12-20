@@ -2,6 +2,7 @@ import type { Clash, Entity, FieldDef, FieldValue, Template, World } from "../sh
 import { mentionedIn, renderEntity, sceneOf } from "./context.ts";
 import { type EntityMap, type NewEvent, applyChange, displayValue, isEmpty } from "./events.ts";
 import type { ChatRequest, Provider } from "./providers/types.ts";
+import { colourSlips } from "./slips.ts";
 import { clashPolicy, extractMode } from "./templates.ts";
 import { clip, newId, norm } from "./util.ts";
 
@@ -294,6 +295,9 @@ function valueAt(entities: EntityMap, entityId: string, field: string, def: Fiel
   return displayValue(def, v, entities);
 }
 
+/** The key as a correction should show it: the recorded spelling for details, the name the model gave for people. */
+const shownKey = (def: FieldDef, key: string | null | undefined, rawKey: string) => (def.kind !== "map" ? "" : def.keyRefType ? rawKey : (key ?? rawKey));
+
 export function correctionText(c: Clash): string {
   const key = c.key ? ` (${c.key})` : "";
   return `${c.entityName}: ${c.field}${key} is "${c.known}", not "${c.stated}".`;
@@ -471,14 +475,15 @@ export function resolveExtraction(input: {
       continue;
     }
     if (mode === "once" && known) {
-      if (def.hard) addClash(entity, def, rawKey, known, stated, evidence);
+      if (def.hard) addClash(entity, def, shownKey(def, key, rawKey), known, stated, evidence);
       else drop(c, "already recorded");
       continue;
     }
     push({ ...base, risk, change: { op: "set", entityId: entity.id, field, key, value } }, gate(risk));
   }
 
-  for (const c of raw.conflicts) {
+  const scene = sceneOf(world, template, input.entities);
+  for (const c of [...raw.conflicts, ...colourSlips(input.replyText, template, scene.present, scene.player)]) {
     const entity = findEntity(work, c.entity);
     if (!entity) {
       drop(c, "conflict names an entity not on record");
@@ -507,7 +512,7 @@ export function resolveExtraction(input: {
     const before = valueAt(input.entities, entity.id, split.field, def, key);
     if (!before) drop(c, "nothing recorded to conflict with");
     else if (valueAt(work, entity.id, split.field, def, key) !== before) drop(c, "reported as a change instead");
-    else addClash(entity, def, key === undefined ? "" : rawKey, before, stated, evidence);
+    else addClash(entity, def, shownKey(def, key, rawKey), before, stated, evidence);
   }
 
   return { summary: raw.summary, events, clashes, dropped };
