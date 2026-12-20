@@ -110,7 +110,7 @@ export interface ProviderModule {
 
 A `Provider` lists models, answers a chat request in one piece (`chat`), streams one (`chatStream`), and passes an OpenAI-format request through unchanged for the proxy (`forward`). The types are in `src/server/providers/types.ts`.
 
-Most servers speak the OpenAI API, so the usual module extends `OpenAICompatProvider` and overrides what differs. `lmstudio.ts` is the smallest example: it changes only how the model list is fetched. Register the module in `src/server/providers/index.ts` and it appears in Settings.
+Most servers speak the OpenAI API, so the usual module extends `OpenAICompatProvider` and overrides what differs. `lmstudio.ts` is the smallest example: it changes only how the model list is fetched. `ollama.ts` and `koboldcpp.ts` do the same from those servers' own APIs. Register the module in `src/server/providers/index.ts` and it appears in Settings.
 
 One thing to keep if you write a provider from scratch: when the server refuses a request, throw an error whose message says `Model server answered <status>: …`, as `OpenAICompatProvider` does. The reader looks for a 4xx status in that message to decide whether to retry without the `response_format` JSON schema.
 

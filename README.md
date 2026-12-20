@@ -26,7 +26,7 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 ## Requirements
 
 - [Bun](https://bun.sh) 1.3 or newer
-- A model server with an OpenAI-compatible API. [LM Studio](https://lmstudio.ai) is the default; llama.cpp server, Ollama, KoboldCpp and others work through the generic module.
+- A model server with an OpenAI-compatible API. [LM Studio](https://lmstudio.ai) is the default. Ollama and KoboldCpp have modules of their own; llama.cpp server and others work through the generic one.
 
 ## Quick start
 

@@ -254,7 +254,13 @@ export function diagnose(d: DoctorInput): Check[] {
     out.push({
       level: "fail",
       title: `No model server answers at ${d.baseUrl}`,
-      fix: canBringUp ? "Run: lms server start" : "Start your model server, or correct the address in Settings",
+      fix: canBringUp
+        ? "Run: lms server start"
+        : d.provider === "ollama"
+          ? "Start Ollama (open the Ollama app, or run: ollama serve), or correct the address in Settings"
+          : d.provider === "koboldcpp"
+            ? "Start KoboldCpp with a model loaded, or correct the address in Settings"
+            : "Start your model server, or correct the address in Settings",
     });
 
   const llms = d.onDisk.filter((m) => m.type === "llm");
@@ -274,7 +280,7 @@ export function diagnose(d: DoctorInput): Check[] {
   const checkModel = (role: string, id: string, sized = true) => {
     const canList = d.served !== undefined || (lmStudio && d.lmsFound);
     if (canList && !known(id)) {
-      out.push({ level: "fail", title: `The ${role} model "${id}" is not available`, fix: "Choose another in Settings, or download it in LM Studio" });
+      out.push({ level: "fail", title: `The ${role} model "${id}" is not available`, fix: d.provider === "ollama" ? `Choose another in Settings, or fetch it with: ollama pull ${id}` : d.provider === "koboldcpp" ? "KoboldCpp serves the one model it was started with: choose that one in Settings" : lmStudio ? "Choose another in Settings, or download it in LM Studio" : "Choose another in Settings" });
       return;
     }
     const mem = d.loaded.find((m) => m.key === id);

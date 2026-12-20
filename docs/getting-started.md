@@ -3,7 +3,7 @@
 ## What you need
 
 - [Bun](https://bun.sh) 1.3 or newer. Loom Scribe runs on Bun and uses its built-in SQLite; Node is not needed.
-- A model server that speaks the OpenAI chat API. [LM Studio](https://lmstudio.ai) is the default. Any other server with an OpenAI-compatible `/v1` address works through the generic module.
+- A model server that speaks the OpenAI chat API. [LM Studio](https://lmstudio.ai) is the default. Ollama and KoboldCpp can be chosen by name, and any other server with an OpenAI-compatible `/v1` address works through the generic module.
 - A model. Anything your machine runs comfortably will narrate. How well it keeps the record is a separate question: see [BENCH.md](../BENCH.md) and `bun run bench`.
 
 ## Install
@@ -52,8 +52,8 @@ A model is loaded with the largest context length any of your worlds is set to (
 1. `loom-scribe start` does this step for LM Studio once a model is chosen. The first time, or by hand: in LM Studio, load a model and start the local server (Developer tab, or `lms server start`). Note the context length the model is loaded with.
 2. In Loom Scribe, open **Settings**. On a fresh install the button on the first screen is **Settings and import**.
 3. Under **Model server**:
-   - **Provider**: *LM Studio*, or *OpenAI-compatible server* for anything else.
-   - **Base URL**: `http://localhost:1234/v1` for LM Studio. The generic module starts at `http://localhost:8080/v1`; change it to your server's address.
+   - **Provider**: *LM Studio*, *Ollama*, *KoboldCpp*, or *OpenAI-compatible server* for anything else.
+   - **Base URL**: filled in when you choose a provider: `http://localhost:1234/v1` for LM Studio, `http://localhost:11434/v1` for Ollama, `http://localhost:5001/v1` for KoboldCpp. The generic module starts at `http://localhost:8080/v1`; change it to your server's address.
    - **API key**: leave empty for a local server. If you set one it is stored on this machine only and never shown again.
    - **Chat model**: the model that writes the story.
    - **Extraction model**: the model that reads each reply for changes. Leave it on *(same as chat model)* to begin with.

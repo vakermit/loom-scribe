@@ -6,7 +6,7 @@ Settings has two halves. **Model server** applies to the whole app. **This world
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Provider | LM Studio | Which backend module talks to the server. *OpenAI-compatible server* covers everything else. |
+| Provider | LM Studio | Which backend module talks to the server: *LM Studio*, *Ollama*, *KoboldCpp*, or *OpenAI-compatible server* for everything else. See *Providers* below. |
 | Base URL | `http://localhost:1234/v1` | The server's OpenAI-style address, ending in `/v1`. |
 | API key | empty | Only for servers that ask for one. Stored on this machine and never shown again. The `LOOM_SCRIBE_API_KEY` environment variable overrides it. |
 | Chat model | none | Writes the story. |
@@ -15,6 +15,23 @@ Settings has two halves. **Model server** applies to the whole app. **This world
 | World for the proxy endpoint | automatic | Which world other frontends get when they use the `/v1` address. Automatic works while there is only one world. See [API and proxy](api.md#the-openai-compatible-endpoint). |
 
 Using a different extraction model means your model server must be able to serve both. In LM Studio that means having both loaded, or letting it load models on demand, which adds a wait when it swaps.
+
+### Providers
+
+All four talk to the model through the server's OpenAI-compatible `/v1` address. What differs is how much each can tell you in the model list.
+
+| Provider | Default address | The model list shows |
+| --- | --- | --- |
+| LM Studio | `http://localhost:1234/v1` | Every model on disk, which are loaded, embedding models apart, and each loaded model's context length. `loom-scribe start` can start its server and load models for you. |
+| Ollama | `http://localhost:11434/v1` | Every model on disk, which are in memory, embedding models apart, and the context length each is served with. |
+| KoboldCpp | `http://localhost:5001/v1` | The one model it was started with, and the context length it was started with. |
+| OpenAI-compatible server | `http://localhost:8080/v1` | Model names only. |
+
+**Ollama and context length.** Ollama decides the context length itself, and a request through its OpenAI-compatible address cannot ask for another. Set the world's **Context length** to the figure the model list shows beside the model. To change what Ollama serves, set `OLLAMA_CONTEXT_LENGTH` before starting it, or make a model with `PARAMETER num_ctx` in a Modelfile. A world set higher than the server's real context loses the start of its prompt without any error, and the start is where the record is.
+
+**KoboldCpp** serves one model, so the reader and the narrator are the same model, and recall by meaning needs KoboldCpp started with an embedding model as well.
+
+The Ollama module has been run against a real Ollama (model list, chat, streaming, and whole turns with narration and reading). The KoboldCpp module was written from KoboldCpp's API reference and tested against a stand-in server; it has not been run against KoboldCpp itself.
 
 ## This world
 

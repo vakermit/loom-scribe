@@ -1,5 +1,7 @@
 import { HttpError } from "../util.ts";
+import { koboldcpp } from "./koboldcpp.ts";
 import { lmstudio } from "./lmstudio.ts";
+import { ollama } from "./ollama.ts";
 import { openaiCompatible } from "./openai-compat.ts";
 import type { Provider, ProviderModule, ProviderOptions } from "./types.ts";
 
@@ -11,6 +13,8 @@ export function registerProvider(module: ProviderModule): void {
 }
 
 registerProvider(lmstudio);
+registerProvider(ollama);
+registerProvider(koboldcpp);
 registerProvider(openaiCompatible);
 
 export function listProviders(): { id: string; label: string; defaultBaseUrl: string }[] {
