@@ -9,7 +9,7 @@ import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
-import { exportSession, importSession, overview, removeSession, resetSession, resetWorld } from "./manage.ts";
+import { exportSession, importSession, overview, removeSession, resetSession, resetWorld, sessionStory } from "./manage.ts";
 import { createProvider, listProviders } from "./providers/index.ts";
 import type { Provider } from "./providers/types.ts";
 import { proxyChat, proxyComplete } from "./proxy.ts";
@@ -463,6 +463,15 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         return new Response(JSON.stringify(bundle, null, 2), {
           headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${file}"` },
         });
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/sessions\/([\w-]+)\/story$/,
+      ({ p }) => {
+        const story = sessionStory(db, p[0]!);
+        const file = `${fileSlug(story.world) || "world"}-${fileSlug(story.title) || "session"}.md`;
+        return new Response(story.markdown, { headers: { "Content-Type": "text/markdown; charset=utf-8", "Content-Disposition": `attachment; filename="${file}"` } });
       },
     ],
     ["POST", /^\/api\/sessions\/([\w-]+)\/reset$/, ({ p }) => ({ session: resetSession(db, p[0]!), messages: listMessages(db, p[0]!) })],

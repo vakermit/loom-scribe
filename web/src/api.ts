@@ -189,6 +189,7 @@ export const api = {
   resetSession: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/reset`, {}),
   importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
   sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
+  sessionStoryUrl: (id: string) => `/api/sessions/${id}/story`,
   editMessage: (id: string, content: string) => request<SessionView>("PATCH", `/api/messages/${id}`, { content }),
   startFrom: (sessionId: string, index: number) => request<SessionView>("POST", `/api/sessions/${sessionId}/opening`, { index }),
   removeOpening: (worldId: string, index: number) => request<WorldView>("DELETE", `/api/worlds/${worldId}/openings/${index}`),

@@ -1,7 +1,7 @@
 import type { Session, SessionBundle, World, WorldOverview } from "../shared/types.ts";
 import { saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
-import { rebuild } from "./events.ts";
+import { loadEntities, rebuild } from "./events.ts";
 import { addMessage, createSession, getSession, getWorld, listMessages, listSessions, listWorlds, updateWorld } from "./store.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, clip, newId, now } from "./util.ts";
@@ -102,6 +102,42 @@ export function exportSession(db: DB, sessionId: string): SessionBundle {
     session: { title: session.title, summary: session.summary, summaryThrough: session.summaryThrough, createdAt: session.createdAt },
     messages: listMessages(db, sessionId).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })),
   };
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
+/** Text that would otherwise be read as Markdown structure is kept as plain words: a line opening with #, or a rule. */
+const plain = (text: string) =>
+  text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(/^(\s*)(#{1,6}\s)/, "$1\\$2").replace(/^(\s*)(([-*_])(?:\s*\3){2,}\s*)$/, "$1\\$2"))
+    .join("\n")
+    .trim();
+
+/**
+ * One session as a story to read: a Markdown file with the narration as prose and the player's turns set apart as
+ * quotations under their character's name. It holds the text as it stands now, with the version of each reply that
+ * is showing, and nothing of the record, the prompts or the settings.
+ */
+export function sessionStory(db: DB, sessionId: string): { title: string; world: string; markdown: string } {
+  const session = getSession(db, sessionId);
+  const world = getWorld(db, session.worldId);
+  const player = world.playerId ? loadEntities(db, world.id).get(world.playerId)?.name : undefined;
+  const messages = listMessages(db, sessionId).filter((m) => m.content.trim());
+  const first = messages[0]?.createdAt ?? session.createdAt;
+  const last = messages.at(-1)?.createdAt ?? session.createdAt;
+  const days = DAY.format(new Date(first)) === DAY.format(new Date(last)) ? DAY.format(new Date(first)) : `${DAY.format(new Date(first))} to ${DAY.format(new Date(last))}`;
+  const parts: string[] = [`# ${plain(session.title) || "Untitled"}`, `*${plain(world.name)}* \u00b7 ${days}`, "---"];
+  for (const m of messages) {
+    if (m.role === "user") {
+      const lines = plain(m.content).split("\n");
+      // The name goes on the first line of the turn; the rest follows inside the same quotation.
+      parts.push(lines.map((line, i) => `> ${i === 0 ? `**${player ?? "You"}:** ` : ""}${line}`.trimEnd()).join("\n"));
+    } else parts.push(plain(m.content));
+  }
+  if (messages.length === 0) parts.push("*Nothing has been written in this session yet.*");
+  return { title: session.title, world: world.name, markdown: `${parts.join("\n\n")}\n` };
 }
 
 /**

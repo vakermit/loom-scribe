@@ -120,6 +120,7 @@ On a world's sessions page:
 
 - **Open** and **Rename** do what they say. **New session** adds an empty one.
 - **Export** downloads one session's text as a `.session.loomscribe.json` file: its messages, name and running summary. **Import a session file** adds such a file to this world as a new session. Only the text comes across. What that story changed in its own world's record is not replayed, because the two worlds need not hold the same characters and places.
+- **Save as story** downloads the session as a Markdown file (`.md`) to read or pass on: a title, the world's name and the dates, then the story, with your turns set apart as quotations under your character's name and the narration as prose. It holds the text as it stands, with the version of each reply that is showing. Nothing of the record, the secrets, the prompts or the settings is in it. It cannot be imported back; use **Export** for that.
 - **Reset** empties the session and takes back what it changed in the record. Other sessions are left alone.
 - **Delete** removes the session and takes back what it changed in the record.
 

@@ -107,6 +107,7 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `DELETE /api/sessions/:id` | | `{ ok: true }`. Takes back what the session changed in the record. An automatic checkpoint is saved first. |
 | `POST /api/sessions/:id/reset` | `{}` | `{ session, messages }`. Empties the session and takes back what it changed. An opening passage is kept. An automatic checkpoint is saved first. |
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
+| `GET /api/sessions/:id/story` | | The session as a Markdown file to read: narration as prose, the player's turns as quotations under their character's name |
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `PATCH /api/messages/:id` | `{ content }` | `{ session, messages }`. Rewrites a message in place. A player's line only changes. The newest reply is read for changes again and the new reading replaces the old; an older reply keeps its changes and anything newly read is left pending. Reading takes a few seconds. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |

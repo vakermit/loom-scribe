@@ -19,6 +19,7 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 - **Takes types of your own.** Factions, ships, spells, house rules: define a type with its fields on the World tab, and the narrator is shown its entries and the reader keeps them up to date like any other.
 - **Remembers long stories.** When a session outgrows the model's context, the oldest messages are folded into a running summary you can read and correct. When you bring up something from back then, the passages it came from are put in front of the narrator again, word for word.
 - **Lets you go back.** Save a checkpoint before a risky scene and load it later. The state you leave is saved too, so a load can be undone.
+- **Hands you the story.** Any session saves as a Markdown file that reads as prose, with none of the machinery in it.
 - **Lets you try both ways.** Branch a second world from any save, or from where you stand, and play each on by itself.
 - **Imports character cards.** SillyTavern cards (PNG or JSON) become a character and lore entries, and every greeting on the card becomes an opening that a new session can start from. A PNG card's picture becomes the character's portrait. SillyTavern World Info files and other lorebooks come in as lore.
 - **Stays on your machine.** The server listens on localhost only and refuses requests from other sites. Worlds and chat history live in a local SQLite file that git ignores.

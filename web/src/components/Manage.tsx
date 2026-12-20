@@ -321,6 +321,9 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
                     <a className="link-btn" href={api.sessionExportUrl(session.id)} download>
                       Export
                     </a>
+                    <a className="link-btn" href={api.sessionStoryUrl(session.id)} download title="A Markdown file of the story, to read or share">
+                      Save as story
+                    </a>
                     <button
                       type="button"
                       className="link-btn"
