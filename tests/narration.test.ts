@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { cutPlayerSpeech, narratedTense, onlyPronoun, playerSpeaksAt, playerStops, pronounOf, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { cutPlayerSpeech, holdsBack, narratedTense, onlyPronoun, playerSpeaksAt, playerStops, pronounOf, repeats, trimPrompting, trimToSentence } from "../src/server/chat.ts";
 import { assembleContext, stripEcho } from "../src/server/context.ts";
 import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
@@ -307,6 +307,20 @@ describe("a reply that repeats the last one", () => {
     expect(messages.map((m: any) => m.content)).toEqual(["I wait.", first, "I wait longer.", "Ilse came in out of the rain."]);
   });
 
+  test("a reply that repeats one from a few turns back is caught as well", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    t.provider.narration.push(first, "Ilse came in out of the rain.", "The kettle boiled.", first, "Mara stood up at last.");
+    for (const text of ["I look at her.", "I look at Ilse.", "I look at the kettle."]) await t.turn(`/api/sessions/${sessionId}/turn`, { text });
+    expect(t.provider.streamCalls).toHaveLength(3);
+    const events = await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I look at Mara again." });
+    expect(events.map((e) => e.type)).toContain("restart");
+    expect(t.provider.streamCalls[4]!.messages.at(-1)!.content).toContain("[Your reply repeated one you gave a few turns ago.");
+    expect((await t.json("GET", `/api/sessions/${sessionId}`)).messages.at(-1).content).toBe("Mara stood up at last.");
+  });
+
   test("is kept if the second try repeats as well: one retry, never a loop", async () => {
     const t = testApp();
     await t.json("PUT", "/api/settings", { chatModel: "test-model" });
@@ -426,6 +440,48 @@ describe("what is not news", () => {
       change({ op: "add", entity: "The dark night", field: "developments", value: "Mara admits she put the lamp out herself.", evidence: "she had put the lamp out herself" }),
     ]);
     expect(r.events).toHaveLength(1);
+  });
+});
+
+describe("a player who holds back", () => {
+  const ask = "left the next move to the others";
+  type App = Awaited<ReturnType<typeof sampleApp>>;
+  const lastUser = (t: App, call: number) => t.provider.streamCalls[call]!.messages.at(-1)!.content;
+  const play = async (t: App, texts: string[]) => {
+    for (const [i, text] of texts.entries()) {
+      t.provider.narration.push(`Mara did thing number ${t.provider.streamCalls.length + i + 1}.`);
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text });
+    }
+  };
+
+  test("what counts as holding back", () => {
+    for (const text of ["I wait.", "I say nothing.", "I nod and let her go on.", "I watch her.", "...", "I shrug", "I sit down across from her and wait."]) expect(holdsBack(text)).toBe(true);
+    for (const text of [
+      "I get up and try the lamp room door.",
+      '"Go on," I say.',
+      "I wait. What is she hiding?",
+      "I wait by the door until the tide turns and then I row back to the mainland and report all of it to the board.",
+      "I take the key.",
+    ])
+      expect(holdsBack(text)).toBe(false);
+  });
+
+  test("another character is asked to make the next move, every other turn at most", async () => {
+    const t = await sampleApp();
+    await play(t, ["I wait.", "I say nothing.", "I watch her.", "I take the key.", "I nod."]);
+    expect([0, 1, 2, 3, 4].map((i) => lastUser(t, i).includes(ask))).toEqual([true, false, true, false, true]);
+    expect(lastUser(t, 0)).toContain("[Tom Arden held back and left the next move to the others. In this reply, have one of them take it:");
+    expect(lastUser(t, 0)).toContain("Keep to the past tense.");
+    const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.debug.nudgeKind)).toEqual(["lead", undefined, "lead", undefined, "lead"]);
+    expect(messages.some((m: any) => m.content.includes(ask))).toBe(false);
+  });
+
+  test("not when the world turns pacing off", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { nudge: false } });
+    await play(t, ["I wait."]);
+    expect(lastUser(t, 0)).not.toContain(ask);
   });
 });
 

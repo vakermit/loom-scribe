@@ -341,7 +341,11 @@ export function DebugPanel({
         {debug.nudged && (
           <>
             <dt>Pacing</dt>
-            <dd>You had asked three questions in a row, so this turn asked the narrator to let something give.</dd>
+            <dd>
+              {debug.nudgeKind === "lead"
+                ? "Your message held back, so this turn asked the narrator to have another character make the next move."
+                : "You had asked three questions in a row, so this turn asked the narrator to let something give."}
+            </dd>
           </>
         )}
         {debug.summarized && (

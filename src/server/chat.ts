@@ -141,6 +141,28 @@ export function pressing(messages: Message[]): boolean {
   return asked.length === 3 && asked.every((m) => m.content.includes("?"));
 }
 
+const HOLDING =
+  /\b(wait(s|ed|ing)?|watch(es|ed|ing)?|listen(s|ed|ing)?|nod(s|ded|ding)?|shrug(s|ged|ging)?|(say|says|said|saying) nothing|(stay|stays|keep|keeps|remain|remains) (silent|quiet|still)|let (her|him|them) (go on|talk|speak|finish|continue)|go on|continue)\b/i;
+
+/**
+ * A message that leaves the next move to someone else: a few words of waiting, watching or nodding, with nothing said
+ * aloud and nothing asked. English only. "I try the lamp room door" is short too, but it is a move of the player's own.
+ */
+export function holdsBack(text: string): boolean {
+  const t = text.trim();
+  if (/[?"\u201c\u201d]/.test(t)) return false;
+  const words = t.split(/\s+/).filter(Boolean);
+  if (words.length > 12) return false;
+  return HOLDING.test(t) || !/[\p{L}]/u.test(t);
+}
+
+/** The player's newest message holds back, and the reply before it was not already asked to move the story. */
+export function passive(messages: Message[]): boolean {
+  if (messages.filter((m) => m.role === "assistant").slice(-1).some((m) => m.debug?.nudged)) return false;
+  const last = messages.findLast((m) => m.role === "user");
+  return last !== undefined && holdsBack(last.content);
+}
+
 const SPEECH_VERBS =
   "said|says|asked|asks|replied|replies|answered|answers|pressed|presses|began|begins|continued|continues|went on|goes on|murmured|murmurs|whispered|whispers|added|adds|called|calls|told|tells|muttered|mutters|insisted|insists|repeated|repeats|demanded|demands|countered|counters|ventured|ventures|prompted|prompts|urged|urges|agreed|agrees|admitted|admits|remarked|remarks|observed|observes|interrupted|interrupts|snapped|snaps|sighed|sighs|shouted|shouts|cried|cries|spoke|speaks|offered|offers|suggested|suggests|persisted|persists|echoed|echoes";
 
@@ -311,7 +333,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   // Whoever could be meant by a bare "he" or "she": the characters in the scene, and any other the reply names.
   const cast = [...entities.values()].filter((e) => e.type === "character");
   const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
-  const nudge = world.settings.nudge && pressing(stored);
+  const nudge = !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
   const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [] };
@@ -329,13 +351,15 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     }
   }
   const debug = ctx.debug;
-  if (nudge) debug.nudged = true;
+  if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
   let reply = yield* narrate(ctx.messages);
-  // A small model now and then hands back its previous reply word for word. It gets one more try, told what went wrong.
-  const previous = history.findLast((m) => m.role === "assistant")?.content;
-  if (reply && previous && !signal?.aborted && repeats(reply, previous)) {
+  // A small model now and then hands back a reply it has already given, word for word: most often the one before, and
+  // in a scene that stands still one from a few turns back. It gets one more try, told what went wrong.
+  const given = history.filter((m) => m.role === "assistant").map((m) => m.content);
+  const repeated = reply && !signal?.aborted ? given.slice(-6).findLastIndex((p) => repeats(reply, p)) : -1;
+  if (repeated >= 0) {
     yield { type: "restart" };
-    const nudge = "[Your reply repeated the one before it. Write what happens next instead.]";
+    const nudge = `[Your reply repeated ${repeated === Math.min(given.length, 6) - 1 ? "the one before it" : "one you gave a few turns ago"}. Write what happens next instead.]`;
     const again = ctx.messages.map((m, i) => (i === ctx.messages.length - 1 ? { ...m, content: `${m.content}\n\n${nudge}` } : m));
     reply = (yield* narrate(again)) || reply;
   }

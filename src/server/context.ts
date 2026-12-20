@@ -95,8 +95,11 @@ export function styleTense(style: string): "past" | "present" | undefined {
  * What the narrator is told when the player has asked three questions running. It is worded without present-tense
  * verbs, because a small model tends to narrate in the tense it is addressed in.
  */
-export function nudgeText(style: string, player?: string): string {
+export function nudgeText(style: string, player?: string, kind: "press" | "lead" = "press"): string {
   const tense = /past tense/i.test(style) ? " Keep to the past tense." : "";
+  // The player held back: someone else has to move the scene, or it stands still with them.
+  if (kind === "lead")
+    return `[${player || "The player"} held back and left the next move to the others. In this reply, have one of them take it: do or say something of their own accord, for what they wanted. ${player || "The player"}'s own part stayed unwritten.${tense}]`;
   return `[Three questions in a row from ${player || "the player"}. In this reply, make something give: have a character let go of part of what they were hiding, say what they had held back, or act on what they wanted.${tense}]`;
 }
 
@@ -144,8 +147,8 @@ export function assembleContext(input: {
   corrections: string[];
   /** The session's running summary of messages that are no longer in `history`. */
   summary?: string;
-  /** The player has pressed three times running: ask, in this turn only, for something to give. */
-  nudge?: boolean;
+  /** A one-turn request to move the story: "press" after three questions running, "lead" when the player held back. `true` means "press". */
+  nudge?: boolean | "press" | "lead";
   /** Passages from earlier in the session, already chosen, to show word for word. */
   recalled?: string[];
 }): AssembledContext {
@@ -260,7 +263,7 @@ export function assembleContext(input: {
   const systemTokens = estimateTokens(system);
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
-  const push = input.nudge ? nudgeText(world.style, who) : "";
+  const push = input.nudge ? nudgeText(world.style, who, input.nudge === "lead" ? "lead" : "press") : "";
   // The player usually writes "I sit down…": first person, present tense. About one first reply in five followed that
   // into the present tense (16 of 80), whatever the style line at the head of the note said. Naming the tense again as
   // the very last words did nothing on its own; naming it with a verb in each form brought it down to 2 of 40.

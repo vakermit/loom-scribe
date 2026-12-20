@@ -136,7 +136,7 @@ export interface WorldSettings {
   customTypes: Record<string, EntityTypeDef>;
   /** Bring back earlier passages that share uncommon words with the newest message, once they are no longer sent. */
   recall: boolean;
-  /** Ask the narrator to let something give when the player has asked a question three messages running. */
+  /** Ask the narrator, for one turn, to move the story: when the player has asked a question three messages running, or holds back. */
   nudge: boolean;
 }
 
@@ -214,6 +214,8 @@ export interface TurnDebug {
   recalled?: { text: string; score: number }[];
   /** This turn carried the request to let something give, because the player had asked three questions running. */
   nudged?: boolean;
+  /** Why: three questions running ("press"), or a message that held back ("lead"). */
+  nudgeKind?: "press" | "lead";
   /** Present when this turn folded older messages into the session summary. */
   summarized?: { messages: number; ms: number; error?: string };
 }

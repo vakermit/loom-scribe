@@ -292,7 +292,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                   checked={worldSettings.nudge}
                   onChange={(e) => setWorldSettings({ ...worldSettings, nudge: e.target.checked })}
                 />
-                <span>Ask the narrator to let something give when you have asked three questions in a row</span>
+                <span>Keep the story moving: ask for something to give after three questions in a row, and for another character to make the next move when you hold back</span>
               </label>
               <div className="editor-actions">
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={saveWorld}>
