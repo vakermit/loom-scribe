@@ -70,7 +70,14 @@ function sse(req: Request, run: (signal: AbortSignal) => AsyncGenerator<TurnEven
         }
       }, 5000);
       try {
-        for await (const event of run(abort.signal)) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        for await (const event of run(abort.signal)) {
+          try {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          } catch {
+            // The browser has gone. The turn is told to stop and left to finish, so that what was written is still saved.
+            abort.abort();
+          }
+        }
       } catch (err) {
         if (!abort.signal.aborted) {
           const message = err instanceof Error ? err.message : String(err);

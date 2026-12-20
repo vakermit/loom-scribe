@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { change, sampleApp } from "./helpers.ts";
+import { estimateTokens } from "../src/server/util.ts";
+import { change, pngWithText, sampleApp } from "./helpers.ts";
 
 const moodOf = async (t: Awaited<ReturnType<typeof sampleApp>>) =>
   (await t.json("GET", `/api/worlds/${t.worldId}`)).entities.find((e: any) => e.name === "Mara Venn").data.mood;
@@ -145,5 +146,91 @@ describe("character cards", () => {
     const bad = await t.call("POST", `/api/worlds/${empty.world.id}/cards`, { nothing: "here" });
     expect(bad.status).toBe(400);
     expect(((await bad.json()) as any).error).toBe("The card has no character name.");
+  });
+});
+
+describe("summaries under strain", () => {
+  const long = (n: number) => `Reply ${n}. ${"The tide ran on past the rock and nobody spoke. ".repeat(14)}`;
+
+  test("a failing summarizer does not fail the turn", async () => {
+    const t = await sampleApp();
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength: 2000, replyReserve: 200, extraction: "off" } });
+    t.provider.summaryError = "Model server answered 500: out of memory";
+    let summarized: any;
+    let last: any;
+    for (let n = 1; !summarized && n <= 12; n++) {
+      t.provider.narration = [long(n)];
+      const events = await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `Turn ${n}: I wait.` });
+      last = events.at(-1);
+      summarized = (events.find((e) => e.type === "changes") as any)?.debug.summarized;
+      expect(last).toEqual({ type: "done" });
+    }
+    expect(summarized).toMatchObject({ messages: 0, error: "Model server answered 500: out of memory" });
+    const { session, messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(session.summary).toBe("");
+    expect(session.summaryThrough).toBeNull();
+    expect(messages.at(-1).debug.summarized.error).toContain("out of memory");
+  });
+
+  test("with a summary in place, system prompt, sent history and reply reserve still fit the context", async () => {
+    const t = await sampleApp();
+    const contextLength = 2000;
+    const replyReserve = 200;
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength, replyReserve, extraction: "off" } });
+    const summary = `Tom rowed out at slack water and Mara met him on the landing stage. ${"She would not say why the lamp was dark, and he wrote down everything. ".repeat(18)}`;
+    await t.json("PATCH", `/api/sessions/${t.sessionId}`, { summary });
+    t.provider.summaries = Array.from({ length: 10 }, () => summary);
+    for (let n = 1; n <= 10; n++) {
+      t.provider.narration = [long(n)];
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `Turn ${n}: I wait.` });
+    }
+    expect(t.provider.chatCalls.length).toBeGreaterThan(0); // the summary was refolded along the way
+    for (const call of t.provider.streamCalls) {
+      const [system, ...history] = call.messages;
+      expect(system!.content).toContain("# The story so far\nTom rowed out");
+      const used = estimateTokens(system!.content) + history.reduce((n, m) => n + estimateTokens(m.content) + 4, 0) + replyReserve;
+      expect(used).toBeLessThanOrEqual(contextLength);
+    }
+  });
+});
+
+describe("character cards, more", () => {
+  const card = {
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: {
+      name: "Old Fenn",
+      description: "{{char}} is the ferryman who rows {{user}} out to the rock.",
+      personality: "gruff, superstitious, kind underneath",
+      first_mes: "{{char}} spat over the side.",
+    },
+  };
+
+  test("a card's character arrives through the event log and undoing its create removes it", async () => {
+    const t = await sampleApp();
+    await t.json("POST", `/api/worlds/${t.worldId}/cards`, card);
+    const log = await t.json("GET", `/api/worlds/${t.worldId}/events?limit=500`);
+    const created = log.find((e: any) => e.summary === "New character: Old Fenn");
+    expect(created).toMatchObject({ source: "seed", status: "applied" });
+    expect(created.change).toMatchObject({ op: "create", type: "character", name: "Old Fenn" });
+    const after = await t.json("POST", `/api/events/${created.id}/undo`);
+    expect(after.entities.some((e: any) => e.name === "Old Fenn")).toBe(false);
+  });
+
+  test("a PNG card posted as raw bytes makes the same character as the JSON card", async () => {
+    const fromJson = await sampleApp();
+    const fromPng = await sampleApp();
+    const a = await fromJson.json("POST", `/api/worlds/${fromJson.worldId}/cards`, card);
+    const bytes = pngWithText({ chara: Buffer.from(JSON.stringify(card), "utf8").toString("base64") });
+    const res = await fromPng.send("POST", `/api/worlds/${fromPng.worldId}/cards`, bytes, { "content-type": "image/png" });
+    expect(res.status).toBe(200);
+    const b = (await res.json()) as any;
+    const fenn = (view: any) => {
+      const { id: _id, worldId: _w, ...rest } = view.entities.find((e: any) => e.name === "Old Fenn");
+      return rest;
+    };
+    expect(fenn(b)).toEqual(fenn(a));
+    expect(fenn(b).data.description).toBe("Old Fenn is the ferryman who rows Tom Arden out to the rock.");
+    expect(b.card).toEqual(a.card);
   });
 });

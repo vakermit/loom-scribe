@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { openDb } from "../src/server/db.ts";
-import { loadEntities, recordEvents, retractMessageEvents, transitionEvent } from "../src/server/events.ts";
+import { type EntityMap, loadEntities, rebuild, recordEvents, retractMessageEvents, transitionEvent } from "../src/server/events.ts";
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
 import { seedChanges } from "../src/server/seed.ts";
 import { createWorld } from "../src/server/store.ts";
@@ -84,5 +84,63 @@ describe("event log", () => {
     expect(named("Mara Venn").data.mood).toBe("wary");
     expect(named("Mara Venn").data.outfit).toBe("a man's wool jersey and sea boots");
     expect(named("The dark night").data.developments).toEqual(["A date was found"]);
+  });
+});
+
+describe("replay", () => {
+  const sorted = (m: EntityMap) => [...m.values()].sort((a, b) => a.id.localeCompare(b.id));
+
+  test("rebuilding from the log gives exactly the live projection after creates, sets, undos and an accepted change", () => {
+    const { db, worldId, named } = seeded();
+    const mara = named("Mara Venn").id;
+    const tom = named("Tom Arden").id;
+    const [moodEv] = recordEvents(db, worldId, template, [
+      { source: "extraction", change: { op: "set", entityId: mara, field: "mood", value: "furious" } },
+      { source: "user", change: { op: "create", entityId: "pell00000001", type: "character", name: "Pell" } },
+      { source: "user", change: { op: "set", entityId: "pell00000001", field: "location", value: named("Landing Stage").id } },
+      { source: "user", change: { op: "set", entityId: mara, field: "appearance", key: "marks", value: "" } },
+      { source: "extraction", change: { op: "set", entityId: named("Brass Key").id, field: "holder", value: tom } },
+    ]);
+    const [pending] = recordEvents(db, worldId, template, [
+      { source: "extraction", status: "pending", risk: "high", change: { op: "set", entityId: mara, field: "status", value: "unconscious" } },
+    ]);
+    transitionEvent(db, template, moodEv!.id, "undo");
+    // Applied while the earlier change still waits, so acceptance replays it out of arrival order.
+    recordEvents(db, worldId, template, [
+      { source: "extraction", change: { op: "add", entityId: named("The dark night").id, field: "developments", value: "A date was found" } },
+      { source: "user", change: { op: "set", entityId: mara, field: "relationships", key: "pell00000001", value: "wary of the boy" } },
+    ]);
+    transitionEvent(db, template, pending!.id, "accept");
+    // Incremental changes after the last full replay, so the live table is not itself a rebuild.
+    recordEvents(db, worldId, template, [
+      { source: "extraction", change: { op: "set", entityId: named("Brass Key").id, field: "location", value: named("Lamp Room").id } },
+      { source: "user", change: { op: "delete", entityId: named("Keeper's Log").id } },
+      { source: "extraction", change: { op: "set", entityId: mara, field: "mood", value: "calm" } },
+    ]);
+
+    const live = loadEntities(db, worldId);
+    expect(live.get(mara)!.data.status).toBe("unconscious");
+    expect(live.get(mara)!.data.mood).toBe("calm");
+    expect(live.get(named("Brass Key").id)!.data).not.toHaveProperty("holder");
+    expect(sorted(rebuild(db, worldId, template))).toEqual(sorted(live));
+    expect(sorted(loadEntities(db, worldId))).toEqual(sorted(live));
+  });
+
+  test("after a create is undone, later events on that entity replay without error and it stays gone", () => {
+    const { db, worldId, named } = seeded();
+    const [created] = recordEvents(db, worldId, template, [
+      { source: "extraction", change: { op: "create", entityId: "chart0000001", type: "item", name: "Sea Chart" } },
+    ]);
+    transitionEvent(db, template, created!.id, "undo");
+    const later = recordEvents(db, worldId, template, [
+      { source: "extraction", change: { op: "set", entityId: "chart0000001", field: "holder", value: named("Tom Arden").id } },
+      { source: "user", change: { op: "add", entityId: "chart0000001", field: "developments", value: "x" } },
+      { source: "user", change: { op: "delete", entityId: "chart0000001" } },
+    ]);
+    expect(later.map((e) => e.summary)).toEqual(["Change to a removed entity", "Change to a removed entity", "Change to a removed entity"]);
+    expect(named("Sea Chart")).toBeUndefined();
+    expect(() => rebuild(db, worldId, template)).not.toThrow();
+    expect(named("Sea Chart")).toBeUndefined();
+    expect(loadEntities(db, worldId).size).toBe(SAMPLE_WORLD.entities.length);
   });
 });

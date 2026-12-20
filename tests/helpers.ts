@@ -21,8 +21,15 @@ export function checklist(script: Script): Record<string, unknown[]> {
 export class ScriptedProvider implements Provider {
   id = "scripted";
   narration: string[] = [];
+  /** Each entry is a script for `checklist()`, or a raw string sent back exactly as the model's answer. */
   extraction: unknown[] = [];
   summaries: string[] = [];
+  /** When set, every summary call fails with this message. */
+  summaryError?: string;
+  /** Milliseconds to wait before each streamed piece, so a test can stop the reply part-way. */
+  streamDelayMs = 0;
+  /** When set, `forward` answers with this instead of a canned JSON reply. */
+  forwardResponse?: (path: string, body: any) => Response;
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
@@ -33,17 +40,28 @@ export class ScriptedProvider implements Provider {
 
   async chat(req: ChatRequest): Promise<string> {
     this.chatCalls.push(req);
-    if (req.messages[0]?.content.startsWith("You keep the running summary")) return this.summaries.shift() ?? "Earlier, things happened.";
-    return JSON.stringify(checklist((this.extraction.shift() ?? {}) as Script));
+    if (req.messages[0]?.content.startsWith("You keep the running summary")) {
+      if (this.summaryError) throw new Error(this.summaryError);
+      return this.summaries.shift() ?? "Earlier, things happened.";
+    }
+    const next = this.extraction.shift() ?? {};
+    return typeof next === "string" ? next : JSON.stringify(checklist(next as Script));
   }
 
-  async *chatStream(req: ChatRequest): AsyncGenerator<string> {
+  async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {
     this.streamCalls.push(req);
-    for (const piece of (this.narration.shift() ?? "Nothing happened.").split(/(?<= )/)) yield piece;
+    for (const piece of (this.narration.shift() ?? "Nothing happened.").split(/(?<= )/)) {
+      if (this.streamDelayMs > 0) await Bun.sleep(this.streamDelayMs);
+      // A real server's stream errors once the request is aborted.
+      if (signal?.aborted) throw new DOMException("The operation was aborted.", "AbortError");
+      yield piece;
+    }
   }
 
   async forward(path: string, init: { method: string; body?: string }): Promise<Response> {
-    this.forwarded.push({ path, body: init.body ? JSON.parse(init.body) : undefined });
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    this.forwarded.push({ path, body });
+    if (this.forwardResponse) return this.forwardResponse(path, body);
     return Response.json({ choices: [{ message: { role: "assistant", content: this.narration.shift() ?? "Nothing happened." } }] });
   }
 }
@@ -60,6 +78,9 @@ export function testApp() {
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
+  /** Sends a body as-is (bytes, text), optionally with an abort signal. */
+  const send = (method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}, signal?: AbortSignal) =>
+    app(new Request(`http://localhost:4747${path}`, { method, headers: { host: "localhost:4747", ...headers }, body, signal }));
   const json = async (method: string, path: string, body?: unknown) => {
     const res = await call(method, path, body);
     const data = (await res.json()) as any;
@@ -73,7 +94,28 @@ export function testApp() {
       .filter((l) => l.startsWith("data: "))
       .map((l) => JSON.parse(l.slice(6)) as TurnEvent);
   };
-  return { db, provider, call, json, turn };
+  return { db, provider, call, send, json, turn };
+}
+
+const enc = new TextEncoder();
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  new DataView(out.buffer).setUint32(0, data.length);
+  out.set(enc.encode(type), 4);
+  out.set(data, 8);
+  return out; // CRC left as zeros
+}
+
+/** A minimal PNG carrying the given tEXt chunks, the way character cards are shipped. */
+export function pngWithText(text: Record<string, string>): Uint8Array<ArrayBuffer> {
+  const parts = [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk("IHDR", new Uint8Array(13))];
+  for (const [key, value] of Object.entries(text)) parts.push(pngChunk("tEXt", enc.encode(`${key}\0${value}`)));
+  parts.push(pngChunk("IEND", new Uint8Array(0)));
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let pos = 0;
+  for (const p of parts) (out.set(p, pos), (pos += p.length));
+  return out;
 }
 
 /** A sample world with a chat model chosen, ready for turns. */

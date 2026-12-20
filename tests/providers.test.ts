@@ -1,0 +1,128 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { sampleWorld } from "../src/bench/run.ts";
+import { runExtraction } from "../src/server/extract.ts";
+import { createProvider, listProviders, registerProvider } from "../src/server/providers/index.ts";
+import type { Provider } from "../src/server/providers/types.ts";
+import { getTemplate } from "../src/server/templates.ts";
+import { HttpError } from "../src/server/util.ts";
+import { change, checklist } from "./helpers.ts";
+
+type Handler = (req: Request, url: URL) => Response | Promise<Response>;
+const servers: { stop(force?: boolean): unknown }[] = [];
+afterEach(() => {
+  for (const s of servers.splice(0)) s.stop(true);
+});
+
+/** A stand-in model server on a free loopback port. */
+function fakeServer(handler: Handler) {
+  const seen: { path: string; body: any }[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const url = new URL(req.url);
+      const text = req.method === "POST" ? await req.text() : "";
+      seen.push({ path: url.pathname, body: text ? JSON.parse(text) : undefined });
+      return handler(new Request(req.url, { method: req.method, headers: req.headers, body: text || undefined }), url);
+    },
+  });
+  servers.push(server);
+  return { baseUrl: `http://127.0.0.1:${server.port}/v1`, seen };
+}
+
+describe("providers", () => {
+  test("LM Studio's model list comes from its own API, with each model's loaded state", async () => {
+    const { baseUrl, seen } = fakeServer((_req, url) =>
+      url.pathname === "/api/v0/models"
+        ? Response.json({
+            data: [
+              { id: "qwen-7b", type: "llm", state: "loaded", max_context_length: 32768, loaded_context_length: 8192 },
+              { id: "llama-3b", type: "llm", state: "not-loaded", max_context_length: 131072 },
+            ],
+          })
+        : new Response("nope", { status: 404 }),
+    );
+    const models = await createProvider("lmstudio", { baseUrl, apiKey: "" }).listModels();
+    expect(models).toEqual([
+      { id: "qwen-7b", kind: "llm", loaded: true, contextLength: 8192 },
+      { id: "llama-3b", kind: "llm", loaded: false, contextLength: 131072 },
+    ]);
+    expect(seen.map((s) => s.path)).toEqual(["/api/v0/models"]);
+  });
+
+  test("without LM Studio's API the standard /v1/models list is used", async () => {
+    const { baseUrl, seen } = fakeServer((_req, url) =>
+      url.pathname === "/v1/models" ? Response.json({ data: [{ id: "plain-model" }] }) : new Response("not found", { status: 404 }),
+    );
+    expect(await createProvider("lmstudio", { baseUrl, apiKey: "" }).listModels()).toEqual([{ id: "plain-model" }]);
+    expect(seen.map((s) => s.path)).toEqual(["/api/v0/models", "/v1/models"]);
+    expect(await createProvider("openai-compatible", { baseUrl, apiKey: "" }).listModels()).toEqual([{ id: "plain-model" }]);
+  });
+
+  test("a server that rejects response_format gets one plain retry and the changes still come through", async () => {
+    const answer = checklist({ changes: [change({ entity: "Mara Venn", field: "mood", value: "amused", evidence: "Mara laughed" })] });
+    const { baseUrl, seen } = fakeServer(async (req) => {
+      const body = (await req.json()) as any;
+      if (body.response_format) return new Response('{"error":"response_format is not supported"}', { status: 400 });
+      return Response.json({ choices: [{ message: { content: JSON.stringify(answer) } }] });
+    });
+    const { world, entities } = sampleWorld();
+    const result = await runExtraction({
+      provider: createProvider("openai-compatible", { baseUrl, apiKey: "" }),
+      model: "m",
+      world,
+      template: getTemplate("full-rpg"),
+      entities,
+      userText: "I tell a joke.",
+      replyText: "Mara laughed.",
+    });
+    expect(result.error).toBeUndefined();
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.body.response_format).toBeDefined();
+    expect(seen[1]!.body.response_format).toBeUndefined();
+    expect(seen[1]!.body.messages.at(-1).content).toStartWith("Answer with one JSON object and nothing else.");
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]!.change).toMatchObject({ op: "set", field: "mood", value: "amused" });
+  });
+
+  test("an unreachable model server is a 502 that names the base URL", async () => {
+    const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+    const baseUrl = `http://127.0.0.1:${probe.port}/v1`;
+    probe.stop(true);
+    const provider = createProvider("openai-compatible", { baseUrl, apiKey: "" });
+    for (const attempt of [() => provider.listModels(), () => provider.chat({ model: "m", messages: [] })]) {
+      const err = await attempt().then(
+        () => undefined,
+        (e) => e,
+      );
+      expect(err).toBeInstanceOf(HttpError);
+      expect((err as HttpError).status).toBe(502);
+      expect((err as HttpError).message).toContain(baseUrl);
+    }
+  });
+
+  test("a provider module added with registerProvider can be created by id", async () => {
+    const made: string[] = [];
+    registerProvider({
+      id: "test-only-backend",
+      label: "Test backend",
+      defaultBaseUrl: "http://127.0.0.1:1/v1",
+      create: (options): Provider => {
+        made.push(options.baseUrl);
+        return {
+          id: "test-only-backend",
+          listModels: async () => [{ id: "from-test-backend" }],
+          chat: async () => "",
+          chatStream: async function* () {},
+          forward: async () => new Response(""),
+        };
+      },
+    });
+    const p = createProvider("test-only-backend", { baseUrl: "http://127.0.0.1:2/v1", apiKey: "" });
+    expect(p.id).toBe("test-only-backend");
+    expect(await p.listModels()).toEqual([{ id: "from-test-backend" }]);
+    expect(made).toEqual(["http://127.0.0.1:2/v1"]);
+    expect(listProviders().some((x) => x.id === "test-only-backend")).toBe(true);
+    expect(() => createProvider("no-such-backend", { baseUrl: "", apiKey: "" })).toThrow("Unknown provider: no-such-backend");
+  });
+});

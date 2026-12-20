@@ -79,6 +79,8 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
       for await (const token of stream) {
         out += token;
         yield { type: "token", text: token };
+        // A model server that keeps sending after a stop is not waited on.
+        if (signal?.aborted) break;
       }
     } catch (err) {
       // Stopping mid-reply keeps what was written so far.

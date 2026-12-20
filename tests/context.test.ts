@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { World } from "../src/shared/types.ts";
 import { sampleWorld } from "../src/bench/run.ts";
 import { assembleContext } from "../src/server/context.ts";
+import { openDb } from "../src/server/db.ts";
+import { type EntityMap, applyChange, loadEntities, recordEvents } from "../src/server/events.ts";
+import { SAMPLE_WORLD } from "../src/server/sample.ts";
+import { seedChanges } from "../src/server/seed.ts";
+import { createWorld, getWorld, updateWorld } from "../src/server/store.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { estimateTokens } from "../src/server/util.ts";
 
@@ -62,5 +71,97 @@ describe("context assembly", () => {
     expect(messages.at(-1)!.content).toStartWith("Turn 39.");
     const total = messages.reduce((n, m) => n + estimateTokens(m.content), 0);
     expect(total).toBeLessThanOrEqual(4096 - 700);
+  });
+});
+
+describe("context: who gets described", () => {
+  const filler = (role: Turn["role"], n: number): Turn => ({ role, content: `Line ${n}. The kettle ticked on the range.` });
+
+  test("someone named in the last four messages is described; named only earlier, they are not", () => {
+    const named: Turn = { role: "user", content: "I ask whether Ilse has been out to the rock this week." };
+    const within = assemble([named, filler("assistant", 1), filler("user", 2), filler("assistant", 3)]);
+    expect(within.section("Mentioned: Ilse Brandt")!.included).toBe("full");
+    const older = assemble([named, filler("assistant", 1), filler("user", 2), filler("assistant", 3), filler("user", 4)]);
+    expect(older.section("Mentioned: Ilse Brandt")).toBeUndefined();
+    expect(older.system).not.toContain("Ilse Brandt (character)");
+  });
+
+  test("in the characters-narrative template, presence follows the in_scene flag", () => {
+    const narrative = getTemplate("characters-narrative");
+    const entities: EntityMap = new Map();
+    const changes = seedChanges(narrative, [
+      { type: "character", name: "Tom Arden", data: { description: "A surveyor.", in_scene: true } },
+      { type: "character", name: "Mara Venn", data: { description: "The keeper.", mood: "wary", in_scene: true } },
+      { type: "character", name: "Ilse Brandt", data: { description: "The harbour pilot.", mood: "cheerful", in_scene: false } },
+    ]);
+    for (const c of changes) applyChange(entities, "w", c, narrative);
+    const world: World = { ...sampleWorld().world, templateId: narrative.id, playerId: changes[0]!.entityId };
+    const run = (text: string) => {
+      const ctx = assembleContext({ world, template: narrative, entities, history: [{ role: "user", content: text }], corrections: [] });
+      return { system: ctx.messages[0]!.content, section: (t: string) => ctx.debug.sections.find((s) => s.title === t) };
+    };
+    const quiet = run("I look around.");
+    expect(quiet.section("Present: Mara Venn")!.included).toBe("full");
+    expect(quiet.system).toContain("### Mara Venn (character)");
+    expect(quiet.system).not.toContain("Ilse Brandt");
+    const named = run("I wonder where Ilse is.");
+    expect(named.section("Mentioned: Ilse Brandt")!.included).toBe("full");
+    expect(named.section("Present: Ilse Brandt")).toBeUndefined();
+  });
+
+  test("with 200 entities, loading them and assembling the context takes under 100 ms", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loom-perf-"));
+    const db = openDb(join(dir, "perf.db"));
+    try {
+      const w = createWorld(db, { name: "Big", templateId: template.id, premise: "A big harbour town." });
+      const places = Array.from({ length: 30 }, (_, i) => ({
+        type: "location",
+        name: `Quay ${i}`,
+        data: { description: `A stone quay, number ${i}, with bollards and nets drying.`, exits: [`Quay ${(i + 1) % 30}`] },
+      }));
+      const people = Array.from({ length: 100 }, (_, i) => ({
+        type: "character",
+        name: `Sailor${i} Holm`,
+        data: {
+          description: `A sailor who has worked the harbour for ${i} years.`,
+          appearance: { eyes: "blue", hair: "brown", build: "wiry" },
+          outfit: "a canvas smock",
+          mood: "tired",
+          status: "alive",
+          location: `Quay ${i % 30}`,
+          personality: ["steady", "quiet"],
+        },
+      }));
+      const things = Array.from({ length: 59 }, (_, i) => ({
+        type: "item",
+        name: `Crate ${i}`,
+        data: { description: `A crate stencilled ${i}.`, ...(i % 2 ? { holder: `Sailor${i} Holm` } : { location: `Quay ${i % 30}` }) },
+      }));
+      const specs = [...SAMPLE_WORLD.entities, ...places, ...people, ...things];
+      expect(specs).toHaveLength(200);
+      const changes = seedChanges(template, specs);
+      recordEvents(db, w.id, template, changes.map((change) => ({ change, source: "seed" as const })));
+      updateWorld(db, w.id, { playerId: changes.find((c) => c.name === "Tom Arden")!.entityId });
+      const world = getWorld(db, w.id);
+      const history: Turn[] = Array.from({ length: 30 }, (_, i) => ({
+        role: i % 2 === 0 ? "user" : "assistant",
+        content: `Turn ${i}. Sailor${i} Holm hauled Crate ${i} along Quay ${i % 30} while Mara watched. ${"The gulls wheeled. ".repeat(8)}`,
+      }));
+      const once = () => {
+        const started = performance.now();
+        const entities = loadEntities(db, w.id);
+        const ctx = assembleContext({ world, template, entities, history, corrections: [] });
+        const ms = performance.now() - started;
+        expect(entities.size).toBe(200);
+        expect(ctx.messages.length).toBeGreaterThan(1);
+        return ms;
+      };
+      once();
+      const runs = Array.from({ length: 9 }, once).sort((a, b) => a - b);
+      expect(runs[4]!).toBeLessThan(100);
+    } finally {
+      db.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
