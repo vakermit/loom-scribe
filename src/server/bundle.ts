@@ -44,13 +44,14 @@ function writeContents(db: DB, worldId: string, bundle: WorldBundle, idFor: (old
   for (const m of bundle.messages ?? []) {
     const sessionId = sessionIds.get(m.sessionId);
     if (!sessionId) continue;
-    db.query("INSERT INTO messages (id, session_id, role, content, debug, created_at) VALUES (?, ?, ?, ?, ?, ?)").run(
+    db.query("INSERT INTO messages (id, session_id, role, content, debug, created_at, versions) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
       messageIds.get(m.id)!,
       sessionId,
       m.role,
       m.content,
       m.debug ? JSON.stringify(m.debug) : null,
       m.createdAt,
+      Array.isArray(m.versions) && m.versions.length > 1 ? JSON.stringify({ list: m.versions, current: m.version ?? m.versions.length - 1 }) : null,
     );
   }
   for (const e of bundle.events ?? []) {

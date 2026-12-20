@@ -244,6 +244,15 @@ export function retractMessageEvents(db: DB, worldId: string, template: Template
   rebuild(db, worldId, template);
 }
 
+/**
+ * Withdraws what a message changed because its text is being replaced. Unlike an undo, there is nothing to redo: the
+ * words those changes were read from are gone, so they are set aside as rejected and stay in the log as history.
+ */
+export function supersedeMessageEvents(db: DB, worldId: string, template: Template, messageId: string): void {
+  db.query("UPDATE events SET status = 'rejected' WHERE message_id = ? AND status IN ('applied', 'pending', 'undone')").run(messageId);
+  rebuild(db, worldId, template);
+}
+
 export function listEvents(
   db: DB,
   where: { worldId?: string; messageIds?: string[]; status?: EventStatus; limit?: number },

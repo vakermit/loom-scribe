@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS messages (
   role TEXT NOT NULL,
   content TEXT NOT NULL,
   debug TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  -- Other versions of a reply, kept when it was regenerated: {"list":[{"content":…}],"current":n}. NULL when there is one.
+  versions TEXT
 );
 CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id, seq);
 
@@ -90,10 +92,17 @@ CREATE TABLE IF NOT EXISTS embeddings (
 );
 `;
 
+function ensureColumn(db: DB, table: string, column: string, declaration: string): void {
+  const have = db.query<{ name: string }, []>(`PRAGMA table_info(${table})`).all();
+  if (!have.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declaration}`);
+}
+
 export function openDb(path: string): DB {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true });
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  // Columns added since the first release. A database made by an older version gains them here, losing nothing.
+  ensureColumn(db, "messages", "versions", "TEXT");
   return db;
 }

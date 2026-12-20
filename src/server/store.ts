@@ -1,4 +1,4 @@
-import type { Message, Session, TurnDebug, World, WorldSettings } from "../shared/types.ts";
+import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -179,17 +179,27 @@ interface MessageRow {
   content: string;
   debug: string | null;
   created_at: string;
+  versions: string | null;
 }
 
-const toMessage = (r: MessageRow): Message => ({
-  id: r.id,
-  sessionId: r.session_id,
-  role: r.role,
-  content: r.content,
-  createdAt: r.created_at,
-  debug: r.debug ? JSON.parse(r.debug) : null,
-  events: [],
-});
+const toMessage = (r: MessageRow): Message => {
+  const kept = r.versions ? (JSON.parse(r.versions) as { list: MessageVersion[]; current: number }) : undefined;
+  return {
+    id: r.id,
+    sessionId: r.session_id,
+    role: r.role,
+    content: r.content,
+    createdAt: r.created_at,
+    debug: r.debug ? JSON.parse(r.debug) : null,
+    events: [],
+    ...(kept && kept.list.length > 1 ? { versions: kept.list, version: kept.current } : {}),
+  };
+};
+
+/** Stores every version of a reply and which one is shown. One version or none clears the column. */
+export function setVersions(db: DB, id: string, list: MessageVersion[], current: number): void {
+  db.query("UPDATE messages SET versions = ? WHERE id = ?").run(list.length > 1 ? JSON.stringify({ list, current }) : null, id);
+}
 
 export function addMessage(db: DB, sessionId: string, role: "user" | "assistant", content: string): Message {
   const id = newId();

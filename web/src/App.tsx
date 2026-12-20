@@ -214,6 +214,20 @@ export function App() {
     }
   };
 
+  /** Goes back (or forward) to another version of the newest reply. The server reads it for changes again, which takes a moment. */
+  const showVersion = async (index: number) => {
+    setError("");
+    setStream({ text: "", status: "Reading that version for changes", revisingId: null });
+    try {
+      setMessages((await api.showVersion(sessionId, index)).messages);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      await refresh();
+      setStream(null);
+    }
+  };
+
   const deleteLast = () =>
     void attempt(async () => {
       const next = await api.deleteLast(sessionId);
@@ -497,6 +511,7 @@ export function App() {
           onStop={() => abort.current?.abort()}
           onRegenerate={regenerate}
           onDeleteLast={deleteLast}
+          onVersion={(index) => void showVersion(index)}
           onEventAction={eventAction}
           summary={session?.summary ?? ""}
           summaryCount={summaryEnd >= 0 ? summaryEnd + 1 : null}

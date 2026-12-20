@@ -1,17 +1,19 @@
-import type { Entity, Message, TurnEvent, WorldEvent } from "../shared/types.ts";
+import type { Entity, Message, MessageVersion, Session, TurnDebug, TurnEvent, WorldEvent } from "../shared/types.ts";
 import { assembleContext, sceneOf, stripEcho, styleTense } from "./context.ts";
 import type { DB } from "./db.ts";
-import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
+import { loadEntities, recordEvents, retractMessageEvents, supersedeMessageEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
 import type { ChatMessage, Provider } from "./providers/types.ts";
 import {
   type ProviderConfig,
   addMessage,
   deleteMessage,
+  getMessage,
   getSession,
   getWorld,
   listMessages,
   setCorrections,
+  setVersions,
   updateMessage,
 } from "./store.ts";
 import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
@@ -283,8 +285,56 @@ export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?
   if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
   // An opening passage is not a reply to anything: asking for another must not cost the player the one they have.
   if (!listMessages(deps.db, sessionId).some((m) => m.role === "user")) throw new HttpError(400, "Nothing to regenerate");
+  // What was there is kept beside the new reply, so the player can go back to it.
+  const last = listMessages(deps.db, sessionId).at(-1);
+  const earlier: MessageVersion[] =
+    last?.role === "assistant" ? (last.versions ?? [{ content: last.content, ...(last.debug?.direction ? { direction: last.debug.direction } : {}) }]) : [];
   removeLastReply(deps.db, sessionId);
-  yield* generateReply(deps, sessionId, signal, options);
+  yield* generateReply(deps, sessionId, signal, options, earlier);
+}
+
+/** More than this many versions of one reply and the oldest is let go. */
+const MAX_VERSIONS = 8;
+
+/**
+ * Reads a reply for changes outside a turn: after the player went back to an earlier version of it, or edited it.
+ * With `hold`, nothing is applied and every change waits for review, which is right for a reply that is no longer
+ * the newest: the record has moved on since, and a change read out of old text would be laid over newer facts.
+ */
+async function readAgain(deps: TurnDeps, session: Session, message: { id: string; content: string }, hold: boolean, signal?: AbortSignal): Promise<void> {
+  const { db, provider, config } = deps;
+  const world = getWorld(db, session.worldId);
+  const template = templateOf(world);
+  supersedeMessageEvents(db, world.id, template, message.id);
+  if (world.settings.extraction !== "auto" || !config.chatModel) return;
+  const messages = listMessages(db, session.id);
+  const at = messages.findIndex((m) => m.id === message.id);
+  const userText = messages.slice(0, Math.max(at, 0)).findLast((m) => m.role === "user")?.content ?? "";
+  const model = config.extractModel || config.chatModel;
+  const result = await runExtraction({ provider, model, world, template, entities: loadEntities(db, world.id), userText, replyText: message.content, signal });
+  recordEvents(
+    db,
+    world.id,
+    template,
+    result.events.map((e) => ({ ...e, sessionId: session.id, messageId: message.id, ...(hold ? { status: "pending" as const } : {}) })),
+  );
+  if (!hold) setCorrections(db, session.id, result.clashes.map(correctionText));
+  const debug = getMessage(db, message.id).debug;
+  if (debug) updateMessage(db, message.id, { debug: { ...debug, extraction: { model, raw: result.raw, dropped: result.dropped, clashes: result.clashes, error: result.error, ms: result.ms } } });
+}
+
+/** Puts another version of the newest reply back in its place, and reads it for changes as if it had just been written. */
+export async function showVersion(deps: TurnDeps, sessionId: string, index: number, signal?: AbortSignal): Promise<void> {
+  const session = getSession(deps.db, sessionId);
+  const last = listMessages(deps.db, sessionId).at(-1);
+  if (last?.role !== "assistant" || !last.versions) throw new HttpError(400, "The newest reply has no other versions");
+  const chosen = Number.isInteger(index) ? last.versions[index] : undefined;
+  if (!chosen) throw new HttpError(400, "No such version");
+  if (index === last.version) return;
+  const { direction: _was, regenerated: _replaced, ...debug } = last.debug ?? ({} as TurnDebug);
+  updateMessage(deps.db, last.id, { content: chosen.content, ...(last.debug ? { debug: { ...debug, ...(chosen.direction ? { direction: chosen.direction } : {}) } as TurnDebug } : {}) });
+  setVersions(deps.db, last.id, last.versions, index);
+  await readAgain(deps, session, { id: last.id, content: chosen.content }, false, signal);
 }
 
 function removeLastReply(db: DB, sessionId: string): void {
@@ -304,7 +354,13 @@ export function deleteLastMessage(db: DB, sessionId: string): void {
   deleteMessage(db, last.id);
 }
 
-async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
+async function* generateReply(
+  deps: TurnDeps,
+  sessionId: string,
+  signal?: AbortSignal,
+  options: TurnOptions = {},
+  earlier: MessageVersion[] = [],
+): AsyncGenerator<TurnEvent> {
   const { db, provider, config } = deps;
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
@@ -411,7 +467,15 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     throw new HttpError(502, "The model returned an empty reply");
   }
   setCorrections(db, sessionId, []);
-  const message = addMessage(db, sessionId, "assistant", reply);
+  let message = addMessage(db, sessionId, "assistant", reply);
+  // A regenerated reply goes to the end of the versions that came before it.
+  const keepVersion = (text: string) => {
+    if (earlier.length === 0) return;
+    const list = [...earlier, { content: text, ...(direction ? { direction } : {}) }].slice(-MAX_VERSIONS);
+    setVersions(db, message.id, list, list.length - 1);
+    message = { ...message, versions: list, version: list.length - 1 };
+  };
+  keepVersion(reply);
   yield { type: "assistant", message };
 
   let events: WorldEvent[] = [];
@@ -432,6 +496,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
         debug.sections = retry.debug.sections;
         reply = second;
         updateMessage(db, message.id, { content: reply });
+        keepVersion(reply);
         yield { type: "assistant", message: { ...message, content: reply } };
         yield { type: "status", text: "Checking the revised reply" };
         result = await runExtraction({ ...extractor, replyText: reply });

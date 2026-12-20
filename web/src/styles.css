@@ -1472,3 +1472,23 @@ pre {
   font-style: italic;
   color: var(--text-faint);
 }
+
+/* Earlier and later versions of the newest reply */
+.versions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.versions .link-btn {
+  padding: 0 6px;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.versions .link-btn:disabled {
+  opacity: 0.35;
+}

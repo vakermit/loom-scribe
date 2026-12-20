@@ -224,6 +224,13 @@ export interface TurnDebug {
   summarized?: { messages: number; ms: number; error?: string };
 }
 
+/** One wording of a reply. Regenerate keeps the earlier ones so the player can go back. */
+export interface MessageVersion {
+  content: string;
+  /** The direction it was written under, if any. */
+  direction?: string;
+}
+
 export interface Message {
   id: string;
   sessionId: string;
@@ -232,6 +239,10 @@ export interface Message {
   createdAt: string;
   debug: TurnDebug | null;
   events: WorldEvent[];
+  /** Every version of this reply, oldest first, the one shown included. Absent when there has only been one. */
+  versions?: MessageVersion[];
+  /** Which of `versions` is shown, counted from 0. */
+  version?: number;
 }
 
 export interface AppSettings {

@@ -74,6 +74,8 @@ Set the context length back to match your model afterwards.
 
 Under the message box, **Direct the next reply** opens a one-line field for a word to the narrator: *Make her lose her temper. Bring Ilse in. A storm breaks outside.* It goes with your next message, or with **Regenerate** if you press that instead, and is then forgotten. It is not part of the story: the reply shows a small *You asked* line, and nothing else keeps it.
 
+**Regenerate** keeps what it replaces. Once the newest reply has been regenerated, arrows beside it step back and forward through its versions, up to eight. The one you leave showing is the one the story goes on from: its text is put in place and read for changes again, and what the other version had changed in the record is withdrawn. Once you send your next message the choice is made; older replies keep their versions in an export but can no longer be switched.
+
 On a 12B model, directions about what happens were followed in 16 of 18 replies. Directions about length were not: asked to keep it to two sentences, the replies got shorter and one in six obeyed. For length, change the world's style line instead.
 
 ## How well does my model read a story?

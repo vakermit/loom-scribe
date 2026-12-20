@@ -24,6 +24,8 @@ interface Props {
   onStop: () => void;
   onRegenerate: (options?: TurnOptions) => void;
   onDeleteLast: () => void;
+  /** Show another version of the newest reply, counted from 0. */
+  onVersion: (index: number) => void;
   onEventAction: OnEventAction;
   /** The session's running summary of messages the model no longer sees in full. */
   summary: string;
@@ -181,6 +183,25 @@ export function Chat(props: Props) {
                     <button type="button" className="link-btn" onClick={props.onDeleteLast}>
                       Delete last message
                     </button>
+                    {m.role === "assistant" && m.versions && m.versions.length > 1 && (
+                      <span className="versions">
+                        <button type="button" className="link-btn" aria-label="Earlier version" disabled={(m.version ?? 0) === 0} onClick={() => props.onVersion((m.version ?? 0) - 1)}>
+                          ‹
+                        </button>
+                        <span>
+                          Version {(m.version ?? 0) + 1} of {m.versions.length}
+                        </span>
+                        <button
+                          type="button"
+                          className="link-btn"
+                          aria-label="Later version"
+                          disabled={(m.version ?? 0) >= m.versions.length - 1}
+                          onClick={() => props.onVersion((m.version ?? 0) + 1)}
+                        >
+                          ›
+                        </button>
+                      </span>
+                    )}
                   </footer>
                 )}
               </article>
