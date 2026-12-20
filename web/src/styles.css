@@ -1538,3 +1538,44 @@ pre {
     display: none;
   }
 }
+
+/* Openings offered to an empty session */
+.openings {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.opening {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg-raised);
+}
+
+.opening-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+
+.opening-from {
+  color: var(--text-strong);
+}
+
+.opening-text {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+.opening-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}

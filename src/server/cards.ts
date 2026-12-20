@@ -11,6 +11,8 @@ export interface CardImport {
   entities: SeedSpec[];
   /** The card's opening message, with placeholders filled in. Empty string when the card has none. */
   greeting: string;
+  /** Every opening the card offers: its first message, then its alternate greetings. */
+  greetings: string[];
   /** The card's scenario text, offered to the user as a world premise. Empty string when absent. */
   scenario: string;
   /** Plain sentences telling the user what could not be carried over cleanly. */
@@ -211,8 +213,8 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
   if (reasons.length) notes.push(`Some character book entries were skipped: ${reasons.join(", ")}.`);
   if (constant) notes.push(`${constant} always-on character book ${constant === 1 ? "entry was" : "entries were"} given the character's name as keyword, so ${constant === 1 ? "it shows" : "they show"} whenever ${called} is mentioned.`);
 
-  const alternates = Array.isArray(card.alternate_greetings) ? card.alternate_greetings.filter((g) => str(g)).length : 0;
-  if (alternates) notes.push(`${alternates} alternate greeting${alternates === 1 ? " was" : "s were"} not imported.`);
+  const alternates = (Array.isArray(card.alternate_greetings) ? card.alternate_greetings : []).map((g) => fill(g)).filter(Boolean);
+  if (alternates.length) notes.push(`${alternates.length} alternate greeting${alternates.length === 1 ? " was" : "s were"} kept as ${alternates.length === 1 ? "an opening" : "openings"}: an empty session offers ${alternates.length === 1 ? "it" : "them"} to start from.`);
 
   const ignored = ["system_prompt", "post_history_instructions", "creator_notes"].filter((k) => str(card[k]));
   if (ignored.length) notes.push(`These card fields were ignored: ${ignored.join(", ")}.`);
@@ -224,5 +226,6 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
 
   notes.push("Cards are free prose, so appearance, outfit, mood and relationships were left for the story to fill in.");
 
-  return { name, entities, greeting: fill(card.first_mes), scenario: fill(card.scenario), notes };
+  const greeting = fill(card.first_mes);
+  return { name, entities, greeting, greetings: [greeting, ...alternates].filter(Boolean), scenario: fill(card.scenario), notes };
 }

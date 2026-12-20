@@ -98,6 +98,8 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
 | `POST /api/sessions/:id/turn` | `{ text, direction?, speaker? }` | An event stream. `direction` is a one-line request for this reply only ("make her angrier"); it is shown to the narrator and not kept. `speaker` is the id of the character who should answer; anything else is ignored. |
 | `POST /api/sessions/:id/regenerate` | `{ direction?, speaker? }` or nothing | An event stream. Replaces the newest reply, keeping the old one as a version of it. |
+| `POST /api/sessions/:id/opening` | `{ index }` | `{ session, messages }`. Starts an empty session from one of the world's openings (`world.settings.openings`, counted from 0). 409 when the session already has messages, 400 when there is no such opening. |
+| `DELETE /api/worlds/:id/openings/:index` | | A world view. Removes one opening. Openings are otherwise added by importing a card; a settings patch cannot change them. |
 | `POST /api/sessions/:id/version` | `{ index }` | `{ session, messages }`. Shows another version of the newest reply (counted from 0) and reads it for changes again, so it can take a few seconds. 400 when the newest message has no such version. |
 
 ### The turn event stream
@@ -152,7 +154,7 @@ for await (const chunk of res.body!) {
 | `POST /api/checkpoints/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world made from the checkpoint. The checkpoint's own world is not changed. |
 | `POST /api/worlds/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world copied from this one as it stands |
 | `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
-| `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view |
+| `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view. The card's greetings are added to `world.settings.openings`. |
 
 `session` is optional. When it names a session with no messages, the card's first message becomes its opening.
 

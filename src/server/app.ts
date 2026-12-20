@@ -29,6 +29,7 @@ import { setCustomTypes,
   setProviderConfig,
   setSummary,
   updateWorld,
+  setOpenings,
 } from "./store.ts";
 import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
@@ -179,6 +180,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
           recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "seed" as const })));
           const player = changes.find((c) => c.name === SAMPLE_WORLD.player);
           updateWorld(db, world.id, { playerId: player?.entityId ?? null });
+          setOpenings(db, world.id, [{ from: SAMPLE_WORLD.name, text: SAMPLE_WORLD.opening }]);
           const session = createSession(db, world.id);
           if (b.opening) addMessage(db, session.id, "assistant", SAMPLE_WORLD.opening);
           return worldView(world.id);
@@ -351,11 +353,36 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         const sessionId = url.searchParams.get("session");
         const greeted = Boolean(card.greeting && sessionId && getSession(db, sessionId).worldId === world.id && listMessages(db, sessionId).length === 0);
         if (greeted) addMessage(db, sessionId!, "assistant", card.greeting);
+        // Every greeting is kept, the first one too, so that a later session can start from any of them.
+        if (card.greetings.length > 0) setOpenings(db, world.id, [...world.settings.openings, ...card.greetings.map((text) => ({ from: card.name, text }))]);
         if (!world.playerId) notes.push("This world has no player character yet. Add a character for yourself and choose it under World details.");
         return { card: { name: card.name, greeted, notes }, ...worldView(world.id) };
       },
     ],
 
+    [
+      // Starts an empty session from one of the world's openings.
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/opening$/,
+      async ({ p, body }) => {
+        const session = getSession(db, p[0]!);
+        const opening = getWorld(db, session.worldId).settings.openings[Number((await body()).index)];
+        if (!opening) throw new HttpError(400, "That opening is no longer there.");
+        if (listMessages(db, session.id).length > 0) throw new HttpError(409, "This session has already started. An opening can only begin an empty one.");
+        addMessage(db, session.id, "assistant", opening.text);
+        return { session: getSession(db, session.id), messages: listMessages(db, session.id) };
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)\/openings\/(\d+)$/,
+      ({ p }) => {
+        const world = getWorld(db, p[0]!);
+        if (!world.settings.openings[Number(p[1])]) throw new HttpError(404, "That opening is no longer there.");
+        setOpenings(db, world.id, world.settings.openings.filter((_, i) => i !== Number(p[1])));
+        return worldView(world.id);
+      },
+    ],
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions$/, async ({ p, body }) => createSession(db, p[0]!, (await body()).title)],
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions\/import$/, async ({ p, body }) => importSession(db, p[0]!, (await body()) as SessionBundle)],
     [

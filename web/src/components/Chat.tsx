@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { Message } from "../../../src/shared/types.ts";
+import type { Message, Opening } from "../../../src/shared/types.ts";
 import { EventChips } from "./EventChips.tsx";
 import type { OnEventAction } from "./EventChips.tsx";
 import type { TurnOptions } from "../api.ts";
@@ -26,6 +26,10 @@ interface Props {
   onStop: () => void;
   onRegenerate: (options?: TurnOptions) => void;
   onDeleteLast: () => void;
+  /** First passages this world offers an empty session. */
+  openings: Opening[];
+  onOpening: (index: number) => void;
+  onRemoveOpening: (index: number) => void;
   /** Rewrite a message where it stands. Resolves to false when it could not be saved. */
   onEdit: (id: string, content: string, isReply: boolean) => Promise<boolean>;
   /** Show another version of the newest reply, counted from 0. */
@@ -106,6 +110,7 @@ export function Chat(props: Props) {
     return text || who ? { ...(text ? { direction: text } : {}), ...(who ? { speaker: who } : {}) } : undefined;
   };
   const steered = direction.trim() !== "" || speaker !== "";
+  const [unfolded, setUnfolded] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const saveEdit = async (m: Message) => {
@@ -166,8 +171,41 @@ export function Chat(props: Props) {
           {props.summary && <StorySoFar summary={props.summary} count={props.summaryCount} disabled={busy} onSave={props.onSaveSummary} />}
           {messages.length === 0 && !busy && (
             <p className="chat-empty">
-              The page is blank. Write {playerName ? `what ${playerName} does or says` : "the opening move"} and the narrator will take it from there.
+              The page is blank. Write {playerName ? `what ${playerName} does or says` : "the opening move"} and the narrator will take it from there
+              {props.openings.length > 0 ? ", or start from an opening below." : "."}
             </p>
+          )}
+          {messages.length === 0 && !busy && props.openings.length > 0 && (
+            <ul className="openings" aria-label="Openings">
+              {props.openings.map((o, i) => {
+                const long = o.text.length > 360;
+                const shown = long && unfolded !== i ? `${o.text.slice(0, 320).trimEnd()}…` : o.text;
+                return (
+                  <li key={i} className="opening">
+                    <header className="opening-head">
+                      <span className="opening-from">{o.from || "Opening"}</span>
+                      <span className="opening-count">
+                        {i + 1} of {props.openings.length}
+                      </span>
+                    </header>
+                    <div className="opening-text">{shown}</div>
+                    <div className="opening-actions">
+                      <button type="button" className="btn btn-primary" onClick={() => props.onOpening(i)}>
+                        Start here
+                      </button>
+                      {long && (
+                        <button type="button" className="link-btn" onClick={() => setUnfolded(unfolded === i ? null : i)}>
+                          {unfolded === i ? "Show less" : "Read all of it"}
+                        </button>
+                      )}
+                      <button type="button" className="link-btn danger" onClick={() => props.onRemoveOpening(i)}>
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
           {messages.map((m) => {
             const revising = busy && stream.revisingId === m.id;

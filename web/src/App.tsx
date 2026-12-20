@@ -228,6 +228,25 @@ export function App() {
     }
   };
 
+  /** Begins an empty session with one of the world's openings. Nothing is read from it: it is the scene as set, not a turn. */
+  const startFrom = async (index: number) => {
+    setError("");
+    try {
+      setMessages((await api.startFrom(sessionId, index)).messages);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
+  const removeOpening = async (index: number) => {
+    setError("");
+    try {
+      applyView(await api.removeOpening(worldId, index));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  };
+
   /** Rewrites a message where it stands. A reply is read for changes again, which takes a moment. */
   const editMessage = async (id: string, content: string, isReply: boolean): Promise<boolean> => {
     setError("");
@@ -535,6 +554,9 @@ export function App() {
           debugOn={debugOn}
           playerName={player?.name ?? null}
           cast={cast}
+          openings={view?.world.settings.openings ?? []}
+          onOpening={(index) => void startFrom(index)}
+          onRemoveOpening={(index) => void removeOpening(index)}
           blocked={view ? blocked : "Loading the world"}
           selectedId={selectedId}
           onSelect={(id) => {

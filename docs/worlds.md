@@ -153,12 +153,21 @@ What comes across:
 - Each usable entry of the card's character book, as a lore entry with its keywords (up to 1,200 characters each).
 - The scenario, as the world's premise if the world has none yet.
 - The first message, as the opening of the current session if that session has not started.
+- Every greeting, the first message and the alternates alike, as an **opening** of the world. See below.
 
 What does not, and is reported after the import:
 
 - The card's system prompt, post-history instructions and creator notes. They exist to rewrite the narrator's rules, which here belong to the world.
-- Alternate greetings.
+- Greetings marked for group chats only.
 - Appearance, outfit, mood and relationships. Cards are free prose, so those fields are left for the story to fill in.
 - Entries whose names the world already has.
 
 After importing into a new world, add a character for yourself and choose it as the player character.
+
+### Openings
+
+A world keeps a list of openings: first passages a story can start from. Importing a card adds all of the card's greetings to it, and the sample world has its first scene there. Whenever a session is empty, the chat lists them under the blank-page note, each with where it came from. **Start here** puts that passage in as the narrator's first words, and the story goes on from your reply. **Remove** takes one off the list for good.
+
+So a second session with the same card can begin from another greeting, which is what alternate greetings are for. Nothing is read into the record from an opening: it sets the scene, and the record is what you or the card set up.
+
+A greeting's `{{user}}` is filled in with the player character's name as it was when the card was imported. Import the card after choosing the player character, or edit the passage once the session has started (**Edit** beside the message). The list holds up to 24 passages and travels with an exported world.

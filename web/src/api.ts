@@ -181,6 +181,8 @@ export const api = {
   importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
   sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
   editMessage: (id: string, content: string) => request<SessionView>("PATCH", `/api/messages/${id}`, { content }),
+  startFrom: (sessionId: string, index: number) => request<SessionView>("POST", `/api/sessions/${sessionId}/opening`, { index }),
+  removeOpening: (worldId: string, index: number) => request<WorldView>("DELETE", `/api/worlds/${worldId}/openings/${index}`),
   showVersion: (id: string, index: number) => request<SessionView>("POST", `/api/sessions/${id}/version`, { index }),
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
     stream(`/api/sessions/${id}/turn`, { text, ...options }, onEvent, signal),

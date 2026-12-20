@@ -1,4 +1,4 @@
-import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings } from "../shared/types.ts";
+import type { Message, MessageVersion, Session, TurnDebug, World, WorldSettings, Opening } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -17,6 +17,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   nudge: true,
   recall: true,
   customTypes: {},
+  openings: [],
 };
 
 export const DEFAULT_STYLE =
@@ -46,7 +47,27 @@ const toWorld = (r: WorldRow): World => ({
 
 /** Custom types can arrive in an imported file, so they are rebuilt from their checked parts every time a world is read. */
 function withCleanTypes(settings: WorldSettings, templateId: string): WorldSettings {
-  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId) };
+  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId), openings: cleanOpenings(settings.openings) };
+}
+
+export const MAX_OPENINGS = 24;
+const MAX_OPENING_LENGTH = 12000;
+
+/** Openings can arrive in an imported file too. Anything that is not a passage of text is dropped, and one passage is kept once. */
+export function cleanOpenings(raw: unknown): Opening[] {
+  const out: Opening[] = [];
+  for (const o of Array.isArray(raw) ? raw : []) {
+    const text = typeof o?.text === "string" ? o.text.trim().slice(0, MAX_OPENING_LENGTH) : "";
+    if (!text || out.some((seen) => seen.text === text) || out.length >= MAX_OPENINGS) continue;
+    out.push({ from: typeof o.from === "string" ? o.from.replace(/\s+/g, " ").trim().slice(0, 80) : "", text });
+  }
+  return out;
+}
+
+export function setOpenings(db: DB, id: string, openings: Opening[]): World {
+  const w = getWorld(db, id);
+  db.query("UPDATE worlds SET settings = ? WHERE id = ?").run(JSON.stringify({ ...w.settings, openings: cleanOpenings(openings) }), id);
+  return getWorld(db, id);
 }
 
 export function createWorld(
@@ -88,6 +109,8 @@ export function updateWorld(
   const w = getWorld(db, id);
   // Types are changed through setCustomTypes, which checks them; a settings patch cannot carry them.
   if (patch.settings && "customTypes" in patch.settings) patch = { ...patch, settings: { ...patch.settings, customTypes: w.settings.customTypes } };
+  // Openings likewise have routes of their own, so a settings form saved from an old copy cannot bring back one that was removed.
+  if (patch.settings && "openings" in patch.settings) patch = { ...patch, settings: { ...patch.settings, openings: w.settings.openings } };
   db.query("UPDATE worlds SET name = ?, premise = ?, style = ?, player_id = ?, settings = ? WHERE id = ?").run(
     patch.name?.trim() || w.name,
     patch.premise ?? w.premise,

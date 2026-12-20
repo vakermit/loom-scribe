@@ -118,6 +118,13 @@ export interface WorldEvent {
   createdAt: string;
 }
 
+/** A first passage a session can start from: a card's greeting, or the sample world's first scene. */
+export interface Opening {
+  /** Where it came from, usually the card's name. */
+  from: string;
+  text: string;
+}
+
 export interface WorldSettings {
   /** Tokens the model can hold. Match this to the context length the model is loaded with. */
   contextLength: number;
@@ -136,6 +143,8 @@ export interface WorldSettings {
   summarize: "auto" | "off";
   /** Entity types this world adds to its template, by type id. Changed through the types routes only. */
   customTypes: Record<string, EntityTypeDef>;
+  /** First passages an empty session can start from. Changed through the openings routes and by importing a card. */
+  openings: Opening[];
   /** Bring back earlier passages that share uncommon words with the newest message, once they are no longer sent. */
   recall: boolean;
   /** Ask the narrator, for one turn, to move the story: when the player has asked a question three messages running, or holds back. */

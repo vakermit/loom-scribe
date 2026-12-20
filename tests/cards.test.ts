@@ -112,7 +112,8 @@ describe("character card import", () => {
     expect(lore[0]!.data).toEqual({ text: "A two-masted trader that works the Wren Halloway's home coast.", keywords: ["Saltmarsh", "ship"] });
     expect(lore[2]!.data!.keywords).toEqual(["galley", "stove"]);
     expect(r.notes).toContain("Some character book entries were skipped: 1 disabled, 1 with no content, 1 with no keys.");
-    expect(r.notes).toContain("2 alternate greetings were not imported.");
+    expect(r.notes).toContain("2 alternate greetings were kept as openings: an empty session offers them to start from.");
+    expect(r.greetings).toHaveLength(3);
     expect(r.notes).toContain("These card fields were ignored: system_prompt, creator_notes.");
   });
 
