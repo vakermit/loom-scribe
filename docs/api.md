@@ -17,6 +17,7 @@ http://localhost:4747/v1
 | Route | What it does |
 | --- | --- |
 | `POST /v1/chat/completions` | Adds the world record to the request, sends it to your model server, returns the answer unchanged, then reads the reply for changes |
+| `POST /v1/completions` | The same for a frontend in text-completion mode, which sends one finished prompt: the record is written into the prompt. See *Text completion* below |
 | `GET /v1/models` | Passed straight through to your model server |
 
 How it behaves:
@@ -30,8 +31,20 @@ How it behaves:
 - **A client that hangs up** part-way stops the model server, and the unfinished reply is not read for changes.
 - **Thinking** that a model writes into its answer between `<think>` tags is passed on to the client and left out of what is read. It is passed on the same way when the server sends it apart, as `reasoning_content`.
 - **Room to think.** A reasoning model's thinking is charged to the same limit as its answer, so a client that asks for 300 tokens can get back 300 tokens of thinking and no answer. The proxy adds what the model is known to spend thinking to the client's `max_tokens` (or `max_completion_tokens`), as Loom Scribe's own chat does, and learns that figure from every reply that passes through. When a reply comes back with thinking and no answer, the request is sent once more with room, and the client receives that reply in the place of the empty one. In a streamed reply the client sees the first try's thinking, then the second try's thinking and answer, and one ending. A reply can therefore run somewhat longer than the limit the client set. Nothing is added when the client sets no limit, or for a model that does not think.
-- **Chat completions only.** `POST /v1/completions` (text completion) is not served and answers 404. Set the other frontend to its chat completion mode.
 - **Contradictions** become reminders on the next request. The proxy never rewrites a reply, because the client already has it.
+
+### Text completion
+
+Some frontends build the whole prompt themselves, chat format and all, and send it as one string to `POST /v1/completions`. The proxy serves that route too. Chat completion remains the better choice when the frontend offers both, because there the proxy can tell the turns apart for certain.
+
+- **Where the record goes.** Into the prompt, where the model's chat format expects such text: straight after the system heading when the prompt opens with one (ChatML, Llama 3, Mistral's `[SYSTEM_PROMPT]`, Gemma, Phi), otherwise at the head of the first turn, otherwise at the very top after any opening token. The rest of the prompt is sent as it came.
+- **Who is in view.** Judged from the last 3,000 characters of the prompt, where the newest turns are.
+- **Reading the reply.** The reader is given the reply and the player's newest turn, found by the format's own markers (ChatML, Llama 3, Mistral `[INST]`, Gemma, Phi, Alpaca). In a prompt of any other shape, such as plain `Name:` lines, it is given the reply alone.
+- **What is passed through untouched.** A request whose `prompt` is a list of several strings or of token numbers, and any request when no world matches.
+- **Everything else** is as for chat: which world, which model, streaming, hang-ups, room for a thinking model, reminders after a contradiction.
+- **Your model server must serve `/v1/completions` itself.** LM Studio, llama.cpp and KoboldCpp do. If it does not, its error is passed back as it is.
+
+With the sample world and a 12B model in LM Studio, a ChatML prompt asking for a character's looks got them as the record has them in 12 replies of 12 through this route (6 plain, 6 streamed), against 1 of 6 when the same prompt went straight to the model server.
 
 The endpoint has been exercised against a real model with requests shaped the way OpenAI-style clients send them (the model list, plain and streamed replies with usage, content parts, a hang-up mid-stream). It has not been tried with a particular third-party frontend installed.
 

@@ -37,14 +37,16 @@ function replyTextOf(body: string, streamed: boolean): string {
 
 function rawReplyText(body: string, streamed: boolean): string {
   if (!streamed) {
-    return textOf((JSON.parse(body) as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content);
+    const choice = (JSON.parse(body) as { choices?: { text?: string; message?: { content?: unknown } }[] }).choices?.[0];
+    return typeof choice?.text === "string" ? choice.text : textOf(choice?.message?.content);
   }
   let out = "";
   for (const line of body.split("\n")) {
     const data = line.startsWith("data:") ? line.slice(5).trim() : "";
     if (!data || data === "[DONE]") continue;
     try {
-      out += (JSON.parse(data) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content ?? "";
+      const choice = (JSON.parse(data) as { choices?: { text?: string; delta?: { content?: string } }[] }).choices?.[0];
+      out += choice?.delta?.content ?? choice?.text ?? "";
     } catch {
       // keep-alive or partial line
     }
@@ -61,11 +63,13 @@ export function thinkingIn(body: string, streamed: boolean): { thought: number; 
   let content = "";
   let counted = 0;
   type Piece = { content?: unknown; reasoning_content?: string; reasoning?: string };
-  type Chunk = { choices?: { message?: Piece; delta?: Piece }[]; usage?: { completion_tokens_details?: { reasoning_tokens?: number } } };
+  type Chunk = { choices?: { text?: string; message?: Piece; delta?: Piece }[]; usage?: { completion_tokens_details?: { reasoning_tokens?: number } } };
   const take = (chunk: Chunk) => {
     const piece = chunk.choices?.[0]?.message ?? chunk.choices?.[0]?.delta;
     apart += piece?.reasoning_content ?? piece?.reasoning ?? "";
     content += textOf(piece?.content);
+    // The text-completion route has no message: the words are on the choice itself.
+    if (!piece && typeof chunk.choices?.[0]?.text === "string") content += chunk.choices[0].text;
     counted = Math.max(counted, chunk.usage?.completion_tokens_details?.reasoning_tokens ?? 0);
   };
   try {
@@ -95,14 +99,12 @@ export function thinkingIn(body: string, streamed: boolean): { thought: number; 
 const LIMITS = ["max_tokens", "max_completion_tokens"] as const;
 
 /**
- * OpenAI-compatible chat endpoint for other frontends. The world record is prepended to whatever the client sent,
- * the request goes to the real model server, and the reply is read for changes after it has been passed back.
+ * Builds the function that sends one client request to the model server and passes the reply back. Shared by the
+ * chat route and the text-completion route, which differ only in the path and in where a reply keeps its words.
  */
-export async function proxyChat(req: Request, deps: { db: DB; provider: Provider; config: ProviderConfig }): Promise<Response> {
-  const { db, provider, config } = deps;
-  const body = (await req.json()) as { model?: string; messages?: { role: string; content?: unknown }[]; stream?: boolean };
-  if (!Array.isArray(body.messages)) throw new HttpError(400, "messages must be an array");
-  const world = pickWorld(db, config, req.headers.get("x-loom-world"));
+function answerer(req: Request, provider: Provider, model: string, path: string, body: Record<string, unknown>) {
+  const limited = LIMITS.some((k) => typeof body[k] === "number");
+  const streamed = body.stream === true;
   // The request to the model server is stopped when the client goes. Before the answer has begun that is a plain
   // abort; once it is being read the relay does it, in the one order that is safe.
   // A reply can take two requests (see `answer`), so each has its own switch.
@@ -110,8 +112,6 @@ export async function proxyChat(req: Request, deps: { db: DB; provider: Provider
   let answering = false;
   const early = () => void (answering || request.abort());
   req.signal.addEventListener("abort", early);
-  const model = body.model && body.model !== "loom-scribe" ? body.model : config.chatModel;
-  const limited = LIMITS.some((k) => typeof (body as Record<string, unknown>)[k] === "number");
   /** Sends a request with room added for what this model is known to spend thinking. */
   const send = async (payload: Record<string, unknown>): Promise<{ res: Response; stop: () => void } | undefined> => {
     const mine = new AbortController();
@@ -122,7 +122,7 @@ export async function proxyChat(req: Request, deps: { db: DB; provider: Provider
     const roomy = { ...payload };
     for (const k of LIMITS) if (typeof roomy[k] === "number" && (roomy[k] as number) > 0) roomy[k] = (roomy[k] as number) + extra;
     try {
-      return { res: await provider.forward("/chat/completions", { method: "POST", body: JSON.stringify(roomy), signal: mine.signal }), stop: () => mine.abort() };
+      return { res: await provider.forward(path, { method: "POST", body: JSON.stringify(roomy), signal: mine.signal }), stop: () => mine.abort() };
     } catch (err) {
       if (mine.signal.aborted) return undefined;
       throw err;
@@ -132,7 +132,6 @@ export async function proxyChat(req: Request, deps: { db: DB; provider: Provider
   };
   // Nobody is left to read it.
   const nobody = () => new Response(null, { status: 499 });
-  const streamed = body.stream === true;
 
   /**
    * Sends the request and passes the reply back, remembering what the model spent thinking. A model that thinks first
@@ -181,7 +180,21 @@ export async function proxyChat(req: Request, deps: { db: DB; provider: Provider
     done(raw);
     return new Response(raw, { status: first.res.status, headers });
   };
+  return answer;
+}
 
+/**
+ * OpenAI-compatible chat endpoint for other frontends. The world record is prepended to whatever the client sent,
+ * the request goes to the real model server, and the reply is read for changes after it has been passed back.
+ */
+export async function proxyChat(req: Request, deps: { db: DB; provider: Provider; config: ProviderConfig }): Promise<Response> {
+  const { db, provider, config } = deps;
+  const body = (await req.json()) as { model?: string; messages?: { role: string; content?: unknown }[]; stream?: boolean };
+  if (!Array.isArray(body.messages)) throw new HttpError(400, "messages must be an array");
+  const world = pickWorld(db, config, req.headers.get("x-loom-world"));
+  const model = body.model && body.model !== "loom-scribe" ? body.model : config.chatModel;
+  const streamed = body.stream === true;
+  const answer = answerer(req, provider, model, "/chat/completions", body as Record<string, unknown>);
   if (!world) return answer({ ...body, model }, () => {});
 
   const template = templateOf(world);
@@ -380,4 +393,99 @@ export function relay(
       leave();
     },
   });
+}
+
+/** A prompt's opening that a model's chat format reserves for the system: the record goes straight after it. */
+const SYSTEM_HEADS = [
+  /^(?:<\|begin_of_text\|>)?<\|start_header_id\|>system<\|end_header_id\|>\n\n/,
+  /^(?:<s>)?<\|im_start\|>system\n/,
+  /^(?:<s>)?\[SYSTEM_PROMPT\] ?/,
+  /^(?:<bos>)?<start_of_turn>system\n/,
+  /^(?:<s>)?<\|system\|>\n/,
+];
+/** With no system part, the record goes at the head of the first turn, after the opening token if there is one. */
+const FIRST_TURN_HEADS = [
+  /^(?:<\|begin_of_text\|>)?<\|start_header_id\|>user<\|end_header_id\|>\n\n/,
+  /^(?:<s>)?<\|im_start\|>user\n/,
+  /^(?:<s>)? ?\[INST\] ?/,
+  /^(?:<bos>)?<start_of_turn>user\n/,
+  /^(?:<s>|<bos>|<\|begin_of_text\|>)/,
+];
+
+/** Puts the world record into a text-completion prompt, where the model's own chat format expects such text. */
+export function withRecord(prompt: string, record: string): string {
+  for (const head of [...SYSTEM_HEADS, ...FIRST_TURN_HEADS]) {
+    const m = head.exec(prompt);
+    if (m) return m[0] + record + "\n\n" + prompt.slice(m[0].length);
+  }
+  return record + "\n\n" + prompt;
+}
+
+/** How the common chat formats mark the player's turn: where it starts and where it ends. */
+const USER_TURNS: [RegExp, RegExp][] = [
+  [/<\|im_start\|>user\n/g, /<\|im_end\|>/],
+  [/<\|start_header_id\|>user<\|end_header_id\|>\n\n/g, /<\|eot_id\|>/],
+  [/\[INST\]/g, /\[\/INST\]/],
+  [/<start_of_turn>user\n/g, /<end_of_turn>/],
+  [/<\|user\|>\n/g, /<\|end\|>|<\|assistant\|>/],
+  [/### Instruction:\n/g, /\n### Response:/],
+];
+
+/** The player's newest turn in a text-completion prompt, when the prompt is in a chat format this knows. Otherwise nothing. */
+export function lastUserTurn(prompt: string): string {
+  let best = { at: -1, text: "" };
+  for (const [start, end] of USER_TURNS) {
+    let last: RegExpExecArray | null = null;
+    for (let m = start.exec(prompt); m; m = start.exec(prompt)) last = m;
+    start.lastIndex = 0;
+    if (!last || last.index <= best.at) continue;
+    const rest = prompt.slice(last.index + last[0].length);
+    const stop = end.exec(rest);
+    best = { at: last.index, text: (stop ? rest.slice(0, stop.index) : rest).trim().slice(0, 4000) };
+  }
+  return best.text;
+}
+
+/**
+ * OpenAI-compatible text-completion endpoint, for frontends that build the whole prompt themselves. The world record
+ * is written into the prompt, the request goes to the model server's own completion route, and the reply is read for
+ * changes once it has been passed back.
+ */
+export async function proxyComplete(req: Request, deps: { db: DB; provider: Provider; config: ProviderConfig }): Promise<Response> {
+  const { db, provider, config } = deps;
+  const body = (await req.json()) as Record<string, unknown> & { model?: string; prompt?: unknown; stream?: boolean };
+  // One prompt, as a string or a list of one. Batches and token lists are passed on as they came.
+  const prompt = typeof body.prompt === "string" ? body.prompt : Array.isArray(body.prompt) && body.prompt.length === 1 && typeof body.prompt[0] === "string" ? body.prompt[0] : undefined;
+  if (body.prompt === undefined) throw new HttpError(400, "prompt is required");
+  const model = body.model && body.model !== "loom-scribe" ? body.model : config.chatModel;
+  const answer = answerer(req, provider, model, "/completions", body);
+  const world = prompt === undefined ? undefined : pickWorld(db, config, req.headers.get("x-loom-world"));
+  if (!world || prompt === undefined) return answer({ ...body, model }, () => {});
+
+  const template = templateOf(world);
+  // Who is being talked about is judged from the end of the prompt, where the newest turns are.
+  const ctx = assembleContext({
+    world,
+    template,
+    entities: loadEntities(db, world.id),
+    history: [{ role: "user", content: prompt.slice(-3000) }],
+    corrections: pendingCorrections.get(world.id) ?? [],
+  });
+  pendingCorrections.delete(world.id);
+  const payload = { ...body, model, prompt: withRecord(prompt, ctx.debug.system) };
+  if (world.settings.extraction !== "auto") return answer(payload, () => {});
+
+  const userText = lastUserTurn(prompt);
+  const readForChanges = async (raw: string) => {
+    try {
+      const replyText = replyTextOf(raw, body.stream === true);
+      if (!replyText.trim()) return;
+      const result = await runExtraction({ provider, model: config.extractModel || model, world: getWorld(db, world.id), template, entities: loadEntities(db, world.id), userText, replyText });
+      recordEvents(db, world.id, template, result.events);
+      if (result.clashes.length > 0) pendingCorrections.set(world.id, result.clashes.map(correctionText));
+    } catch (err) {
+      console.error("[proxy] could not read the reply for changes:", err instanceof Error ? err.message : err);
+    }
+  };
+  return answer(payload, (raw) => void readForChanges(raw));
 }

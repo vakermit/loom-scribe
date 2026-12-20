@@ -122,7 +122,7 @@ Templates are plain data in `src/server/templates.ts`. Each field says whether t
 
 ## Using another frontend
 
-Loom Scribe also serves an OpenAI-compatible endpoint. Point another chat frontend at `http://localhost:4747/v1` and the world record is added to each request, with replies read for changes afterwards. Choose which world with an `x-loom-world` header (id or name); with a single world it is used automatically.
+Loom Scribe also serves an OpenAI-compatible endpoint. Point another chat frontend at `http://localhost:4747/v1` and the world record is added to each request, with replies read for changes afterwards. Choose which world with an `x-loom-world` header (id or name); with a single world it is used automatically. Both chat completion and text completion are served, and a model that thinks before it answers is given room to.
 
 ## Adding a model server
 

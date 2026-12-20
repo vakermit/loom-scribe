@@ -12,7 +12,7 @@ import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } fro
 import { exportSession, importSession, overview, removeSession, resetSession, resetWorld } from "./manage.ts";
 import { createProvider, listProviders } from "./providers/index.ts";
 import type { Provider } from "./providers/types.ts";
-import { proxyChat } from "./proxy.ts";
+import { proxyChat, proxyComplete } from "./proxy.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
 import { seedChanges } from "./seed.ts";
 import { setCustomTypes,
@@ -525,6 +525,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     ],
 
     ["POST", /^\/v1\/chat\/completions$/, ({ req }) => proxyChat(req, deps())],
+    ["POST", /^\/v1\/completions$/, ({ req }) => proxyComplete(req, deps())],
     ["GET", /^\/v1\/models$/, ({ req }) => deps().provider.forward("/models", { method: "GET", signal: req.signal })],
   ];
 
