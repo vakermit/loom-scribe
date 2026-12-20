@@ -206,6 +206,21 @@ describe("start and stop", () => {
     }
   }, 40000);
 
+  test("asking a command for help prints the usage and does nothing else", async () => {
+    const data = mkdtempSync(join(tmpdir(), "loom-help-"));
+    try {
+      for (const command of ["open", "start", "stop", "serve"]) {
+        const { out, code } = await cli([command, "--help", "--port", "9"], data);
+        expect(code).toBe(0);
+        expect(out).toContain("Usage:");
+        expect(out).not.toContain("is running at");
+      }
+      expect(readState(data)).toBeUndefined();
+    } finally {
+      rmSync(data, { recursive: true, force: true });
+    }
+  }, 20000);
+
   test("stop leaves alone a server it did not start", async () => {
     const data = mkdtempSync(join(tmpdir(), "loom-foreign-"));
     const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => Response.json({ ok: true, version: "9.9.9", pid: 1 }) });

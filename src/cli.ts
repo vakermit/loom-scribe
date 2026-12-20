@@ -271,6 +271,12 @@ async function setup(): Promise<boolean> {
   return doctor();
 }
 
+// Asking for help never starts, stops or opens anything, whichever command it follows.
+if (rest.includes("--help") || rest.includes("-h")) {
+  console.log(HELP);
+  process.exit(0);
+}
+
 if (command === "serve") {
   const port = wantedPort();
   const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web") });
