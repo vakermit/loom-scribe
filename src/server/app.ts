@@ -233,9 +233,9 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ p, body }) => {
         const world = getWorld(db, p[0]!);
         const input = await body();
-        const made = customType(input, world.templateId);
         const types = { ...world.settings.customTypes };
         const editing = typeof input.id === "string" ? input.id : "";
+        const made = customType(input, world.templateId, { known: Object.keys(types), selfId: editing || undefined });
         if (editing && !types[editing]) throw new HttpError(404, "This world has no type of its own with that id");
         const sameName = Object.entries(types).find(([id, d]) => id !== editing && (id === made.id || d.label.toLowerCase() === made.def.label.toLowerCase()));
         if (sameName) throw new HttpError(409, `This world already has a type called "${sameName[1].label}".`);
@@ -255,6 +255,11 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         if (!gone) throw new HttpError(404, "This world has no type of its own with that id");
         const inUse = [...loadEntities(db, world.id).values()].filter((e) => e.type === p[1]).length;
         if (inUse > 0) throw new HttpError(409, `Delete the ${inUse} ${inUse === 1 ? gone.label.toLowerCase() : gone.plural.toLowerCase()} of this type first.`);
+        // Another type's link to this one would be left pointing at nothing.
+        for (const other of Object.values(rest)) {
+          const link = Object.values(other.fields).find((f) => f.refType === p[1]);
+          if (link) throw new HttpError(409, `The type "${other.label}" links to this one in its field "${link.label}". Remove that field first.`);
+        }
         setCustomTypes(db, world.id, rest);
         return worldView(world.id);
       },

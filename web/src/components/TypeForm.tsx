@@ -2,17 +2,21 @@ import { useState } from "react";
 import type { CustomTypeInput, EntityTypeDef } from "../../../src/shared/types.ts";
 import { errorText } from "../api.ts";
 
-type FieldRow = CustomTypeInput["fields"][number] & { optionsText: string };
+/** A row of the form. "links" is a list whose entries are links; it is sent as a list with a type to link to. */
+type FieldRow = Omit<CustomTypeInput["fields"][number], "kind"> & { kind: "text" | "list" | "enum" | "ref" | "links"; optionsText: string };
 
 const blankField = (): FieldRow => ({ label: "", kind: "text", hint: "", track: true, optionsText: "" });
+const isLink = (f: Pick<FieldRow, "kind">) => f.kind === "ref" || f.kind === "links";
 
 const rowsOf = (def?: EntityTypeDef): FieldRow[] =>
   def
     ? Object.values(def.fields).map((f) => ({
         label: f.label,
-        kind: f.kind === "list" || f.kind === "enum" ? f.kind : "text",
+        kind: f.kind === "ref" ? "ref" : f.kind === "list" ? (f.refType ? "links" : "list") : f.kind === "enum" ? "enum" : "text",
         hint: f.hint,
         track: f.extract !== false,
+        refType: f.refType,
+        hard: f.hard === true,
         optionsText: (f.options ?? []).join(", "),
       }))
     : [blankField()];
@@ -20,9 +24,12 @@ const rowsOf = (def?: EntityTypeDef): FieldRow[] =>
 /** Defines an entity type of the world's own, or reshapes one it already has. */
 export function TypeForm({
   editing,
+  linkable,
   onSave,
   onCancel,
 }: {
+  /** The types a field can link to, other than this type itself. */
+  linkable: { id: string; label: string }[];
   /** The type being reshaped; absent when a new one is being defined. */
   editing?: { id: string; def: EntityTypeDef };
   onSave: (input: CustomTypeInput & { id?: string }) => Promise<void>;
@@ -38,6 +45,10 @@ export function TypeForm({
 
   const setField = (i: number, patch: Partial<FieldRow>) => setFields((rows) => rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
+  // A type can link to itself: a faction's parent faction. A new type has no id yet, so it is asked for as "self".
+  const selfId = editing?.id ?? "self";
+  const targets = [...linkable.filter((t) => t.id !== editing?.id), { id: selfId, label: `${label.trim() || "this type"} (itself)` }];
+
   const save = async () => {
     setSaving(true);
     setError("");
@@ -52,6 +63,8 @@ export function TypeForm({
           .filter((f) => f.label.trim())
           .map(({ optionsText, ...f }) => ({
             ...f,
+            kind: f.kind === "links" ? ("list" as const) : f.kind,
+            refType: isLink(f) ? f.refType || targets[0]?.id : undefined,
             options:
               f.kind === "enum"
                 ? optionsText
@@ -97,7 +110,18 @@ export function TypeForm({
                 <option value="text">Text</option>
                 <option value="list">List</option>
                 <option value="enum">One of a set</option>
+                <option value="ref">Link to an entry</option>
+                <option value="links">Links to several entries</option>
               </select>
+              {isLink(f) && (
+                <select value={f.refType === editing?.id ? selfId : f.refType || targets[0]?.id} aria-label={`Field ${i + 1} links to`} onChange={(e) => setField(i, { refType: e.target.value })}>
+                  {targets.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button type="button" className="icon-btn" aria-label={`Remove field ${i + 1}`} disabled={fields.length === 1} onClick={() => setFields((rows) => rows.filter((_, j) => j !== i))}>
                 &times;
               </button>
@@ -113,8 +137,12 @@ export function TypeForm({
             )}
             <input type="text" value={f.hint ?? ""} placeholder="What it holds, in a few words (the reader is told this)" maxLength={200} aria-label={`Field ${i + 1} hint`} onChange={(e) => setField(i, { hint: e.target.value })} />
             <label className="check">
-              <input type="checkbox" checked={f.track !== false} onChange={(e) => setField(i, { track: e.target.checked })} />
+              <input type="checkbox" checked={f.hard ? false : f.track !== false} disabled={f.hard === true} onChange={(e) => setField(i, { track: e.target.checked })} />
               <span>The reader may change it as the story goes</span>
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={f.hard === true} onChange={(e) => setField(i, { hard: e.target.checked })} />
+              <span>An established fact: the story may fill it in once and cannot change it after. A reply that contradicts it is corrected</span>
             </label>
           </div>
         ))}

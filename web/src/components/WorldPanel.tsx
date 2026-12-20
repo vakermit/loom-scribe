@@ -30,6 +30,10 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
   const [outcome, setOutcome] = useState<CardOutcome | null>(null);
   /** "new" while a type is being defined, or the id of the type being reshaped. */
   const [typing, setTyping] = useState<string | null>(null);
+  // What a field of a type of the world's own can link to: every type but the two the reader is never shown.
+  const linkable = Object.entries(template.types)
+    .filter(([id]) => id !== "lore" && id !== "clock")
+    .map(([id, def]) => ({ id, label: def.label }));
   const [typeError, setTypeError] = useState("");
   const [gaps, setGaps] = useState<Gap[]>([]);
   const [drafting, setDrafting] = useState(false);
@@ -290,6 +294,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
             {typing === type && (
               <TypeForm
                 key={type}
+                linkable={linkable}
                 editing={{ id: type, def }}
                 onCancel={() => setTyping(null)}
                 onSave={async (input) => {
@@ -334,6 +339,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
         {typeError && <p className="banner-inline">{typeError}</p>}
         {typing === "new" ? (
           <TypeForm
+            linkable={linkable}
             onCancel={() => setTyping(null)}
             onSave={async (input) => {
               onWorld(await api.saveType(world.id, input));

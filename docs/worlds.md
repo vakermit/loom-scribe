@@ -65,16 +65,20 @@ Read the drafts before accepting. The model is guessing at your story, and a dra
 A template's types are fixed, but a world can add up to eight of its own: factions, ships, spells, house rules, whatever this story keeps track of. **+ Add a type of your own** at the foot of the World tab asks for:
 
 - **A name**, singular and plural. It cannot be the name of a built-in type.
-- **Fields**, up to twelve. Each is *text*, a *list*, or *one of a set* of choices you give. A short hint says what the field holds; the reader is told it.
+- **Fields**, up to twelve. Each is *text*, a *list*, *one of a set* of choices you give, a *link to an entry*, or *links to several entries*. A short hint says what the field holds; the reader is told it.
+- **What a link points at**: a character, a location, an item, a plot thread, another type of your own, or the type itself (a faction's allies are factions). A faction's leader is then a character of the world, not a name typed out: rename the character and the faction follows, and the reader can only answer with someone the record has. Lore and the time cannot be linked to.
+- **An established fact**, per field. The story may fill the field in while it is empty and cannot change it afterwards. A reply that contradicts it is corrected: written again at once when the field is a choice or a link, where the difference is beyond doubt, and by a quiet reminder on the next turn when it is text.
 - **The reader may change it as the story goes**, per field. Leave it off for a field only you should edit.
 - **Always show entries to the narrator.** With this off, an entry is shown when the story names it, like a character who is elsewhere. With it on, every entry is in front of the narrator on every turn, which suits a few standing facts and costs context for many.
 - **The reader may add new entries** when the story introduces them. Off by default, because a small model is quick to invent entries.
 
 The first two fields are what is shown when there is only room for a line. A world's own types are saved with it: they travel in an exported world, a checkpoint and a branch.
 
-**Edit type** reshapes a type without touching its entries. A field you remove is hidden, not erased; put it back under the same name and its values return. **Delete type** appears once the type has no entries.
+**Edit type** reshapes a type without touching its entries. A field you remove is hidden, not erased; put it back under the same name and its values return. **Delete type** appears once the type has no entries, and is refused while another type has a field that links to it.
 
-What a type of your own cannot have: links to other entries (a holder, a location), established facts that trigger a rewrite, and a part in who is in the scene. Those belong to the built-in types.
+What a type of your own cannot have: a part in who is in the scene, or in who holds what. A link from a faction to its base does not put anyone there. Those belong to the built-in types.
+
+With a 12B model reading, a *Faction* type with a leader and a base as links: the link was changed to the right entry in 4 exchanges of 4 where leadership or the base passed to someone else, and left alone in 4 of 4 where it was only talked about. Eight cases written for the purpose, so a first look and no more.
 
 ## Editing the record
 

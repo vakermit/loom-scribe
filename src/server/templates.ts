@@ -293,7 +293,24 @@ const short = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\
  * Checks what a world's owner entered for a type of their own and builds the type from it.
  * The id comes from the label with no separator ("Secret society" is `secretsociety`), field keys from theirs.
  */
-export function customType(input: unknown, templateId: string): { id: string; def: EntityTypeDef } {
+/** Built-in types an entry cannot link to: the reader is never shown them, so it could not tell which entry a story means. */
+const NOT_LINKABLE = new Set(["lore", "clock"]);
+
+/** The types a field of a world's own type can link to, beside the type itself. */
+export function linkableTypes(templateId: string, custom: Record<string, EntityTypeDef> = {}): { id: string; label: string }[] {
+  const base = getTemplate(templateId).types;
+  return [
+    ...Object.entries(base).filter(([id]) => !NOT_LINKABLE.has(id)),
+    ...Object.entries(custom).filter(([id]) => !base[id]),
+  ].map(([id, def]) => ({ id, label: def.label }));
+}
+
+export function customType(
+  input: unknown,
+  templateId: string,
+  /** The world's other types of its own that a link may point at, and the id this type is stored under when it has one already. */
+  world: { known?: Iterable<string>; selfId?: string } = {},
+): { id: string; def: EntityTypeDef } {
   const fail = (message: string): never => {
     throw new HttpError(400, message);
   };
@@ -313,8 +330,17 @@ export function customType(input: unknown, templateId: string): { id: string; de
     if (!key) fail("Every field needs a name with at least one letter or digit.");
     if (key === "name") fail('A field cannot be called "Name": every entity has a name already.');
     if (fields[key]) fail(`Two fields are both called "${fieldLabel}".`);
-    const kind = f.kind === "list" || f.kind === "enum" ? f.kind : f.kind === "text" || f.kind === undefined ? "text" : fail(`"${String(f.kind)}" is not a kind of field. Use text, list or enum.`);
+    const kind =
+      f.kind === "list" || f.kind === "enum" || f.kind === "ref" ? f.kind : f.kind === "text" || f.kind === undefined ? "text" : fail(`"${String(f.kind)}" is not a kind of field. Use text, list, enum or ref.`);
     const def: FieldDef = { kind, label: fieldLabel, hint: short(f.hint, 200), extract: f.track !== false };
+    if (f.hard === true) def.hard = true;
+    if (kind === "ref" || (kind === "list" && f.refType !== undefined && f.refType !== "")) {
+      const wanted = f.refType === "self" || f.refType === id ? (world.selfId ?? id) : String(f.refType ?? "");
+      const builtIn = getTemplate(templateId).types[wanted] && !NOT_LINKABLE.has(wanted);
+      if (!wanted) fail(`The field "${fieldLabel}" needs a type to link to.`);
+      if (!builtIn && wanted !== (world.selfId ?? id) && ![...(world.known ?? [])].includes(wanted)) fail(`The field "${fieldLabel}" links to a type this world does not have.`);
+      def.refType = wanted;
+    }
     if (kind === "enum") {
       const options = [...new Set((Array.isArray(f.options) ? f.options : []).map((o) => short(o, 40)).filter(Boolean))];
       if (options.length < 2 || options.length > 12) fail(`The field "${fieldLabel}" needs between 2 and 12 options.`);
@@ -342,20 +368,33 @@ const asInput = (def: EntityTypeDef) => ({
   plural: def.plural,
   always: def.always,
   discover: def.discover,
-  fields: Object.values(def.fields ?? {}).map((f) => ({ label: f.label, kind: f.kind, options: f.options, hint: f.hint, track: f.extract !== false })),
+  fields: Object.values(def.fields ?? {}).map((f) => ({ label: f.label, kind: f.kind, options: f.options, hint: f.hint, track: f.extract !== false, refType: f.refType, hard: f.hard })),
 });
 
 /** Stored custom types, each put through the checks again. One that no longer passes is left out, never trusted. */
 export function cleanCustomTypes(stored: unknown, templateId: string): Record<string, EntityTypeDef> {
   const out: Record<string, EntityTypeDef> = {};
   if (!stored || typeof stored !== "object" || Array.isArray(stored) || !TEMPLATES[templateId]) return out;
-  for (const [id, def] of Object.entries(stored as Record<string, EntityTypeDef>).slice(0, MAX_CUSTOM_TYPES)) {
+  const entries = Object.entries(stored as Record<string, EntityTypeDef>).slice(0, MAX_CUSTOM_TYPES);
+  const ids = entries.map(([id]) => id);
+  for (const [id, def] of entries) {
     try {
       // The id is kept as stored: a type that was renamed still answers to the id its entries were made under.
       if (!/^[a-z0-9]{1,40}$/.test(id) || RESERVED_IDS.has(id) || TEMPLATES[templateId]!.types[id]) continue;
-      out[id] = customType(asInput(def), templateId).def;
+      out[id] = customType(asInput(def), templateId, { known: ids, selfId: id }).def;
     } catch {
       // Not a type this version can use.
+    }
+  }
+  // A link to a type that did not come through is hidden with it, and a type left with no fields goes too.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [id, def] of Object.entries(out)) {
+      const kept = Object.entries(def.fields).filter(([, f]) => !f.refType || TEMPLATES[templateId]!.types[f.refType] || out[f.refType]);
+      if (kept.length === Object.keys(def.fields).length) continue;
+      changed = true;
+      if (kept.length === 0) delete out[id];
+      else out[id] = { ...def, fields: Object.fromEntries(kept), brief: kept.slice(0, 2).map(([k]) => k) };
     }
   }
   return out;

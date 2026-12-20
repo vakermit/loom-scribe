@@ -60,7 +60,18 @@ export interface CustomTypeInput {
   plural?: string;
   always?: boolean;
   discover?: boolean;
-  fields: { label: string; kind: "text" | "list" | "enum"; options?: string[]; hint?: string; track?: boolean }[];
+  fields: {
+    label: string;
+    /** "ref" is a link to one entry of the type named in `refType`. A "list" with a `refType` is a list of such links. */
+    kind: "text" | "list" | "enum" | "ref";
+    options?: string[];
+    hint?: string;
+    track?: boolean;
+    /** The id of the type a link points at: a built-in type, another of the world's own, or "self" for this type. */
+    refType?: string;
+    /** An established fact: the story may fill it in while it is empty, and may not change it after. */
+    hard?: boolean;
+  }[];
 }
 
 export interface Template {

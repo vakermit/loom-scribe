@@ -73,10 +73,10 @@ A **world view** is `{ world, template, entities, pending, sessions }`: the worl
 | Route | Body | Returns |
 | --- | --- | --- |
 | `POST /api/worlds/:id/changes` | `{ changes: Change[] }` | `{ events }` plus a world view |
-| `POST /api/worlds/:id/types` | `{ label, plural?, always?, discover?, fields: [{ label, kind?, options?, hint?, track? }] }`. `kind` is `text` (default), `list` or `enum`; an enum needs 2 to 12 `options`. Add `id` to replace the definition of a type the world already has. | A world view. The type's id is its label in lower case with nothing between the words; field keys use underscores. 400 with the reason if the type cannot be made, 409 if the name is taken. |
+| `POST /api/worlds/:id/types` | `{ label, plural?, always?, discover?, fields: [{ label, kind?, options?, hint?, track?, refType?, hard? }] }`. `kind` is `text` (default), `list`, `enum` or `ref`; an enum needs 2 to 12 `options`. A `ref` is a link to one entry of the type named in `refType`, and a `list` with a `refType` is a list of links; `refType` is a built-in type other than `lore` and `clock`, another of the world's own types, or `self`. `hard: true` makes the field an established fact. Add `id` to replace the definition of a type the world already has. | A world view. The type's id is its label in lower case with nothing between the words; field keys use underscores. 400 with the reason if the type cannot be made, 409 if the name is taken. |
 | `GET /api/worlds/:id/upgrade` | | `{ gaps: [{ entityId, name, missing }] }`: characters lacking pronouns, wants, example lines, or with a secret in one block. Fields with a draft already waiting are left out. |
 | `POST /api/worlds/:id/upgrade` | | Has the model draft what is missing. `{ drafted, failed, ... }` and a world view; the drafts are pending events with source `draft`. |
-| `DELETE /api/worlds/:id/types/:typeId` | | A world view. 409 while the type still has entries. |
+| `DELETE /api/worlds/:id/types/:typeId` | | A world view. 409 while the type still has entries, or while another type links to it. |
 | `GET /api/worlds/:id/events?limit=200` | | The newest entries of the log. 200 is the default. |
 | `POST /api/events/:id/undo` | | `{ event }` plus a world view |
 | `POST /api/events/:id/redo` | | the same |
