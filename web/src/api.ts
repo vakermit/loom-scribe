@@ -1,0 +1,143 @@
+import type {
+  AppSettings,
+  Change,
+  Entity,
+  Message,
+  ModelInfo,
+  Session,
+  Template,
+  TurnEvent,
+  World,
+  WorldBundle,
+  WorldEvent,
+  WorldSettings,
+} from "../../src/shared/types.ts";
+
+export interface ProviderInfo {
+  id: string;
+  label: string;
+  defaultBaseUrl: string;
+}
+
+export interface SettingsView extends AppSettings {
+  proxyWorldId: string;
+  providers: ProviderInfo[];
+}
+
+export interface SettingsPatch {
+  provider?: string;
+  baseUrl?: string;
+  apiKey?: string;
+  chatModel?: string;
+  extractModel?: string;
+  proxyWorldId?: string;
+}
+
+export interface WorldView {
+  world: World;
+  template: Template;
+  entities: Entity[];
+  pending: WorldEvent[];
+  sessions: Session[];
+}
+
+export interface WorldPatch {
+  name?: string;
+  premise?: string;
+  style?: string;
+  playerId?: string | null;
+  settings?: Partial<WorldSettings>;
+}
+
+export interface SessionView {
+  session: Session;
+  messages: Message[];
+}
+
+export type EventAction = "undo" | "redo" | "accept" | "reject";
+
+async function failure(res: Response): Promise<Error> {
+  let message = `Request failed (${res.status})`;
+  try {
+    const body = (await res.json()) as { error?: string };
+    if (body.error) message = body.error;
+  } catch {
+    // The body was not JSON; the status line is all there is to report.
+  }
+  return new Error(message);
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Could not reach the Loom Scribe server. Is it still running?");
+  }
+  if (!res.ok) throw await failure(res);
+  return (await res.json()) as T;
+}
+
+async function stream(path: string, body: unknown, onEvent: (event: TurnEvent) => void, signal: AbortSignal): Promise<void> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw await failure(res);
+  if (!res.body) throw new Error("The server sent no stream");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let newline: number;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, newline).replace(/\r$/, "");
+      buffer = buffer.slice(newline + 1);
+      if (!line.startsWith("data:")) continue;
+      const data = line.slice(5).trim();
+      if (data) onEvent(JSON.parse(data) as TurnEvent);
+    }
+  }
+}
+
+export const api = {
+  settings: () => request<SettingsView>("GET", "/api/settings"),
+  saveSettings: (patch: SettingsPatch) => request<SettingsView>("PUT", "/api/settings", patch),
+  models: async () => (await request<{ models: ModelInfo[] }>("GET", "/api/models")).models,
+  templates: () => request<Template[]>("GET", "/api/templates"),
+
+  worlds: () => request<World[]>("GET", "/api/worlds"),
+  world: (id: string) => request<WorldView>("GET", `/api/worlds/${id}`),
+  createWorld: (input: { name: string; templateId: string; premise: string }) => request<WorldView>("POST", "/api/worlds", input),
+  createSampleWorld: () => request<WorldView>("POST", "/api/worlds", { sample: true }),
+  importWorld: (bundle: WorldBundle) => request<WorldView>("POST", "/api/worlds/import", bundle),
+  patchWorld: (id: string, patch: WorldPatch) => request<WorldView>("PATCH", `/api/worlds/${id}`, patch),
+  deleteWorld: (id: string) => request<{ ok: boolean }>("DELETE", `/api/worlds/${id}`),
+  exportUrl: (id: string) => `/api/worlds/${id}/export`,
+  changes: (id: string, changes: Change[]) =>
+    request<WorldView & { events: WorldEvent[] }>("POST", `/api/worlds/${id}/changes`, { changes }),
+  events: (id: string, limit = 200) => request<WorldEvent[]>("GET", `/api/worlds/${id}/events?limit=${limit}`),
+  eventAction: (id: number, action: EventAction) =>
+    request<WorldView & { event: WorldEvent }>("POST", `/api/events/${id}/${action}`),
+
+  createSession: (worldId: string, title?: string) => request<Session>("POST", `/api/worlds/${worldId}/sessions`, { title }),
+  session: (id: string) => request<SessionView>("GET", `/api/sessions/${id}`),
+  deleteLast: (id: string) => request<SessionView>("DELETE", `/api/sessions/${id}/last`),
+  turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
+    stream(`/api/sessions/${id}/turn`, { text }, onEvent, signal),
+  regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal) =>
+    stream(`/api/sessions/${id}/regenerate`, {}, onEvent, signal),
+};
+
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

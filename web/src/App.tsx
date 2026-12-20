@@ -1,0 +1,428 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "../../src/shared/types.ts";
+import { api, errorText } from "./api.ts";
+import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
+import { Chat } from "./components/Chat.tsx";
+import type { StreamState } from "./components/Chat.tsx";
+import { CreateWorld } from "./components/CreateWorld.tsx";
+import { SettingsDialog } from "./components/SettingsDialog.tsx";
+import { DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
+import { WorldPanel } from "./components/WorldPanel.tsx";
+
+type Tab = "world" | "review" | "log" | "debug";
+type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
+
+const NEW = "__new";
+const sessionKey = (worldId: string) => `loom.session.${worldId}`;
+
+export function App() {
+  const [worlds, setWorlds] = useState<World[] | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [bootError, setBootError] = useState("");
+  const [worldId, setWorldId] = useState(() => localStorage.getItem("loom.world") ?? "");
+  const [view, setView] = useState<WorldView | null>(null);
+  const [sessionId, setSessionId] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [stream, setStream] = useState<StreamState | null>(null);
+  const [error, setError] = useState("");
+  const [debugOn, setDebugOn] = useState(() => localStorage.getItem("loom.debug") === "1");
+  const [tab, setTab] = useState<Tab>("world");
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [logKey, setLogKey] = useState(0);
+  const [acting, setActing] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const lastReplyId = useRef<string | null>(null);
+  const busy = stream !== null;
+
+  const boot = useCallback(() => {
+    setBootError("");
+    Promise.all([api.worlds(), api.templates(), api.settings()])
+      .then(([w, t, s]) => {
+        setWorlds(w);
+        setTemplates(t);
+        setSettings(s);
+        setWorldId((prev) => (w.some((x) => x.id === prev) ? prev : (w[0]?.id ?? "")));
+      })
+      .catch((err) => setBootError(errorText(err)));
+  }, []);
+
+  useEffect(boot, [boot]);
+
+  // A remembered world id may no longer exist, so nothing is fetched until the server has confirmed it.
+  const worldKnown = worlds?.some((w) => w.id === worldId) ?? false;
+
+  useEffect(() => {
+    setSessionId("");
+    setView(null);
+    if (!worldId || !worldKnown) return;
+    let stale = false;
+    localStorage.setItem("loom.world", worldId);
+    (async () => {
+      try {
+        let next = await api.world(worldId);
+        const stored = localStorage.getItem(sessionKey(worldId));
+        let session = next.sessions.find((s) => s.id === stored) ?? next.sessions.at(-1);
+        if (!session && !stale) {
+          session = await api.createSession(worldId);
+          next = { ...next, sessions: [session] };
+        }
+        if (stale) return;
+        setView(next);
+        setSessionId(session?.id ?? "");
+      } catch (err) {
+        if (!stale) setError(errorText(err));
+      }
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [worldId, worldKnown]);
+
+  useEffect(() => {
+    setMessages([]);
+    setSelectedId(null);
+    if (!sessionId) return;
+    let stale = false;
+    api
+      .session(sessionId)
+      .then((s) => {
+        if (stale) return;
+        setMessages(s.messages);
+        localStorage.setItem(sessionKey(s.session.worldId), sessionId);
+      })
+      .catch((err) => !stale && setError(errorText(err)));
+    return () => {
+      stale = true;
+    };
+  }, [sessionId]);
+
+  useEffect(() => {
+    localStorage.setItem("loom.debug", debugOn ? "1" : "0");
+    if (!debugOn) setTab((t) => (t === "debug" ? "world" : t));
+  }, [debugOn]);
+
+  const refresh = useCallback(async () => {
+    if (!worldId) return;
+    try {
+      const [nextView, nextSession] = await Promise.all([api.world(worldId), sessionId ? api.session(sessionId) : null]);
+      setView(nextView);
+      if (nextSession) setMessages(nextSession.messages);
+      setLogKey((k) => k + 1);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }, [worldId, sessionId]);
+
+  const onTurnEvent = (event: TurnEvent) => {
+    switch (event.type) {
+      case "user":
+        setMessages((m) => [...m, event.message]);
+        break;
+      case "token":
+        setStream((s) => s && { ...s, text: s.text + event.text });
+        break;
+      case "assistant":
+        lastReplyId.current = event.message.id;
+        setMessages((m) =>
+          m.some((x) => x.id === event.message.id)
+            ? m.map((x) => (x.id === event.message.id ? { ...x, content: event.message.content } : x))
+            : [...m, event.message],
+        );
+        setStream((s) => s && { text: "", status: "", revisingId: null });
+        break;
+      case "status":
+        setStream((s) => s && { ...s, status: event.text });
+        break;
+      case "revise":
+        setStream((s) => s && { text: "", status: "", revisingId: lastReplyId.current });
+        break;
+      case "changes":
+        setMessages((m) => m.map((x) => (x.id === event.messageId ? { ...x, events: event.events, debug: event.debug } : x)));
+        break;
+      case "error":
+        setError(event.message);
+        break;
+      case "done":
+        break;
+    }
+  };
+
+  const runTurn = async (turn: Turn) => {
+    const controller = new AbortController();
+    abort.current = controller;
+    lastReplyId.current = null;
+    setError("");
+    setStream({ text: "", status: "", revisingId: null });
+    try {
+      await turn(onTurnEvent, controller.signal);
+    } catch (err) {
+      // After Stop, the server needs a moment to save the partial reply before it can be read back.
+      if (controller.signal.aborted) await new Promise((r) => setTimeout(r, 400));
+      else setError(errorText(err));
+    } finally {
+      abort.current = null;
+      await refresh();
+      setStream(null);
+    }
+  };
+
+  const send = (text: string) => void runTurn((on, signal) => api.turn(sessionId, text, on, signal));
+
+  const regenerate = () => {
+    setMessages((m) => (m.at(-1)?.role === "assistant" ? m.slice(0, -1) : m));
+    void runTurn((on, signal) => api.regenerate(sessionId, on, signal));
+  };
+
+  /** Runs a quick server action, reports failure in the banner, and returns undefined instead of throwing. */
+  const attempt = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    setActing(true);
+    try {
+      return await fn();
+    } catch (err) {
+      setError(errorText(err));
+      return undefined;
+    } finally {
+      setActing(false);
+    }
+  };
+
+  const deleteLast = () =>
+    void attempt(async () => {
+      const next = await api.deleteLast(sessionId);
+      setMessages(next.messages);
+      await refresh();
+    });
+
+  const eventAction = (id: number, action: EventAction) =>
+    void attempt(async () => {
+      await api.eventAction(id, action);
+      await refresh();
+    });
+
+  const applyView = (next: WorldView) => {
+    setView(next);
+    setWorlds((ws) => ws && ws.map((w) => (w.id === next.world.id ? next.world : w)));
+  };
+
+  const patchWorld = async (patch: WorldPatch) => {
+    if (!view) return;
+    const next = await attempt(() => api.patchWorld(view.world.id, patch));
+    if (next) applyView(next);
+  };
+
+  const sendChanges = async (changes: Change[]): Promise<WorldEvent[]> => {
+    if (!view || changes.length === 0) return [];
+    const result = await attempt(() => api.changes(view.world.id, changes));
+    if (!result) return [];
+    const { events, ...next } = result;
+    applyView(next);
+    setLogKey((k) => k + 1);
+    return events;
+  };
+
+  const adoptWorld = (next: WorldView) => {
+    setWorlds((ws) => [...(ws ?? []).filter((w) => w.id !== next.world.id), next.world]);
+    setWorldId(next.world.id);
+    setCreating(false);
+    setSettingsOpen(false);
+  };
+
+  const newSession = () =>
+    void attempt(async () => {
+      if (!view) return;
+      const session = await api.createSession(view.world.id);
+      setView({ ...view, sessions: [...view.sessions, session] });
+      setSessionId(session.id);
+    });
+
+  if (bootError) {
+    return (
+      <main className="center">
+        <div className="create-card">
+          <h1>Loom Scribe</h1>
+          <p className="banner-inline">{bootError}</p>
+          <button type="button" className="btn btn-primary" onClick={boot}>
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (!worlds || !settings) return <main className="center muted">Loading</main>;
+
+  const settingsDialog = settingsOpen && (
+    <SettingsDialog
+      settings={settings}
+      view={view}
+      worlds={worlds}
+      onClose={() => setSettingsOpen(false)}
+      onSettings={setSettings}
+      onWorld={applyView}
+      onImported={adoptWorld}
+      onDeleted={(id) => {
+        const rest = worlds.filter((w) => w.id !== id);
+        localStorage.removeItem(sessionKey(id));
+        setWorlds(rest);
+        setWorldId(rest[0]?.id ?? "");
+        setSettingsOpen(false);
+      }}
+    />
+  );
+
+  if (worlds.length === 0) {
+    return (
+      <main className="center">
+        <CreateWorld templates={templates} firstRun onCreated={adoptWorld} />
+        <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
+          Settings and import
+        </button>
+        {settingsDialog}
+      </main>
+    );
+  }
+
+  const player = view?.entities.find((e) => e.id === view.world.playerId);
+  const pendingCount = view?.pending.length ?? 0;
+  const blocked = settings.chatModel ? null : "Choose a chat model in Settings before writing.";
+  const tabs: [Tab, string][] = [
+    ["world", "World"],
+    ["review", "Review"],
+    ["log", "Log"],
+  ];
+  if (debugOn) tabs.push(["debug", "Debug"]);
+
+  return (
+    <div className={`app${panelOpen ? " panel-open" : ""}`}>
+      <header className="topbar">
+        <span className="brand">
+          <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">
+            <path d="M21 4a12 12 0 1 0 7 21A10 10 0 0 1 21 4z" fill="currentColor" />
+          </svg>
+          Loom Scribe
+        </span>
+
+        <label className="pick">
+          <span className="pick-label">World</span>
+          <select
+            value={worldId}
+            disabled={busy}
+            onChange={(e) => (e.target.value === NEW ? setCreating(true) : setWorldId(e.target.value))}
+          >
+            {worlds.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+            <option value={NEW}>+ New world</option>
+          </select>
+        </label>
+
+        <label className="pick">
+          <span className="pick-label">Session</span>
+          <select
+            value={sessionId}
+            disabled={busy || !view}
+            onChange={(e) => (e.target.value === NEW ? newSession() : setSessionId(e.target.value))}
+          >
+            {(view?.sessions ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title}
+              </option>
+            ))}
+            <option value={NEW}>+ New session</option>
+          </select>
+        </label>
+
+        <span className="spacer" />
+
+        <button
+          type="button"
+          className={`pill${settings.chatModel ? "" : " pill-warn"}`}
+          onClick={() => setSettingsOpen(true)}
+        >
+          <span className="dot" aria-hidden="true" />
+          {settings.chatModel || "No model selected"}
+        </button>
+        <button type="button" className="btn btn-quiet" aria-pressed={debugOn} onClick={() => setDebugOn((d) => !d)}>
+          Debug {debugOn ? "on" : "off"}
+        </button>
+        <button type="button" className="btn btn-quiet" onClick={() => setSettingsOpen(true)}>
+          Settings
+        </button>
+        <button type="button" className="btn btn-quiet panel-toggle" aria-pressed={panelOpen} onClick={() => setPanelOpen((p) => !p)}>
+          {panelOpen ? "Story" : `Record${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
+        </button>
+      </header>
+
+      {error && (
+        <div className="banner" role="alert">
+          <span>{error}</span>
+          <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => setError("")}>
+            &times;
+          </button>
+        </div>
+      )}
+
+      <main className="main">
+        <Chat
+          messages={messages}
+          stream={stream}
+          debugOn={debugOn}
+          playerName={player?.name ?? null}
+          blocked={view ? blocked : "Loading the world"}
+          selectedId={selectedId}
+          onSelect={(id) => {
+            setSelectedId(id);
+            setTab("debug");
+            setPanelOpen(true);
+          }}
+          onSend={send}
+          onStop={() => abort.current?.abort()}
+          onRegenerate={regenerate}
+          onDeleteLast={deleteLast}
+          onEventAction={eventAction}
+        />
+
+        <aside className="panel" aria-label="World record">
+          <div className="tabs" role="tablist">
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`tab-${id}`}
+                aria-selected={tab === id}
+                aria-controls="panel-body"
+                className="tab"
+                onClick={() => setTab(id)}
+              >
+                {label}
+                {id === "review" && pendingCount > 0 && <span className="badge">{pendingCount}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+            {!view && <p className="muted pad">Loading</p>}
+            {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} />}
+            {view && tab === "review" && <ReviewPanel pending={view.pending} onAction={eventAction} disabled={busy || acting} />}
+            {view && tab === "log" && <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />}
+            {view && tab === "debug" && <DebugPanel messages={messages} selectedId={selectedId} onSelect={setSelectedId} />}
+          </div>
+        </aside>
+      </main>
+
+      {creating && (
+        <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && setCreating(false)}>
+          <div className="dialog dialog-narrow" role="dialog" aria-modal="true" aria-label="New world">
+            <CreateWorld templates={templates} firstRun={false} onCreated={adoptWorld} onCancel={() => setCreating(false)} />
+          </div>
+        </div>
+      )}
+      {settingsDialog}
+    </div>
+  );
+}

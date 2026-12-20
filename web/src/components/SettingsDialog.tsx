@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ModelInfo, World, WorldBundle, WorldSettings } from "../../../src/shared/types.ts";
+import { api, errorText } from "../api.ts";
+import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
+
+interface Props {
+  settings: SettingsView;
+  view: WorldView | null;
+  worlds: World[];
+  onClose: () => void;
+  onSettings: (settings: SettingsView) => void;
+  onWorld: (view: WorldView) => void;
+  onImported: (view: WorldView) => void;
+  onDeleted: (worldId: string) => void;
+}
+
+const isChatModel = (m: ModelInfo) => !(m.kind ?? "").toLowerCase().includes("embed");
+
+function modelLabel(m: ModelInfo): string {
+  const notes = [m.loaded ? "loaded" : "", m.contextLength ? `${m.contextLength.toLocaleString()} ctx` : ""].filter(Boolean);
+  return notes.length > 0 ? `${m.id} (${notes.join(", ")})` : m.id;
+}
+
+export function SettingsDialog({ settings, view, worlds, onClose, onSettings, onWorld, onImported, onDeleted }: Props) {
+  const [provider, setProvider] = useState(settings.provider);
+  const [baseUrl, setBaseUrl] = useState(settings.baseUrl);
+  const [apiKey, setApiKey] = useState("");
+  const [chatModel, setChatModel] = useState(settings.chatModel);
+  const [extractModel, setExtractModel] = useState(settings.extractModel);
+  const [proxyWorldId, setProxyWorldId] = useState(settings.proxyWorldId);
+  const [models, setModels] = useState<ModelInfo[] | null>(null);
+  const [modelError, setModelError] = useState("");
+  const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(view?.world.settings ?? null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+
+  const loadModels = useCallback(async () => {
+    setModelError("");
+    try {
+      setModels((await api.models()).filter(isChatModel));
+    } catch (err) {
+      setModels(null);
+      setModelError(errorText(err));
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadModels();
+    dialog.current?.focus();
+  }, [loadModels]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await fn();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveConnection = (reload: boolean) =>
+    act(async () => {
+      const patch: SettingsPatch = { provider, baseUrl: baseUrl.trim(), chatModel, extractModel, proxyWorldId };
+      if (apiKey) patch.apiKey = apiKey;
+      onSettings(await api.saveSettings(patch));
+      setApiKey("");
+      if (reload) await loadModels();
+      else setNotice("Connection saved.");
+    });
+
+  const saveWorld = () =>
+    act(async () => {
+      if (!view || !worldSettings) return;
+      onWorld(await api.patchWorld(view.world.id, { settings: worldSettings }));
+      setNotice("World settings saved.");
+    });
+
+  const importFile = (file: File) =>
+    act(async () => {
+      let bundle: WorldBundle;
+      try {
+        bundle = JSON.parse(await file.text()) as WorldBundle;
+      } catch {
+        throw new Error("That file is not valid JSON.");
+      }
+      onImported(await api.importWorld(bundle));
+    });
+
+  const modelSelect = (id: string, value: string, onChange: (v: string) => void, emptyLabel: string) =>
+    models ? (
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{emptyLabel}</option>
+        {value && !models.some((m) => m.id === value) && <option value={value}>{value} (not listed)</option>}
+        {models.map((m) => (
+          <option key={m.id} value={m.id}>
+            {modelLabel(m)}
+          </option>
+        ))}
+      </select>
+    ) : (
+      <input id={id} type="text" value={value} placeholder="model id" onChange={(e) => onChange(e.target.value)} />
+    );
+
+  const num = (key: keyof WorldSettings, label: string, hint: string, step: number, min: number, max: number) =>
+    worldSettings && (
+      <label className="field">
+        <span className="field-label">{label}</span>
+        <input
+          type="number"
+          step={step}
+          min={min}
+          max={max}
+          value={worldSettings[key] as number}
+          onChange={(e) => setWorldSettings({ ...worldSettings, [key]: Number(e.target.value) })}
+        />
+        <span className="field-hint">{hint}</span>
+      </label>
+    );
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title" tabIndex={-1} ref={dialog}>
+        <header className="dialog-head">
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" className="icon-btn" aria-label="Close settings" onClick={onClose}>
+            &times;
+          </button>
+        </header>
+
+        <div className="dialog-body">
+          {error && <p className="banner-inline">{error}</p>}
+          {notice && <p className="notice-inline">{notice}</p>}
+
+          <section>
+            <h3>Model server</h3>
+            <div className="grid-2">
+              <label className="field">
+                <span className="field-label">Provider</span>
+                <select
+                  value={provider}
+                  onChange={(e) => {
+                    setProvider(e.target.value);
+                    const next = settings.providers.find((p) => p.id === e.target.value);
+                    if (next) setBaseUrl(next.defaultBaseUrl);
+                  }}
+                >
+                  {settings.providers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">Base URL</span>
+                <input type="text" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} spellCheck={false} />
+              </label>
+            </div>
+            <label className="field">
+              <span className="field-label">API key {settings.hasApiKey && <span className="tag">saved</span>}</span>
+              <div className="row">
+                <input
+                  type="password"
+                  value={apiKey}
+                  autoComplete="off"
+                  placeholder={settings.hasApiKey ? "Leave blank to keep the saved key" : "Not needed for most local servers"}
+                  onChange={(e) => setApiKey(e.target.value)}
+                />
+                {settings.hasApiKey && (
+                  <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => act(async () => onSettings(await api.saveSettings({ apiKey: "" })))}>
+                    Clear
+                  </button>
+                )}
+              </div>
+              <span className="field-hint">Stored on this machine only and never shown again.</span>
+            </label>
+
+            {modelError && (
+              <p className="banner-inline">
+                {modelError} You can still type a model id below.
+              </p>
+            )}
+            <div className="grid-2">
+              <div className="field">
+                <label className="field-label" htmlFor="chat-model">
+                  Chat model
+                </label>
+                {modelSelect("chat-model", chatModel, setChatModel, "(choose a model)")}
+                <span className="field-hint">Writes the story.</span>
+              </div>
+              <div className="field">
+                <label className="field-label" htmlFor="extract-model">
+                  Extraction model
+                </label>
+                {modelSelect("extract-model", extractModel, setExtractModel, "(same as chat model)")}
+                <span className="field-hint">Reads each reply for changes. A small fast model keeps turns quick.</span>
+              </div>
+            </div>
+            <label className="field">
+              <span className="field-label">World for the proxy endpoint</span>
+              <select value={proxyWorldId} onChange={(e) => setProxyWorldId(e.target.value)}>
+                <option value="">(automatic when there is only one world)</option>
+                {worlds.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">Other frontends can point at this server's /v1 address and get this world's record added to every request.</span>
+            </label>
+            <div className="editor-actions">
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => saveConnection(false)}>
+                Save connection
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => saveConnection(true)}>
+                Save and reload models
+              </button>
+            </div>
+          </section>
+
+          {view && worldSettings && (
+            <section>
+              <h3>This world: {view.world.name}</h3>
+              <div className="grid-2">
+                {num("contextLength", "Context length", "Tokens the model was loaded with.", 256, 1024, 1000000)}
+                {num("injectBudget", "World state budget", "Most tokens of world record sent per turn.", 100, 0, 100000)}
+                {num("replyReserve", "Reply length", "Tokens kept free for each reply.", 50, 50, 100000)}
+                {num("temperature", "Temperature", "Higher is more varied.", 0.05, 0, 2)}
+                {num("autoApplyThreshold", "Auto-apply threshold", "Changes the extractor is less sure of than this wait for review. 0 applies everything.", 0.05, 0, 1)}
+                <label className="field">
+                  <span className="field-label">Extraction</span>
+                  <select
+                    value={worldSettings.extraction}
+                    onChange={(e) => setWorldSettings({ ...worldSettings, extraction: e.target.value === "off" ? "off" : "auto" })}
+                  >
+                    <option value="auto">Automatic after each reply</option>
+                    <option value="off">Off (edit the record by hand)</option>
+                  </select>
+                </label>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={worldSettings.regenerateOnClash}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, regenerateOnClash: e.target.checked })}
+                />
+                <span>Rewrite a reply once when it contradicts an established fact</span>
+              </label>
+              <div className="editor-actions">
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={saveWorld}>
+                  Save world settings
+                </button>
+              </div>
+
+              <h3>Backup</h3>
+              <div className="editor-actions">
+                <a className="btn" href={api.exportUrl(view.world.id)} download>
+                  Export this world
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={busy}
+                  onClick={() => {
+                    if (!window.confirm(`Delete "${view.world.name}" with all its sessions and history? This cannot be undone.`)) return;
+                    void act(async () => {
+                      await api.deleteWorld(view.world.id);
+                      onDeleted(view.world.id);
+                    });
+                  }}
+                >
+                  Delete this world
+                </button>
+              </div>
+              <p className="field-hint">An export contains the whole story. Keep it somewhere private.</p>
+            </section>
+          )}
+
+          <section>
+            <h3>Import</h3>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".json,application/json"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) void importFile(file);
+              }}
+            />
+            <button type="button" className="btn" disabled={busy} onClick={() => fileInput.current?.click()}>
+              Import a world file
+            </button>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

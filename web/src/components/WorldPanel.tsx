@@ -1,0 +1,192 @@
+import { useEffect, useState } from "react";
+import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
+import type { WorldPatch, WorldView } from "../api.ts";
+import { EntityEditor } from "./EntityEditor.tsx";
+
+interface Props {
+  view: WorldView;
+  onPatch: (patch: WorldPatch) => Promise<void>;
+  onChanges: (changes: Change[]) => Promise<WorldEvent[]>;
+}
+
+export function WorldPanel({ view, onPatch, onChanges }: Props) {
+  const { world, template, entities } = view;
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const open = entities.find((e) => e.id === openId);
+
+  useEffect(() => {
+    setOpenId(null);
+    setAdding(null);
+  }, [world.id]);
+
+  if (open && template.types[open.type]) {
+    return (
+      <EntityEditor
+        entity={open}
+        typeDef={template.types[open.type]!}
+        entities={entities}
+        isPlayer={world.playerId === open.id}
+        onBack={() => setOpenId(null)}
+        onSave={async (changes) => void (await onChanges(changes))}
+        onDelete={async () => {
+          await onChanges([{ op: "delete", entityId: open.id }]);
+          setOpenId(null);
+        }}
+      />
+    );
+  }
+
+  const create = async (type: string) => {
+    const name = newName.trim();
+    if (!name) return;
+    const events = await onChanges([{ op: "create", entityId: "", type, name }]);
+    setAdding(null);
+    setNewName("");
+    const created = events[0]?.change.entityId;
+    if (created) setOpenId(created);
+  };
+
+  return (
+    <div className="world">
+      <WorldDetails view={view} onPatch={onPatch} />
+      {Object.entries(template.types).map(([type, def]) => {
+        const group = entities.filter((e) => e.type === type);
+        return (
+          <section key={type} className="group">
+            <header className="group-head">
+              <h3>
+                {def.plural} <span className="count">{group.length}</span>
+              </h3>
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setAdding(adding === type ? null : type);
+                  setNewName("");
+                }}
+              >
+                {adding === type ? "Cancel" : "+ Add"}
+              </button>
+            </header>
+            {adding === type && (
+              <form
+                className="row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void create(type);
+                }}
+              >
+                <input type="text" autoFocus value={newName} placeholder={`${def.label} name`} aria-label={`New ${def.label.toLowerCase()} name`} onChange={(e) => setNewName(e.target.value)} />
+                <button type="submit" className="btn" disabled={!newName.trim()}>
+                  Create
+                </button>
+              </form>
+            )}
+            {group.length === 0 && adding !== type && <p className="muted">None yet.</p>}
+            <ul className="entity-list">
+              {group.map((e) => (
+                <li key={e.id}>
+                  <button type="button" className="entity-row" onClick={() => setOpenId(e.id)}>
+                    <span className="entity-name">
+                      {e.name}
+                      {world.playerId === e.id && <span className="tag">player</span>}
+                    </span>
+                    <span className="entity-brief">{briefLine(e, view)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function briefLine(entity: Entity, view: WorldView): string {
+  const def = view.template.types[entity.type];
+  if (!def) return "";
+  const nameOf = (id: string) => view.entities.find((e) => e.id === id)?.name ?? "";
+  const parts: string[] = [];
+  for (const field of [...def.brief, "location", "in_scene"]) {
+    const fieldDef = def.fields[field];
+    const value = entity.data[field];
+    if (!fieldDef || field === "description" || field === "text" || parts.length >= 3) continue;
+    if (typeof value === "string" && value) parts.push(fieldDef.kind === "ref" ? `${fieldDef.label.toLowerCase()} ${nameOf(value)}` : value);
+    else if (value === true) parts.push(fieldDef.label.toLowerCase());
+  }
+  return [...new Set(parts)].join(" \u00b7 ");
+}
+
+function WorldDetails({ view, onPatch }: { view: WorldView; onPatch: (patch: WorldPatch) => Promise<void> }) {
+  const { world, entities } = view;
+  const [name, setName] = useState(world.name);
+  const [premise, setPremise] = useState(world.premise);
+  const [style, setStyle] = useState(world.style);
+  const [playerId, setPlayerId] = useState(world.playerId ?? "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setName(world.name);
+    setPremise(world.premise);
+    setStyle(world.style);
+    setPlayerId(world.playerId ?? "");
+  }, [world.id, world.name, world.premise, world.style, world.playerId]);
+
+  const dirty = name.trim() !== world.name || premise !== world.premise || style !== world.style || playerId !== (world.playerId ?? "");
+  const characters = entities.filter((e) => e.type === "character");
+
+  return (
+    <details className="group details" open={!world.premise || !world.playerId}>
+      <summary>
+        <h3>World details</h3>
+        <span className="muted">{view.template.name}</span>
+      </summary>
+      <label className="field">
+        <span className="field-label">Name</span>
+        <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="field">
+        <span className="field-label">Premise</span>
+        <textarea rows={4} value={premise} onChange={(e) => setPremise(e.target.value)} />
+        <span className="field-hint">Setting, tone and ground rules. Sent to the model every turn.</span>
+      </label>
+      <label className="field">
+        <span className="field-label">Narration style</span>
+        <textarea rows={3} value={style} onChange={(e) => setStyle(e.target.value)} />
+        <span className="field-hint">How the narrator should write.</span>
+      </label>
+      <label className="field">
+        <span className="field-label">Player character</span>
+        <select value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
+          <option value="">(none)</option>
+          {characters.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <span className="field-hint">The scene follows this character, and the narrator never acts for them.</span>
+      </label>
+      <div className="editor-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!dirty || saving || !name.trim()}
+          onClick={async () => {
+            setSaving(true);
+            try {
+              await onPatch({ name: name.trim(), premise, style, playerId: playerId || null });
+            } finally {
+              setSaving(false);
+            }
+          }}
+        >
+          {saving ? "Saving" : dirty ? "Save details" : "Saved"}
+        </button>
+      </div>
+    </details>
+  );
+}

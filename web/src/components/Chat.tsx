@@ -1,0 +1,167 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import type { Message } from "../../../src/shared/types.ts";
+import { EventChips } from "./EventChips.tsx";
+import type { OnEventAction } from "./EventChips.tsx";
+
+export interface StreamState {
+  text: string;
+  status: string;
+  /** Message being rewritten after it conflicted with the record. */
+  revisingId: string | null;
+}
+
+interface Props {
+  messages: Message[];
+  stream: StreamState | null;
+  debugOn: boolean;
+  playerName: string | null;
+  blocked: string | null;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  onRegenerate: () => void;
+  onDeleteLast: () => void;
+  onEventAction: OnEventAction;
+}
+
+export function Chat(props: Props) {
+  const { messages, stream, debugOn, playerName, blocked } = props;
+  const [draft, setDraft] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const busy = stream !== null;
+  const last = messages.at(-1);
+
+  // Follow new text only while the reader is already at the bottom, so scrolling back to reread is not interrupted.
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && pinned.current) el.scrollTop = el.scrollHeight;
+  }, [messages, stream]);
+
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    // scrollHeight leaves out the border, which would otherwise leave a sliver to scroll.
+    el.style.height = `${Math.min(el.scrollHeight + el.offsetHeight - el.clientHeight, 240)}px`;
+  }, [draft]);
+
+  const send = () => {
+    const text = draft.trim();
+    if (!text || busy || blocked) return;
+    pinned.current = true;
+    setDraft("");
+    props.onSend(text);
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  };
+
+  const showStreamBubble = busy && !stream.revisingId && (stream.text !== "" || last?.role === "user" || !last);
+
+  return (
+    <section className="chat" aria-label="Story">
+      <div
+        className="chat-scroll"
+        ref={scroller}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
+        <div className="chat-inner">
+          {messages.length === 0 && !busy && (
+            <p className="chat-empty">
+              The page is blank. Write {playerName ? `what ${playerName} does or says` : "the opening move"} and the narrator will take it from there.
+            </p>
+          )}
+          {messages.map((m) => {
+            const revising = busy && stream.revisingId === m.id;
+            const isLast = m.id === last?.id;
+            return (
+              <article
+                key={m.id}
+                className={`msg msg-${m.role}${revising ? " msg-revising" : ""}${debugOn && props.selectedId === m.id ? " msg-selected" : ""}`}
+              >
+                <header className="msg-head">
+                  <span className="msg-who">{m.role === "user" ? (playerName ?? "You") : "Narrator"}</span>
+                  {debugOn && m.role === "assistant" && m.debug && (
+                    <button type="button" className="link-btn" onClick={() => props.onSelect(m.id)}>
+                      Inspect
+                    </button>
+                  )}
+                </header>
+                {revising && <p className="msg-note">Revising: conflicted with the record</p>}
+                <div className="msg-body">{revising && stream.text ? stream.text : m.content}</div>
+                {m.role === "assistant" && !revising && (
+                  <EventChips events={m.events} showRejected={debugOn} onAction={props.onEventAction} disabled={busy} />
+                )}
+                {isLast && busy && stream.status && !showStreamBubble && <p className="msg-status">{stream.status}</p>}
+                {isLast && !busy && (
+                  <footer className="msg-actions">
+                    <button type="button" className="link-btn" onClick={props.onRegenerate} disabled={blocked !== null}>
+                      {m.role === "assistant" ? "Regenerate" : "Generate reply"}
+                    </button>
+                    <button type="button" className="link-btn" onClick={props.onDeleteLast}>
+                      Delete last message
+                    </button>
+                  </footer>
+                )}
+              </article>
+            );
+          })}
+          {showStreamBubble && (
+            <article className="msg msg-assistant msg-streaming" aria-live="polite">
+              <header className="msg-head">
+                <span className="msg-who">Narrator</span>
+              </header>
+              <div className="msg-body">
+                {stream.text}
+                <span className="caret" aria-hidden="true" />
+              </div>
+              <p className="msg-status">{stream.status || (stream.text ? "" : "Waiting for the model")}</p>
+            </article>
+          )}
+        </div>
+      </div>
+
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        {blocked && <p className="composer-note">{blocked}</p>}
+        <div className="composer-row">
+          <textarea
+            ref={input}
+            value={draft}
+            rows={1}
+            placeholder={playerName ? `What does ${playerName} do?` : "What happens next?"}
+            aria-label="Your message"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKeyDown}
+          />
+          {busy ? (
+            <button type="button" className="btn btn-stop" onClick={props.onStop}>
+              Stop
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-primary" disabled={!draft.trim() || blocked !== null}>
+              Send
+            </button>
+          )}
+        </div>
+        <p className="composer-hint">Enter sends. Shift+Enter starts a new line.</p>
+      </form>
+    </section>
+  );
+}
