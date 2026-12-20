@@ -36,6 +36,8 @@ Pick Full RPG when where people are and who holds what matters. Pick Characters 
 | Relationships | How they regard another character, by name | change it | nothing |
 | Secrets | What they know and hide, one piece per line, least damaging first | not touch it | – |
 
+Example lines are worth filling in. On a 12B model with the sample world, 30 replies each way: with them, the keeper addressed the player by his surname, as her Speech field asks, in 13 replies; with the same Speech field and no example lines, in none. No example line was reused, and the narration stayed in the past tense. Replies also ran longer (a median of 121 words against 89). Write the lines in the tense your story is told in.
+
 Appearance is a *hard fact*: once the eyes are grey, a reply that says green is a contradiction, never an update. Secrets are shown to the narrator with a note that the character denies or dodges them at first and gives them up one piece at a time, in the order written, when pressed again or caught in a lie. Wants gives a character a reason to act and to speak. A character with a secret and no wants tends to stonewall. See [How it works](how-it-works.md#1-assembling-the-context).
 
 A character whose status is dead can no longer act. Anything the reader reports about them after that is treated as a contradiction.

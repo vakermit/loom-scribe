@@ -144,6 +144,8 @@ A summary keeps the thread and loses the wording. So when the narrator can no lo
 - It matches words, not meaning. "The hive" finds the scene with the hive; "the bees' house" does not. Word endings are trimmed for English only.
 - The Debug tab lists what was recalled on a turn. A world setting turns it off.
 
+How much it helps was checked once, on a 12B model with the context cut to 2,500 tokens so that early replies dropped out. The narrator was asked to name a ship, seven unrelated turns followed, and it was asked for the name again. Five sessions each way: with recall the same name came back in 3, without it in none. That is a small sample, and recall is no guarantee: in one session the passage was put back in front of the model and it made up another name all the same. The running summary had kept the name in 2 of the 10 sessions.
+
 The summary carries the thread of the story. It is written by the extraction model (the chat model unless you set another), it is short, and it loses detail. Facts that must survive belong in the record, which is why the two are kept apart.
 
 ## Why a checklist and not free-form output
