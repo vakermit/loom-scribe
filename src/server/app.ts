@@ -7,6 +7,7 @@ import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
+import type { Asset } from "../embedded.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
 import { exportSession, importSession, overview, removeSession, resetSession, resetWorld, sessionStory } from "./manage.ts";
@@ -47,6 +48,8 @@ export interface AppOptions {
   db: DB;
   /** Built web UI. Omitted in development, where Vite serves it. */
   staticDir?: string;
+  /** The built UI held in memory, for the single-file program. Used in place of staticDir. */
+  assets?: Record<string, Asset>;
   /** Replaces the configured model server, for tests. */
   provider?: Provider;
 }
@@ -553,6 +556,13 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
   ];
 
   async function serveStatic(pathname: string): Promise<Response> {
+    const assets = options.assets;
+    if (assets) {
+      const rel = decodeURIComponent(pathname).replace(/^\/+/, "");
+      // Anything that is not a file of the UI is a page of the UI, which index.html draws.
+      const asset = assets[rel] ?? assets["index.html"];
+      if (asset) return new Response(new Blob([new Uint8Array(asset.body)]), { headers: { "Content-Type": asset.type } });
+    }
     if (!staticDir) return new Response("The web UI has not been built. Run: bun run build", { status: 404 });
     const rel = normalize(decodeURIComponent(pathname)).replace(/^[\\/]+/, "");
     const target = resolve(staticDir, rel);

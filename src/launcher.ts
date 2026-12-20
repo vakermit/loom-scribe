@@ -60,11 +60,14 @@ export async function waitFor<T>(probe: () => Promise<T | undefined>, want: (v: 
   }
 }
 
-/** Starts the server as a process of its own that outlives this command. Its output goes to the log file. */
-export function spawnServer(options: { cli: string; port: number; dataDir: string }): number {
+/**
+ * Starts the server as a process of its own that outlives this command. Its output goes to the log file.
+ * `cli` is the script to run; the single-file program has none and runs itself.
+ */
+export function spawnServer(options: { cli?: string; port: number; dataDir: string }): number {
   mkdirSync(options.dataDir, { recursive: true });
   const log = openSync(logPath(options.dataDir), "a");
-  const child = Bun.spawn([process.execPath, options.cli, "serve", "--port", String(options.port), "--data", options.dataDir], {
+  const child = Bun.spawn([process.execPath, ...(options.cli ? [options.cli] : []), "serve", "--port", String(options.port), "--data", options.dataDir], {
     stdio: ["ignore", log, log],
     detached: true,
     windowsHide: true,

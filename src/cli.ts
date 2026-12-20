@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
@@ -21,12 +21,17 @@ import {
   waitFor,
   writeState,
 } from "./launcher.ts";
+import { embedded } from "./embedded.ts";
 import { VERSION, createApp } from "./server/app.ts";
 import { openDb } from "./server/db.ts";
 import { createProvider } from "./server/providers/index.ts";
 import { getProviderConfig, listWorlds, setProviderConfig } from "./server/store.ts";
 
-const root = join(import.meta.dir, "..");
+// Run from source, everything is found beside this file. As a single-file program the UI is inside it, and the
+// folder that matters is the one the program file sits in.
+const bundled = embedded() !== undefined;
+const root = bundled ? dirname(process.execPath) : join(import.meta.dir, "..");
+const uiBuilt = () => bundled || existsSync(join(root, "dist", "web", "index.html"));
 const [command = "serve", ...rest] = process.argv.slice(2);
 
 function flag(name: string): string | undefined {
@@ -136,13 +141,13 @@ async function start(): Promise<number> {
     console.log("Stop it where it was started; `loom-scribe stop` only stops what `loom-scribe start` started.");
     return port;
   }
-  if (!existsSync(join(root, "dist", "web", "index.html"))) {
+  if (!uiBuilt()) {
     console.error("The web UI has not been built. Run the installer, or: bun install && bun run build");
     process.exit(1);
   }
   mkdirSync(dataDir, { recursive: true });
   const models = has("no-model") ? { lmsServerStarted: false, modelsLoaded: [] } : await bringUpModels();
-  const pid = spawnServer({ cli: join(import.meta.dir, "cli.ts"), port, dataDir });
+  const pid = spawnServer({ cli: bundled ? undefined : join(import.meta.dir, "cli.ts"), port, dataDir });
   const up = await waitFor(() => health(port, 500), (h) => h !== undefined, 15000);
   if (!up) {
     console.error(`The server did not come up on port ${port}. See ${logPath(dataDir)}`);
@@ -223,8 +228,8 @@ async function doctor(): Promise<boolean> {
   return printChecks(
     diagnose({
       bunVersion: Bun.version,
-      depsInstalled: existsSync(join(root, "node_modules", "react")),
-      uiBuilt: existsSync(join(root, "dist", "web", "index.html")),
+      depsInstalled: bundled || existsSync(join(root, "node_modules", "react")),
+      uiBuilt: uiBuilt(),
       dataWritable,
       running,
       port,
@@ -289,7 +294,7 @@ if (rest.includes("--help") || rest.includes("-h")) {
 
 if (command === "serve") {
   const port = wantedPort();
-  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web") });
+  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded() });
   // A fault in one request must not end the session: say what happened and keep serving.
   process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));

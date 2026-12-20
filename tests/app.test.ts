@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { change, sampleApp, testApp } from "./helpers.ts";
 import type { ChatRequest } from "../src/server/providers/types.ts";
+import { createApp } from "../src/server/app.ts";
+import { openDb } from "../src/server/db.ts";
 
 describe("turns", () => {
   test("a turn streams the reply and records what it changed", async () => {
@@ -516,5 +518,25 @@ describe("bundles", () => {
       expect(((await res.json()) as any).error).toBe("Not a Loom Scribe world bundle");
     }
     expect(await t.json("GET", "/api/worlds")).toHaveLength(1);
+  });
+});
+
+describe("the UI carried inside the program", () => {
+  test("its files are served from memory, and any other path is a page of the UI", async () => {
+    const { setEmbedded, embedded, typeOf } = await import("../src/embedded.ts");
+    const b64 = (s: string) => Buffer.from(s).toString("base64");
+    setEmbedded({ "index.html": { type: typeOf("index.html"), base64: b64("<!doctype html><title>Loom Scribe</title>") }, "assets/app.js": { type: typeOf("app.js"), base64: b64("console.log(1)") } });
+    const app = createApp({ db: openDb(":memory:"), assets: embedded() });
+    const get = (path: string) => app(new Request(`http://localhost:4747${path}`, { headers: { host: "localhost:4747" } }));
+    const js = await get("/assets/app.js");
+    expect([js.status, js.headers.get("content-type"), await js.text()]).toEqual([200, "text/javascript; charset=utf-8", "console.log(1)"]);
+    for (const path of ["/", "/index.html", "/some/page", "/assets/missing.js"]) {
+      const page = await get(path);
+      expect([page.status, page.headers.get("content-type")]).toEqual([200, "text/html; charset=utf-8"]);
+      expect(await page.text()).toContain("<title>Loom Scribe</title>");
+    }
+    // The API is still the API.
+    expect((await get("/api/health")).status).toBe(200);
+    expect(typeOf("x.unknown")).toBe("application/octet-stream");
   });
 });

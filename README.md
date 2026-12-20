@@ -6,7 +6,7 @@ Loom Scribe is a local roleplay engine for people who run language models on the
 
 Chat frontends usually treat consistency as prompt text you maintain by hand. Loom Scribe treats it as data: every change is an entry in a log you can inspect, undo, or approve.
 
-Status: early (v0.1). It runs, it is tested, and it is still changing.
+Status: early (v0.2). It runs, it is tested, and it is still changing. The [changelog](CHANGELOG.md) says what each version added.
 
 Free for noncommercial use; commercial use needs permission. See [Licence](#licence).
 
@@ -41,6 +41,8 @@ The installer builds the app, adds the `loom-scribe` command, and checks that LM
 
 Without the installer: `bun install`, `bun run build`, `bun run start`.
 
+To run it on a machine that has no Bun, build one program file with the web UI inside it: `bun run build:exe` writes `dist/loom-scribe` (`loom-scribe.exe` on Windows). Copy that file anywhere and run `loom-scribe open`. It keeps its worlds in a `data` folder beside itself.
+
 Set the world's context length (Settings) to match the context length your model is loaded with. Token counts are estimated, and the estimate errs on the high side.
 
 For development, `bun run dev` runs the API server and the Vite dev server together at http://localhost:5173.
@@ -56,6 +58,7 @@ For development, `bun run dev` runs the API server and the Vite dev server toget
 | [API and proxy](docs/api.md) | The HTTP API, the turn event stream, and the OpenAI-compatible endpoint for other frontends |
 | [Development](docs/development.md) | Code layout, tests, adding a model server or a template |
 | [BENCH.md](BENCH.md) | Measured results for several local models |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 
 ## See it remember
 

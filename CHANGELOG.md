@@ -1,0 +1,69 @@
+# Changelog
+
+What changed in each version, newest first. Dates are year-month-day.
+
+## Unreleased
+
+### Added
+
+- **Find.** A tab that searches a world's sessions, record and log at once, and jumps to the message or opens the entry.
+- **Save as story.** Any session downloads as a Markdown file that reads as prose, with nothing of the record or the prompts in it.
+- **Branch tree.** A branched world remembers which world and checkpoint it came from. The world list, the Manage page and the Saves tab show branches under their parent.
+- **Custom types can link and can hold established facts.** A field of your own type can point to a character, a place or another entry, and can be marked as a fact the story must not contradict.
+- **Ollama and KoboldCpp** as named model servers beside LM Studio, with their own model lists and context lengths.
+- **Text-completion route on the proxy** (`POST /v1/completions`), for frontends that build the whole prompt themselves.
+- **Room to think on the proxy.** A reasoning model called through the proxy is given the same thinking allowance the app gives it, and is asked once more when a reply came back as thinking alone.
+- **Sampler settings per world:** top P, top K, min P and repeat penalty.
+- **Character portraits,** taken from PNG character cards or added by hand, shown in the record and above the story.
+- **Lorebooks.** SillyTavern world-info files, character books, NovelAI and Agnai lorebooks import as lore.
+- **Openings.** A card's alternate greetings are kept, and a new session can start from any of them.
+- **Time.** The record keeps the day and the time of day, and the reader moves them on when the story does.
+- **Who answers.** Choose which character speaks in the next reply.
+- **Edit any message** where it stands, your own or the narrator's.
+- **Reply versions.** Regenerating keeps the earlier versions, with arrows to go back, and takes an optional hint.
+- **One-off direction** for the next reply only.
+- **Recall by meaning,** with an embedding model from LM Studio, beside recall by matching words.
+- **Characters make a move** when the player holds back, acting on what they want.
+- **Drafts for older worlds.** The World tab offers to draft what characters made before 0.2.0 are missing, for review.
+- **An installer and a command.** `install.ps1` and `install.sh`, and `loom-scribe start`, `stop`, `open`, `status` and `doctor`. The doctor checks that LM Studio is there and has the models the app needs.
+- **Single-file build.** `bun run build:exe` makes one program file with the web UI inside it, for a machine with no Bun.
+
+### Changed
+
+- A recalled passage is shown to the narrator as settled fact, not as a quotation to continue.
+- The reader was tested on long replies it was never tuned on, and still reads them whole.
+
+## 0.2.0 (2026-12-20)
+
+### Added
+
+- **Recall.** Earlier passages that bear on the player's newest message are brought back into view.
+- **Branches.** Start a second world from a save, or from where the story stands.
+- **Example lines.** Each character can carry lines for the narrator to take the voice from.
+- **Types of your own.** A world can define entity types beyond the built-in ones.
+- **Room to think.** A reasoning model is given room to finish its answer, both when it writes and when it reads.
+
+### Fixed
+
+- A reply now ends where the narrator starts giving the player a spoken line.
+- Character cards written the way older tools and the V3 spec write them are read correctly.
+- The server stays up when a proxy client hangs up mid-reply.
+
+## 0.1.1 (2026-12-20)
+
+### Fixed
+
+- The narration keeps to the tense the world's style asks for.
+
+## 0.1.0 (2026-12-20)
+
+First version.
+
+- A local server and web app that sit between you and LM Studio and keep a record of the world: characters, places, items, plot threads and lore.
+- After each reply a reader model notes what changed. Safe changes are applied; risky ones wait for review. Every change is in a log and can be undone.
+- Contradictions with the record are caught, and a reply that plainly contradicts an established fact is rewritten.
+- Templates for different kinds of world, a rolling story summary for long sessions, checkpoints, and world export and import.
+- SillyTavern character cards import as characters (JSON and PNG, V1 to V3).
+- An OpenAI-compatible proxy, so another frontend can use the record.
+- Manage pages for worlds and sessions.
+- A benchmark of how well eight local models keep the record.

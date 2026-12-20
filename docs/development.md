@@ -15,18 +15,31 @@ bun run dev
 | --- | --- |
 | `bun run dev` | API server and Vite together |
 | `bun run build` | Builds the UI into `dist/web` |
+| `bun run build:exe` | Builds one program file with the UI inside it, into `dist` |
 | `bun run start` | Serves the built UI and the API on port 4747 |
 | `bun run bench` | Measures how well a model reads story text |
 | `bun test` | The test suite |
 | `bun run typecheck` | `tsc --noEmit` over server, UI, tests and scripts |
 | `bun run check:private` | Scans every file headed for the repository for personal details |
 
+## The single-file program
+
+`bun run build:exe` builds the UI, then compiles the server, the command line and the UI into one file: `dist/loom-scribe`, or `dist/loom-scribe.exe` on Windows. It needs no Bun and no `node_modules` where it runs, and is about 95 MB because the Bun runtime is inside it.
+
+- It takes every command the source does: `loom-scribe open`, `start`, `stop`, `status`, `doctor`, `serve`, `bench`.
+- Its worlds go in a `data` folder beside the program file, unless `--data` or `LOOM_SCRIBE_DATA` says otherwise.
+- `--target` builds for another system, for example `bun run build:exe --target bun-linux-x64` or `bun-darwin-arm64`. Bun downloads that system's runtime the first time. Only the Windows build has been run; the others are untested.
+
+How it works: `scripts/build-exe.ts` writes a small entry file that hands the built UI to `src/embedded.ts` as data and then starts `src/cli.ts`. The server serves the UI from memory when it has been given one, and from `dist/web` otherwise. The program file is not signed, so Windows and macOS may ask before running it the first time.
+
 ## Layout
 
 ```
 src/cli.ts               the loom-scribe command: start, stop, status, open, doctor, setup, serve, bench
 src/launcher.ts          what those commands are made of: the run-state file, LM Studio's CLI, the doctor's checks
+src/embedded.ts          the built UI held in memory, for the single-file program
 src/shared/types.ts      types used by server and UI: templates, changes, events, settings, turn events
+src/shared/tree.ts       the order of a branch tree, and the line that says where a branch came from
 src/server/
   app.ts                 HTTP routes, the localhost guard, the event stream
   db.ts                  SQLite schema
@@ -41,7 +54,8 @@ src/server/
   summary.ts             the running summary and its cap
   checkpoints.ts         saving and loading whole-world copies
   bundle.ts              export and import
-  manage.ts              the Manage pages: overview, reset, session files
+  manage.ts              the Manage pages: overview, reset, session files, a session as a story
+  search.ts              Find: one world's sessions, record and log
   cards.ts               character card import
   portraits.ts           characters' pictures: type check, PNG text removal, storage
   lorebook.ts            lorebook import (SillyTavern World Info and its cousins)
@@ -51,7 +65,7 @@ src/server/
 src/bench/               the benchmark runner, its corpus and its own frozen copy of the sample world
 web/src/                 the React UI
 tests/                   bun test
-scripts/                 dev runner, private-info check, first-token timing
+scripts/                 dev runner, single-file build, private-info check, first-token timing
 ```
 
 [How it works](how-it-works.md) follows a turn through these files.
