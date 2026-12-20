@@ -14,6 +14,7 @@ import {
   setCorrections,
   updateMessage,
 } from "./store.ts";
+import { foldHistory, unsummarized } from "./summary.ts";
 import { getTemplate } from "./templates.ts";
 import { HttpError } from "./util.ts";
 
@@ -65,7 +66,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
   const template = getTemplate(world.templateId);
-  const history = listMessages(db, sessionId).map((m) => ({ role: m.role, content: m.content }));
+  const history = unsummarized(session, listMessages(db, sessionId)).map((m) => ({ role: m.role, content: m.content }));
   const userText = history.findLast((m) => m.role === "user")?.content ?? "";
 
   async function* narrate(messages: ChatMessage[]): AsyncGenerator<TurnEvent, string> {
@@ -87,7 +88,8 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   }
 
   const entities = loadEntities(db, world.id);
-  const ctx = assembleContext({ world, template, entities, history, corrections: session.corrections });
+  const told = { world, template, entities, history, summary: session.summary };
+  const ctx = assembleContext({ ...told, corrections: session.corrections });
   const debug = ctx.debug;
   let reply = yield* narrate(ctx.messages);
   if (!reply) {
@@ -108,7 +110,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
     if (hard.length > 0 && world.settings.regenerateOnClash) {
       yield { type: "revise", clashes: hard };
       const fixes = hard.map(correctionText);
-      const retry = assembleContext({ world, template, entities, history, corrections: [...session.corrections, ...fixes] });
+      const retry = assembleContext({ ...told, corrections: [...session.corrections, ...fixes] });
       const second = yield* narrate(retry.messages);
       if (second && !signal?.aborted) {
         debug.regenerated = { reason: fixes.join(" "), previous: reply };
@@ -138,6 +140,20 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
       error: result.error,
       ms: result.ms,
     };
+  }
+
+  if (world.settings.summarize === "auto" && debug.historyDropped > 0 && !signal?.aborted) {
+    yield { type: "status", text: "Condensing the earlier story" };
+    debug.summarized = await foldHistory({
+      db,
+      provider,
+      model: config.extractModel || config.chatModel,
+      world,
+      session,
+      playerName: world.playerId ? entities.get(world.playerId)?.name : undefined,
+      room: world.settings.contextLength - world.settings.replyReserve - debug.systemTokens,
+      signal,
+    });
   }
 
   updateMessage(db, message.id, { debug });

@@ -22,6 +22,7 @@ export class ScriptedProvider implements Provider {
   id = "scripted";
   narration: string[] = [];
   extraction: unknown[] = [];
+  summaries: string[] = [];
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
@@ -32,6 +33,7 @@ export class ScriptedProvider implements Provider {
 
   async chat(req: ChatRequest): Promise<string> {
     this.chatCalls.push(req);
+    if (req.messages[0]?.content.startsWith("You keep the running summary")) return this.summaries.shift() ?? "Earlier, things happened.";
     return JSON.stringify(checklist((this.extraction.shift() ?? {}) as Script));
   }
 

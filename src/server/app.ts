@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { join, normalize, resolve, sep } from "node:path";
 import type { AppSettings, Change, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
+import { parseCard } from "./cards.ts";
 import { deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
+import { deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
 import { createProvider, listProviders } from "./providers/index.ts";
@@ -12,6 +14,7 @@ import { SAMPLE_WORLD } from "./sample.ts";
 import { seedChanges } from "./seed.ts";
 import {
   type ProviderConfig,
+  addMessage,
   createSession,
   createWorld,
   deleteSession,
@@ -22,7 +25,9 @@ import {
   listMessages,
   listSessions,
   listWorlds,
+  renameSession,
   setProviderConfig,
+  setSummary,
   updateWorld,
 } from "./store.ts";
 import { TEMPLATES, getTemplate } from "./templates.ts";
@@ -224,8 +229,54 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
 
+    ["GET", /^\/api\/worlds\/([\w-]+)\/checkpoints$/, ({ p }) => listCheckpoints(db, getWorld(db, p[0]!).id)],
+    [
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/checkpoints$/,
+      async ({ p, body }) => saveCheckpoint(db, getWorld(db, p[0]!).id, String((await body()).name ?? "")),
+    ],
+    ["POST", /^\/api\/checkpoints\/([\w-]+)\/load$/, ({ p }) => worldView(loadCheckpoint(db, p[0]!).id)],
+    ["DELETE", /^\/api\/checkpoints\/([\w-]+)$/, ({ p }) => listCheckpoints(db, deleteCheckpoint(db, p[0]!))],
+    [
+      // The request body is the card file itself, JSON or PNG.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/cards$/,
+      async ({ req, p, url }) => {
+        const world = getWorld(db, p[0]!);
+        const template = getTemplate(world.templateId);
+        const entities = loadEntities(db, world.id);
+        const player = world.playerId ? entities.get(world.playerId)?.name : undefined;
+        const card = parseCard(new Uint8Array(await req.arrayBuffer()), { playerName: player });
+        const taken = new Set([...entities.values()].map((e) => `${e.type}:${norm(e.name)}`));
+        const fresh = card.entities.filter((e) => !taken.has(`${e.type}:${norm(e.name)}`));
+        const notes = [...card.notes];
+        if (fresh.length < card.entities.length) notes.unshift(`${card.entities.length - fresh.length} entries were skipped because the world already has entries with those names.`);
+        recordEvents(db, world.id, template, seedChanges(template, fresh, entities).map((change) => ({ change, source: "seed" as const })));
+
+        if (card.scenario && !world.premise.trim()) updateWorld(db, world.id, { premise: card.scenario });
+        else if (card.scenario) notes.push(`The card's scenario was not used because this world already has a premise: ${card.scenario}`);
+        // The opening message is only placed in a session that has not started yet.
+        const sessionId = url.searchParams.get("session");
+        const greeted = Boolean(card.greeting && sessionId && getSession(db, sessionId).worldId === world.id && listMessages(db, sessionId).length === 0);
+        if (greeted) addMessage(db, sessionId!, "assistant", card.greeting);
+        if (!world.playerId) notes.push("This world has no player character yet. Add a character for yourself and choose it under World details.");
+        return { card: { name: card.name, greeted, notes }, ...worldView(world.id) };
+      },
+    ],
+
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions$/, async ({ p, body }) => createSession(db, p[0]!, (await body()).title)],
     ["GET", /^\/api\/sessions\/([\w-]+)$/, ({ p }) => ({ session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) })],
+    [
+      "PATCH",
+      /^\/api\/sessions\/([\w-]+)$/,
+      async ({ p, body }) => {
+        const b = await body();
+        getSession(db, p[0]!);
+        if (typeof b.title === "string") renameSession(db, p[0]!, b.title);
+        if (typeof b.summary === "string") setSummary(db, p[0]!, b.summary.trim());
+        return getSession(db, p[0]!);
+      },
+    ],
     [
       "DELETE",
       /^\/api\/sessions\/([\w-]+)$/,

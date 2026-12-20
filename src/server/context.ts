@@ -80,6 +80,8 @@ export function assembleContext(input: {
   entities: EntityMap;
   history: { role: "user" | "assistant"; content: string }[];
   corrections: string[];
+  /** The session's running summary of messages that are no longer in `history`. */
+  summary?: string;
 }): AssembledContext {
   const { world, template, entities, history, corrections } = input;
   const { settings } = world;
@@ -89,6 +91,7 @@ export function assembleContext(input: {
     "You are the narrator of an ongoing interactive story.",
     scene.player ? `The player speaks and acts only as ${scene.player.name}.` : "",
     world.premise ? `# Premise\n${world.premise}` : "",
+    input.summary ? `# The story so far\n${input.summary}` : "",
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -187,6 +190,8 @@ export function assembleContext(input: {
     room -= tokens;
     historyTokens += tokens;
   }
+  // Several chat templates refuse a conversation that opens with the model's own turn.
+  if (kept.length > 1 && kept[0]!.role === "assistant") historyTokens -= estimateTokens(kept.shift()!.content) + 4;
 
   return {
     messages: [{ role: "system", content: system }, ...kept],

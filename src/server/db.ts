@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   corrections TEXT NOT NULL DEFAULT '[]',
+  summary TEXT NOT NULL DEFAULT '',
+  summary_through TEXT,
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS messages (
@@ -65,6 +67,18 @@ CREATE TABLE IF NOT EXISTS entities (
   PRIMARY KEY (world_id, id)
 );
 CREATE INDEX IF NOT EXISTS entities_world ON entities(world_id);
+
+-- A checkpoint is a full copy of a world at one moment, so loading it cannot be affected by later edits.
+CREATE TABLE IF NOT EXISTS checkpoints (
+  id TEXT PRIMARY KEY,
+  world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  auto INTEGER NOT NULL DEFAULT 0,
+  messages INTEGER NOT NULL DEFAULT 0,
+  bundle TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS checkpoints_world ON checkpoints(world_id, created_at);
 `;
 
 export function openDb(path: string): DB {

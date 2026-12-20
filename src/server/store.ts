@@ -12,6 +12,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   extraction: "auto",
   autoApplyThreshold: 0.6,
   regenerateOnClash: true,
+  summarize: "auto",
 };
 
 export const DEFAULT_STYLE =
@@ -96,6 +97,8 @@ interface SessionRow {
   world_id: string;
   title: string;
   corrections: string;
+  summary: string;
+  summary_through: string | null;
   created_at: string;
 }
 
@@ -104,6 +107,8 @@ const toSession = (r: SessionRow): Session => ({
   worldId: r.world_id,
   title: r.title,
   corrections: JSON.parse(r.corrections),
+  summary: r.summary,
+  summaryThrough: r.summary_through,
   createdAt: r.created_at,
 });
 
@@ -135,6 +140,15 @@ export function listSessions(db: DB, worldId: string): Session[] {
 
 export function setCorrections(db: DB, sessionId: string, corrections: string[]): void {
   db.query("UPDATE sessions SET corrections = ? WHERE id = ?").run(JSON.stringify(corrections), sessionId);
+}
+
+export function setSummary(db: DB, sessionId: string, summary: string, through?: string | null): void {
+  if (through === undefined) db.query("UPDATE sessions SET summary = ? WHERE id = ?").run(summary, sessionId);
+  else db.query("UPDATE sessions SET summary = ?, summary_through = ? WHERE id = ?").run(summary, through, sessionId);
+}
+
+export function renameSession(db: DB, sessionId: string, title: string): void {
+  if (title.trim()) db.query("UPDATE sessions SET title = ? WHERE id = ?").run(title.trim(), sessionId);
 }
 
 export function deleteSession(db: DB, id: string): void {

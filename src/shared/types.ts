@@ -108,6 +108,8 @@ export interface WorldSettings {
   /** Extraction changes below this confidence wait for review. */
   autoApplyThreshold: number;
   regenerateOnClash: boolean;
+  /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
+  summarize: "auto" | "off";
 }
 
 export interface World {
@@ -129,6 +131,20 @@ export interface Session {
   title: string;
   /** One-shot reminders injected into the next turn, then cleared. */
   corrections: string[];
+  /** A running account of the messages the model no longer sees in full. */
+  summary: string;
+  /** Id of the last message the summary covers. */
+  summaryThrough: string | null;
+  createdAt: string;
+}
+
+export interface Checkpoint {
+  id: string;
+  worldId: string;
+  name: string;
+  /** Saved by the app before a load, so the load can be taken back. */
+  auto: boolean;
+  messages: number;
   createdAt: string;
 }
 
@@ -166,6 +182,8 @@ export interface TurnDebug {
     ms: number;
   };
   regenerated?: { reason: string; previous: string };
+  /** Present when this turn folded older messages into the session summary. */
+  summarized?: { messages: number; ms: number; error?: string };
 }
 
 export interface Message {
