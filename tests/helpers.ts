@@ -24,6 +24,8 @@ export class ScriptedProvider implements Provider {
   /** Each entry is a script for `checklist()`, or a raw string sent back exactly as the model's answer. */
   extraction: unknown[] = [];
   summaries: string[] = [];
+  /** Raw answers to the narrow follow-up question about who is where and who holds what. Empty means "nothing to add". */
+  secondLooks: string[] = [];
   /** When set, every summary call fails with this message. */
   summaryError?: string;
   /** Milliseconds to wait before each streamed piece, so a test can stop the reply part-way. */
@@ -44,6 +46,7 @@ export class ScriptedProvider implements Provider {
       if (this.summaryError) throw new Error(this.summaryError);
       return this.summaries.shift() ?? "Earlier, things happened.";
     }
+    if (req.messages[0]?.content.startsWith("You check a story's record")) return this.secondLooks.shift() ?? "{}";
     const next = this.extraction.shift() ?? {};
     return typeof next === "string" ? next : JSON.stringify(checklist(next as Script));
   }

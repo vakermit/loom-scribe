@@ -31,23 +31,36 @@ export interface TurnDeps {
  */
 export function trimPrompting(text: string, player?: string): string {
   const names = player ? norm(player).split(" ") : [];
-  const aimedAtPlayer = (sentence: string) => {
-    const s = sentence.trim();
-    if (/^[\[(].*[\])]$/.test(s)) return true;
-    if (/["\u201c\u201d]/.test(s)) return false;
-    const about = norm(s)
+  const about = (s: string) =>
+    norm(s)
       .split(" ")
       .some((w) => w === "you" || w === "your" || names.includes(w.replace(/'s$/, "")));
-    if (/\bchoice is (yours|his|hers|theirs)\b/i.test(s) || (about && /\bturn to (speak|act)\b/i.test(s))) return true;
-    return s.endsWith("?") && about && /\b(will|do|does|would|should|shall|next)\b/i.test(s);
+  const spoken = (s: string) => /["\u201c\u201d]/.test(s);
+  /** Hands the story back in so many words: "[Tom's decision]", "The choice is yours.", "Tom has a choice: …", "It is Tom's turn to act." */
+  const handsBack = (sentence: string) => {
+    const s = sentence.trim();
+    if (/^[\[(].*[\])]$/.test(s)) return true;
+    if (spoken(s)) return false;
+    if (/\bchoice is (yours|his|hers|theirs)\b/i.test(s)) return true;
+    return about(s) && (/\b(has|have) a choice\b/i.test(s) || /\b(\w+'s|your|his|her|their) turn( to (speak|act|respond|reply|decide|move|choose)\b|[.!]?$)/i.test(s));
   };
+  /** Asks the player what comes next: "What does he do next?", "Will you follow her?" */
+  const asks = (sentence: string) => {
+    const s = sentence.trim();
+    if (spoken(s) || !s.endsWith("?")) return false;
+    if (/^(so,? |now,? |and )?what (will|does|do|would|should|shall) .{0,80}\b(do|say|choose|decide|response)\b/i.test(s)) return true;
+    return about(s) && /\b(will|do|does|would|should|shall|next)\b/i.test(s);
+  };
+
   const lines = text.trimEnd().split("\n");
   while (lines.length > 0) {
     const sentences = lines.at(-1)!.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
-    if (sentences.length > 0 && !aimedAtPlayer(sentences.at(-1)!)) break;
-    sentences.pop();
-    if (sentences.length > 0) lines[lines.length - 1] = sentences.join(" ");
-    else lines.pop();
+    const last = sentences.at(-1);
+    // A prompt at the very end goes. So does everything after a line that hands the story back, since it only elaborates on the choice.
+    const cut = last === undefined ? 0 : handsBack(last) || asks(last) ? sentences.length - 1 : sentences.findIndex(handsBack);
+    if (cut < 0) break;
+    if (cut <= 0) lines.pop();
+    else lines[lines.length - 1] = sentences.slice(0, cut).join(" ");
   }
   return lines.join("\n").trim() || text.trim();
 }

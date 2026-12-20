@@ -39,12 +39,22 @@ const names = (e: Entity, word: string) => {
 };
 
 /**
+ * "her grey eyes" can only be pinned on the player's one companion while the record of who is in the scene can be
+ * trusted. A reply that names somebody the record places elsewhere may have brought them in, so the guess is off.
+ */
+const namesAnOutsider = (reply: string, present: Entity[], everyone: Entity[]) => {
+  const words = norm(reply).split(" ");
+  return everyone.some((p) => !present.some((q) => q.id === p.id) && words.some((w) => names(p, w)));
+};
+
+/**
  * A safety net that needs no model: a colour the reply gives for a recorded detail ("her green eyes")
  * is compared with the record. It stays silent unless it is clear whose detail is meant, and it only
  * knows English colour words.
  */
-export function colourSlips(reply: string, template: Template, present: Entity[], player?: Entity): RawConflict[] {
+export function colourSlips(reply: string, template: Template, present: Entity[], player?: Entity, everyone: Entity[] = []): RawConflict[] {
   const others = present.filter((e) => e.id !== player?.id);
+  const unsure = namesAnOutsider(reply, present, everyone);
   const details = (e: Entity | undefined) => hardDetails(template, e).map((d) => ({ ...d, known: d.known.map(colour).filter(Boolean) }));
 
   const out: RawConflict[] = [];
@@ -66,6 +76,7 @@ export function colourSlips(reply: string, template: Template, present: Entity[]
           const named = lead(start).some((w) => owns(who, w));
           // "her green eyes" is only safe to pin on someone when the player has one companion and the colour is not the player's own.
           const implied =
+            !unsure &&
             who === others[0] &&
             others.length === 1 &&
             lead(start).some((w) => POSSESSIVE.has(w)) &&
@@ -85,8 +96,9 @@ export function colourSlips(reply: string, template: Template, present: Entity[]
  * The same kind of net for left and right: a recorded mark on the left hand that the reply shows on the right one.
  * The sentence has to name the mark itself ("scar") and the other side of the same body part, and must not mention the recorded side at all.
  */
-export function sideSlips(reply: string, template: Template, present: Entity[], player?: Entity): RawConflict[] {
+export function sideSlips(reply: string, template: Template, present: Entity[], player?: Entity, everyone: Entity[] = []): RawConflict[] {
   const others = present.filter((e) => e.id !== player?.id);
+  const unsure = namesAnOutsider(reply, present, everyone);
   const out: RawConflict[] = [];
   for (const words of sentences(reply)) {
     /** The word before "right hand", or undefined when the sentence has no such pair. */
@@ -109,7 +121,7 @@ export function sideSlips(reply: string, template: Template, present: Entity[], 
         // "Mara's right hand" is plain. "her right hand" is only pinned on someone when nobody else present is named in the
         // sentence and she is either named in it or the player's one companion.
         const alone = !present.some((p) => p !== who && words.some((w) => names(p, w)));
-        const theirs = POSSESSIVE.has(lead) && alone && (words.some((w) => names(who, w)) || (who === others[0] && others.length === 1));
+        const theirs = POSSESSIVE.has(lead) && alone && (words.some((w) => names(who, w)) || (!unsure && who === others[0] && others.length === 1));
         if (owns(who, lead) || theirs) out.push({ entity: who.name, field: d.field, key: d.key, stated: `${OTHER_SIDE[side]} ${part}`, evidence: words.join(" ") });
       }
     }

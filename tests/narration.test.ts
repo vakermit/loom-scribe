@@ -145,6 +145,10 @@ describe("tidying the end of a reply", () => {
       "It's your turn to speak or act, Tom Arden.",
       "[Tom Arden's decision]",
       "(What does Tom do?)",
+      "What does he do next?",
+      "Tom Arden's turn.",
+      "What will be your response to Mara's invitation?",
+      "Tom Arden has a choice to make: follow Mara Venn up to the Lamp Room or stay in the kitchen.",
     ]) {
       expect(trimPrompting(`${body}\n\n${tail}`, "Tom Arden")).toBe(body);
       expect(trimPrompting(`${body} ${tail}`, "Tom Arden")).toBe(body);
@@ -153,6 +157,24 @@ describe("tidying the end of a reply", () => {
 
   test("several in a row are all cut", () => {
     expect(trimPrompting(`${body}\n\nWhat will Tom do next? The choice is yours.\n\n[Tom Arden decides]`, "Tom Arden")).toBe(body);
+  });
+
+  test("once the story is handed back, what follows in that paragraph only elaborates and goes too", () => {
+    const tail = "Tom Arden has a choice: press Ilse or change the subject. Mara Venn is still watching from the window. What does he do next?";
+    expect(trimPrompting(`${body}\n\n${tail}`, "Tom Arden")).toBe(body);
+    const mixed = "The wind whistled through the frame. It is Tom Arden's turn to speak or act. What does he do next?";
+    expect(trimPrompting(`${body}\n\n${mixed}`, "Tom Arden")).toBe(`${body}\n\nThe wind whistled through the frame.`);
+  });
+
+  test("a hand-back in the middle of the reply is left where it is", () => {
+    const text = `Tom Arden has a choice: ask Ilse or ask Mara.\n\n${body}`;
+    expect(trimPrompting(text, "Tom Arden")).toBe(text);
+  });
+
+  test("ordinary sentences with \"turn\" or \"choice\" in them stay", () => {
+    for (const text of [`${body} Tom did not turn round.`, `${body} It was a poor choice of words, and Tom knew it.`, `${body} Mara had a choice to make.`]) {
+      expect(trimPrompting(text, "Tom Arden")).toBe(text);
+    }
   });
 
   test("a question a character asks aloud stays", () => {

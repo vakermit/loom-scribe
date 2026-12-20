@@ -295,6 +295,182 @@ export function parseExtraction(raw: string, slots: Slot[]): RawExtraction {
   return out;
 }
 
+const UNSAID = "the exchange does not say";
+const SECOND_LOOK = "You check a story's record against its newest exchange. Answer each question from the exchange alone.";
+
+interface Question {
+  key: string;
+  entity: Entity;
+  field: string;
+  def: FieldDef;
+  options: string[];
+  ask: string;
+  recorded: string;
+}
+
+/**
+ * The first reading misses most in a long reply: somebody follows the player upstairs, a key changes hands in the
+ * middle of a paragraph. A second, much narrower question catches these. It asks only about who or what the reply
+ * names, only where the first reading said nothing, and only the two facts a scene turns on: where a character is
+ * and who holds an item. The record's own value is always an acceptable answer, so a quiet turn costs nothing.
+ */
+export function buildSecondLook(
+  input: { model: string; world: World; template: Template; entities: EntityMap; userText: string; replyText: string },
+  first: RawExtraction,
+): { request: ChatRequest; questions: Question[] } | undefined {
+  const { world, template, entities, userText, replyText } = input;
+  const all = [...entities.values()];
+  const player = world.playerId ? entities.get(world.playerId) : undefined;
+  const hay = ` ${norm(replyText)} `;
+  const says = (term: string) => norm(term).length >= 3 && hay.includes(` ${norm(term)} `);
+  // A first-reading conflict that states nothing ("none") is no answer, so the question is still worth asking.
+  const said = [...first.changes, ...first.conflicts.filter((c) => !NOTHING.has(norm(c.stated ?? "")))];
+  const reported = (e: Entity, field: string) => said.some((c) => splitField(c.field ?? "", "").field === field && findEntity(entities, c.entity, e.type)?.id === e.id);
+  const questions: Question[] = [];
+
+  const where = template.types.character?.fields.location;
+  let playerEnds = "";
+  if (player && where?.kind === "ref" && asksHow(where)) {
+    const moved = first.changes.find((c) => c.field === "location" && findEntity(entities, c.entity, "character")?.id === player.id);
+    const end = moved ? findEntity(entities, String(moved.value ?? ""), "location")?.id : player.data.location;
+    playerEnds = typeof end === "string" ? (entities.get(end)?.name ?? "") : "";
+    const locations = all.filter((e) => e.type === "location");
+    const places = locations.map((e) => e.name);
+    // The player's own move is the one the story can least afford to lose, and "we both climb back up to the kitchen"
+    // is easy to credit to the companion alone. Asked whenever the exchange names another place and the first reading left the player where they were.
+    const exchange = ` ${norm(`${userText} ${replyText}`)} `;
+    const head = (e: Entity) => norm(e.name).split(" ").at(-1) ?? "";
+    const namedPlace = locations.some((l) => {
+      if (l.id === player.data.location) return false;
+      const plain = head(l).length >= 5 && locations.filter((o) => head(o) === head(l)).length === 1 && exchange.includes(` ${head(l)} `);
+      return exchange.includes(` ${norm(l.name)} `) || plain;
+    });
+    if (namedPlace && !reported(player, "location")) {
+      questions.push({
+        key: `where is ${player.name}`,
+        entity: player,
+        field: "location",
+        def: where,
+        options: places,
+        ask: `the place ${player.name} is in when the exchange ends`,
+        recorded: playerEnds || "none",
+      });
+    }
+    for (const c of all) {
+      // Someone in the room with the player needs no question; someone on record elsewhere whom the reply names does.
+      if (c.type !== "character" || c.id === player.id || !playerEnds || c.data.location === end || reported(c, "location")) continue;
+      if (!says(c.name) && !says(c.name.split(/\s+/)[0] ?? "")) continue;
+      questions.push({
+        key: `where is ${c.name}`,
+        entity: c,
+        field: "location",
+        def: where,
+        options: places,
+        ask: `the place ${c.name} is in when the exchange ends`,
+        recorded: valueAt(entities, c.id, "location", where) || "none",
+      });
+    }
+  }
+
+  const holder = template.types.item?.fields.holder;
+  if (holder?.kind === "ref" && asksHow(holder)) {
+    const items = all.filter((e) => e.type === "item");
+    const people = all.filter((e) => e.type === "character").map((e) => e.name);
+    const head = (e: Entity) => norm(e.name).split(" ").at(-1) ?? "";
+    for (const item of items) {
+      if (reported(item, "holder") || reported(item, "location")) continue;
+      const plainNoun = items.filter((o) => head(o) === head(item)).length === 1 && says(head(item));
+      if (!says(item.name) && !plainNoun) continue;
+      questions.push({
+        key: `who holds ${item.name}`,
+        entity: item,
+        field: "holder",
+        def: holder,
+        options: people,
+        ask: `the character who has ${item.name} when the exchange ends, or "none" if nobody is holding it`,
+        recorded: valueAt(entities, item.id, "holder", holder) || "none",
+      });
+    }
+  }
+  if (questions.length === 0) return undefined;
+
+  const asked = questions.slice(0, 4);
+  const str = { type: "string" };
+  const properties = Object.fromEntries(
+    asked.map((q) => [
+      q.key,
+      {
+        type: "object",
+        additionalProperties: false,
+        required: ["value", "shown", "quote"],
+        properties: { value: { type: "string", enum: [...q.options, "none"] }, shown: { type: "string", enum: [HAPPENS, ASSUMED, UNSAID] }, quote: str },
+      },
+    ]),
+  );
+  const record = [
+    ...asked.map((q) => `- ${q.entity.name} ${q.field === "location" ? "is in" : "is held by"}: ${q.recorded}`),
+    player && playerEnds && !asked.some((q) => q.entity.id === player.id) ? `- ${player.name} (the player's character) is in: ${playerEnds}` : "",
+  ].filter(Boolean);
+  const who = player ? `The player, as ${player.name}, wrote` : "The player wrote";
+  const content = [
+    `RECORD\n${record.join("\n")}`,
+    `EXCHANGE\n${who}:\n${userText}\n\nThe narrator replied:\n${replyText}`,
+    `QUESTIONS\n${asked.map((q) => `"${q.key}": ${q.ask}.`).join("\n")}`,
+    `For each question, "value" is your answer. If the exchange does not tell you, repeat the record's value and set "shown" to "${UNSAID}". Otherwise "shown" is "${HAPPENS}" when the text shows it happening, or "${ASSUMED}" when the text treats it as an existing fact. "quote" is a few words copied exactly from the exchange that show it, or "" when it does not say.`,
+  ].join("\n\n");
+  return {
+    questions: asked,
+    request: {
+      model: input.model,
+      temperature: 0,
+      max_tokens: 1500,
+      messages: [
+        { role: "system", content: SECOND_LOOK },
+        { role: "user", content },
+      ],
+      response_format: { type: "json_schema", json_schema: { name: "second_look", strict: true, schema: { type: "object", additionalProperties: false, required: Object.keys(properties), properties } } },
+    },
+  };
+}
+
+/**
+ * Reads the answers to the second look. An answer counts as a change only if it differs from the record and quotes
+ * the exchange. A small model's opinion on whether something "was already so" is not trusted here: it becomes a
+ * contradiction only when the reply's own wording says so ("where she had stood all evening"), and a change otherwise.
+ */
+export function parseSecondLook(raw: string, questions: Question[], userText: string, replyText: string): Pick<RawExtraction, "changes" | "conflicts"> {
+  const exchange = `${userText}\n${replyText}`;
+  const sentences = replyText.split(/(?<=[.!?])\s+/);
+  const longStanding = (q: Question) => {
+    const names = [norm(q.entity.name), norm(q.entity.name).split(" ")[q.entity.type === "character" ? 0 : 1] ?? ""].filter((n) => n.length >= 3);
+    return sentences.find((x) => names.some((n) => ` ${norm(x)} `.includes(` ${n} `)) && HAD.test(x.toLowerCase()) && SPAN.test(x.toLowerCase()));
+  };
+  const out: Pick<RawExtraction, "changes" | "conflicts"> = { changes: [], conflicts: [] };
+  const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
+  let parsed: Record<string, any>;
+  try {
+    parsed = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+  } catch {
+    return out;
+  }
+  const hay = norm(exchange);
+  for (const q of questions) {
+    const a = parsed[q.key];
+    if (!a || typeof a !== "object" || a.shown === UNSAID) continue;
+    const value = String(a.value ?? "").trim();
+    const quote = String(a.quote ?? "").trim();
+    if (!value || norm(value) === norm(q.recorded)) continue;
+    const standing = longStanding(q);
+    if (standing) {
+      out.conflicts.push({ entity: q.entity.name, field: q.field, key: "", evidence: standing.trim(), stated: value });
+      continue;
+    }
+    if (norm(quote).split(" ").length < 2 || !hay.includes(norm(quote))) continue;
+    out.changes.push({ entity: q.entity.name, field: q.field, key: "", evidence: quote, op: "set", entity_type: q.entity.type, value });
+  }
+  return out;
+}
+
 function findEntity(entities: EntityMap, name: string | undefined, type?: string): Entity | undefined {
   const want = norm(name ?? "");
   if (!want) return undefined;
@@ -566,7 +742,11 @@ export function resolveExtraction(input: {
   }
 
   const scene = sceneOf(world, template, input.entities);
-  const slips = [...colourSlips(input.replyText, template, scene.present, scene.player), ...sideSlips(input.replyText, template, scene.present, scene.player)];
+  const cast = [...input.entities.values()].filter((e) => e.type === "character");
+  const slips = [
+    ...colourSlips(input.replyText, template, scene.present, scene.player, cast),
+    ...sideSlips(input.replyText, template, scene.present, scene.player, cast),
+  ];
   for (const c of [...raw.conflicts, ...slips]) {
     const entity = findEntity(work, c.entity);
     if (!entity) {
@@ -625,7 +805,21 @@ export async function runExtraction(input: {
       const plain = [...request.messages, { role: "user" as const, content: `Answer with one JSON object and nothing else. Its keys are exactly: ${keys}.` }];
       raw = await input.provider.chat({ ...request, messages: plain, response_format: undefined }, input.signal);
     }
-    const resolved = resolveExtraction({ ...input, raw: parseExtraction(raw, slots) });
+    const reading = parseExtraction(raw, slots);
+    const look = process.env.LOOM_NO_SECOND_LOOK ? undefined : buildSecondLook(input, reading);
+    if (look) {
+      try {
+        const answer = await input.provider.chat(look.request, input.signal);
+        raw += `\n${answer}`;
+        const more = parseSecondLook(answer, look.questions, input.userText, input.replyText);
+        reading.changes.push(...more.changes);
+        reading.conflicts.push(...more.conflicts);
+      } catch (err) {
+        // The first reading stands on its own.
+        if (input.signal?.aborted) throw err;
+      }
+    }
+    const resolved = resolveExtraction({ ...input, raw: reading });
     return { ...resolved, raw, ms: Math.round(performance.now() - started) };
   } catch (err) {
     if (input.signal?.aborted) throw err;

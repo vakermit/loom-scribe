@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
 import { buildChecklist, parseExtraction, resolveExtraction, sameFact } from "../src/server/extract.ts";
 import { getTemplate } from "../src/server/templates.ts";
+import { applyChange } from "../src/server/events.ts";
 import { change } from "./helpers.ts";
 
 const template = getTemplate("full-rpg");
@@ -31,6 +32,20 @@ describe("extraction validator", () => {
     const r = resolve("Mara went down to the cellar.", [change({ entity: "Mara Venn", field: "location", value: "Cellar", evidence: "went down to the cellar" })]);
     expect(r.events).toHaveLength(0);
     expect(r.dropped[0]!.reason).toContain("not a known location");
+  });
+
+  test("\"her grey eyes\" is not pinned on the one companion when the reply names somebody from another room", () => {
+    // Tom and Ilse are on record at the landing stage; Mara, whose eyes are grey, is on record in the kitchen.
+    const { world, entities } = sampleWorld();
+    const id = (name: string) => [...entities.values()].find((e) => e.name === name)!.id;
+    applyChange(entities, world.id, { op: "set", entityId: id("Tom Arden"), field: "location", value: id("Landing Stage") }, template);
+    const clashes = (replyText: string) =>
+      resolveExtraction({ raw: { changes: [], conflicts: [] }, world, template, entities, userText: "We go up.", replyText }).clashes.map((c) => `${c.entityName} ${c.key}`);
+    expect(clashes("Mara Venn sat down across from them, her grey eyes fixed on Tom.")).toEqual([]);
+    expect(clashes("Mara opened the door. She sat down, her grey eyes fixed on Tom.")).toEqual([]);
+    // With nobody else named, the guess still stands, and a named owner is always plain.
+    expect(clashes("She looked up, her grey eyes fixed on Tom.")).toEqual(["Ilse Brandt eyes"]);
+    expect(clashes("Mara opened the door. Ilse's grey eyes were fixed on Tom.")).toEqual(["Ilse Brandt eyes"]);
   });
 
   test("a different eye colour is a clash, never a change", () => {
