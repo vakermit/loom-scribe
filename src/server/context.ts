@@ -60,7 +60,11 @@ export function renderEntity(e: Entity, template: Template, entities: EntityMap,
   const names = mode === "brief" ? def.brief : Object.keys(def.fields);
   const parts = names
     .filter((f) => def.fields[f] && !isEmpty(e.data[f]))
-    .map((f) => `${def.fields[f]!.label.toLowerCase()}: ${displayValue(def.fields[f]!, e.data[f], entities)}`);
+    .map((f) => {
+      const field = def.fields[f]!;
+      const note = field.narratorNote ? ` (${field.narratorNote})` : "";
+      return `${field.label.toLowerCase()}${note}: ${displayValue(field, e.data[f], entities)}`;
+    });
   const head = `${e.name} (${def.label.toLowerCase()})`;
   return mode === "brief" ? `- ${head}: ${parts.join("; ")}` : `### ${head}\n${parts.join("\n")}`;
 }
@@ -84,7 +88,6 @@ export function assembleContext(input: {
   const header = [
     "You are the narrator of an ongoing interactive story.",
     scene.player ? `The player speaks and acts only as ${scene.player.name}.` : "",
-    world.style,
     world.premise ? `# Premise\n${world.premise}` : "",
   ]
     .filter(Boolean)
@@ -160,7 +163,17 @@ export function assembleContext(input: {
   }
 
   const body = sections.filter((s) => s.included !== "dropped").map((s) => s.text);
-  const system = body.length > 0 ? `${header}\n\n${intro}\n\n${body.join("\n\n")}` : header;
+  // The style rules go last: small models follow what they read most recently.
+  const who = scene.player?.name;
+  const rules = [
+    world.style,
+    who
+      ? `Write only the narrator's part. ${who} belongs to the player: do not write ${who}'s speech, thoughts or decisions, and do not move ${who} anywhere the player has not gone. End on the world or another character, never on a question to the player.`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const system = [header, body.length > 0 ? `${intro}\n\n${body.join("\n\n")}` : "", rules ? `# How to write\n${rules}` : ""].filter(Boolean).join("\n\n");
   const systemTokens = estimateTokens(system);
 
   let room = settings.contextLength - settings.replyReserve - systemTokens;

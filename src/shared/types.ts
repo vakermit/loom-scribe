@@ -7,6 +7,8 @@ export interface FieldDef {
   label: string;
   /** Shown in the editor and given to the extractor so it knows what the field holds. */
   hint: string;
+  /** A caution shown to the narrator beside this field, such as how a secret is to be handled. */
+  narratorNote?: string;
   /** true: extractor may change it. "once": extractor may fill it while empty. false: edited by hand only. */
   extract?: boolean | "once";
   /** An established fact. Implies extract "once"; a differing statement in the story is a clash, never a change. */

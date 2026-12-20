@@ -48,6 +48,7 @@ Rules
 - Report only what the exchange itself says. Do not guess, and never copy a value from the record: an entry means something is new or different.
 - Put each fact in the one list that fits it best.
 - What the player writes counts as much as what the narrator writes.
+- "you" in the narrator's reply means the player's character.
 - "name" is who or what the fact is about, spelled as in the record.
 - "quote" is a few words copied exactly from the exchange that show the fact.`;
 
@@ -331,11 +332,22 @@ export function resolveExtraction(input: {
     return words.length > 0 && words.filter((w) => spoken.has(w)).length / words.length >= 0.6;
   };
 
-  const addClash = (e: Entity, def: FieldDef, key: string, known: string, stated: string, evidence: string) => {
-    const policy = clashPolicy(def);
+  /**
+   * Rewriting a reply is slow and can throw away a better one, so it is kept for contradictions that are beyond doubt:
+   * a named person, place or option that differs, or one confirmed without the model. A model's opinion that two
+   * descriptions differ ("lean" against "tall and spare") only earns a reminder.
+   */
+  const addClash = (e: Entity, def: FieldDef, key: string, known: string, stated: string, evidence: string, certain = false) => {
+    const sure = certain || def.kind === "ref" || def.kind === "enum" || def.kind === "flag";
+    const policy = clashPolicy(def) === "regenerate" && !sure ? "remind" : clashPolicy(def);
     const field = def.label.toLowerCase();
     if (policy === "ignore" || !known || !stated || sameFact(known, stated)) return;
-    if (clashes.some((c) => c.entityId === e.id && c.field === field && (c.key ?? "") === key)) return;
+    if (!sure && norm(stated).split(" ").length > 4) return;
+    const seen = clashes.find((c) => c.entityId === e.id && c.field === field && (c.key ?? "") === key);
+    if (seen) {
+      if (policy === "regenerate") Object.assign(seen, { policy, known, stated, evidence });
+      return;
+    }
     clashes.push({ entityId: e.id, entityName: e.name, field, key: key || undefined, known, stated, evidence, policy });
   };
 
@@ -400,7 +412,7 @@ export function resolveExtraction(input: {
     // Someone recorded as dead cannot change mood or walk into a room: the text has them acting, which is the clash.
     const inert = Object.entries(fields).find(([f, d]) => f !== field && d.inert?.includes(String(entity.data[f] ?? "")));
     if (inert) {
-      addClash(entity, inert[1], "", String(entity.data[inert[0]]), "active in the scene", evidence);
+      addClash(entity, inert[1], "", String(entity.data[inert[0]]), "active in the scene", evidence, true);
       drop(c, `${entity.name} is ${String(entity.data[inert[0]])}`);
       continue;
     }
@@ -483,7 +495,8 @@ export function resolveExtraction(input: {
   }
 
   const scene = sceneOf(world, template, input.entities);
-  for (const c of [...raw.conflicts, ...colourSlips(input.replyText, template, scene.present, scene.player)]) {
+  const slips = colourSlips(input.replyText, template, scene.present, scene.player);
+  for (const c of [...raw.conflicts, ...slips]) {
     const entity = findEntity(work, c.entity);
     if (!entity) {
       drop(c, "conflict names an entity not on record");
@@ -512,7 +525,7 @@ export function resolveExtraction(input: {
     const before = valueAt(input.entities, entity.id, split.field, def, key);
     if (!before) drop(c, "nothing recorded to conflict with");
     else if (valueAt(work, entity.id, split.field, def, key) !== before) drop(c, "reported as a change instead");
-    else addClash(entity, def, shownKey(def, key, rawKey), before, stated, evidence);
+    else addClash(entity, def, shownKey(def, key, rawKey), before, stated, evidence, slips.includes(c));
   }
 
   return { summary: raw.summary, events, clashes, dropped };

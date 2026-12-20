@@ -73,6 +73,7 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         kind: "list",
         label: "Secrets",
         hint: "Things they know and hide from others",
+        narratorNote: "hidden: they do not say this aloud or admit it unless the story forces it out of them",
         extract: false,
       },
     },

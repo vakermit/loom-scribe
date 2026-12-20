@@ -215,3 +215,26 @@ describe("colour check without a model", () => {
     expect(clashesFor("The green door stood open and her eyes went to it.")).toEqual([]);
   });
 });
+
+describe("how sure a contradiction has to be", () => {
+  test("a model's opinion about a description earns a reminder, and a long phrase earns nothing", () => {
+    const lean = resolve("Mara, lean and unsmiling, set down the kettle.", [
+      change({ entity: "Mara Venn", field: "appearance", key: "build", value: "lean", evidence: "lean and unsmiling" }),
+    ]);
+    expect(lean.clashes.map((c) => c.policy)).toEqual(["remind"]);
+
+    const phrase = "lean as a wharf rat after nineteen years keeping this light";
+    const prose = resolve(`She was a tall woman, ${phrase}.`, [
+      change({ entity: "Mara Venn", field: "appearance", key: "build", value: phrase, evidence: "She was a tall woman" }),
+    ]);
+    expect(prose.clashes).toEqual([]);
+    expect(prose.events).toEqual([]);
+  });
+
+  test("a wrong holder named by the model is still worth a rewrite", () => {
+    const r = resolve("Ilse twirled the brass key she had carried all morning.", [], [
+      { entity: "Brass Key", field: "holder", key: "", stated: "Ilse Brandt", evidence: "the brass key she had carried all morning" },
+    ]);
+    expect(r.clashes.map((c) => [c.known, c.stated, c.policy])).toEqual([["Mara Venn", "Ilse Brandt", "regenerate"]]);
+  });
+});
