@@ -167,9 +167,9 @@ for await (const chunk of res.body!) {
 | `POST /api/checkpoints/:id/load` | | A world view. An automatic checkpoint of the state you left is saved first. |
 | `POST /api/checkpoints/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world made from the checkpoint. The checkpoint's own world is not changed. |
 | `POST /api/worlds/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world copied from this one as it stands |
+| `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
 
 A branched world has an `origin`: `{ worldId, worldName, from, messages, at }`, where `from` is the checkpoint's name, or empty for a branch of the world as it stood. It is on the world wherever a world is returned.
-| `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
 | `GET /api/worlds/:id/portraits/:entityId` | | The entity's picture, with its own content type. 404 when it has none. A world view lists which entities have one under `portraits`, as `{ entityId: hash }`. |
 | `PUT /api/worlds/:id/portraits/:entityId` | The image file itself (PNG, JPEG, WebP or GIF, up to 4 MB) as the raw request body | A world view. Text chunks are removed from a PNG before it is stored. |
 | `DELETE /api/worlds/:id/portraits/:entityId` | | A world view. |

@@ -145,7 +145,7 @@ A branch remembers where it came from: which world, which checkpoint (or "as it 
 - The **world list** at the top and the **Manage** page put each branch under the world it was made from, indented, so a story played three ways reads as a tree. Manage adds a line such as *Branched from Greywick Light at the checkpoint "Before the storm", 12 messages in*.
 - The **Saves** tab of a branch says the same, with a button to open the parent. The Saves tab of a parent lists the worlds branched from it.
 
-If the parent is deleted, the branch moves to the top of the list and still names the world it came from. A world file you download and import again is a copy, not a branch, and carries no such note. Branches made before version 0.3 have none either.
+If the parent is deleted, the branch moves to the top of the list and still names the world it came from. A world file you download and import again is a copy, not a branch, and carries no such note. Branches made before this was added have none either.
 
 ## Backup and moving worlds
 
