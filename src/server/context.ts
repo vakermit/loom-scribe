@@ -138,6 +138,8 @@ export function assembleContext(input: {
   summary?: string;
   /** The player has pressed three times running: ask, in this turn only, for something to give. */
   nudge?: boolean;
+  /** Passages from earlier in the session, already chosen, to show word for word. */
+  recalled?: string[];
 }): AssembledContext {
   const { world, template, entities, history, corrections } = input;
   const { settings } = world;
@@ -149,6 +151,9 @@ export function assembleContext(input: {
     world.premise ? `# Premise\n${world.premise}` : "",
     // A summary written before the cap existed, or by hand, is cut to it here as well.
     input.summary ? `# The story so far\n${fitSummary(input.summary, summaryCap(settings.contextLength))}` : "",
+    input.recalled?.length
+      ? `# Earlier in the story, word for word\nPassages from earlier in this session that bear on the newest message. They already happened.\n\n${input.recalled.join("\n\n---\n\n")}`
+      : "",
   ]
     .filter(Boolean)
     .join("\n\n");

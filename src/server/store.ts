@@ -15,6 +15,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   stopAtPlayer: true,
   summarize: "auto",
   nudge: true,
+  recall: true,
 };
 
 export const DEFAULT_STYLE =

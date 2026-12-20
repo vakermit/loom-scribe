@@ -134,6 +134,16 @@ When a turn could not fit all of its chat history, the oldest messages are folde
 - It is capped at 15% of the context, between 150 and 500 tokens. A model that overruns is asked once to shorten it; whatever is still over loses its oldest sentences.
 - If the summary call fails, nothing is lost: the messages stay as they are and the next turn tries again.
 
+### Recall
+
+A summary keeps the thread and loses the wording. So when the narrator can no longer see part of the session, either because it was folded into the summary or because it was left out for room, your newest message is compared with what the narrator wrote back then. Up to three passages that share uncommon words with it are put back into the system prompt, word for word and in story order, under **Earlier in the story, word for word**.
+
+- No model is involved. The narrator's earlier replies are cut into pieces of a paragraph or two and scored with BM25 against the words of your message. A piece must share two content words with it, or one that is rare in the session: sharing "lamp" in a story about a lighthouse proves nothing.
+- Only the narrator's text is brought back, never your own lines, which are in your voice and not the story's.
+- It costs at most 6% of the context, between 120 and 350 tokens.
+- It matches words, not meaning. "The hive" finds the scene with the hive; "the bees' house" does not. Word endings are trimmed for English only.
+- The Debug tab lists what was recalled on a turn. A world setting turns it off.
+
 The summary carries the thread of the story. It is written by the extraction model (the chat model unless you set another), it is short, and it loses detail. Facts that must survive belong in the record, which is why the two are kept apart.
 
 ## Why a checklist and not free-form output

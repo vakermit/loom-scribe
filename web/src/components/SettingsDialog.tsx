@@ -281,6 +281,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={worldSettings.recall}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, recall: e.target.checked })}
+                />
+                <span>Bring back earlier passages that bear on your message, once the story has outgrown the context</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={worldSettings.nudge}
                   onChange={(e) => setWorldSettings({ ...worldSettings, nudge: e.target.checked })}
                 />

@@ -14,6 +14,7 @@ import {
   setCorrections,
   updateMessage,
 } from "./store.ts";
+import { recall, recallBudget } from "./recall.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { getTemplate } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
@@ -313,8 +314,20 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const nudge = world.settings.nudge && pressing(stored);
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
-  const told = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge };
-  const ctx = assembleContext({ ...told, corrections: session.corrections });
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [] };
+  let ctx = assembleContext({ ...told, corrections: session.corrections });
+  // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
+  if (world.settings.recall) {
+    const folded = stored.slice(0, stored.length - history.length);
+    const leftOut = history.slice(0, ctx.debug.historyDropped);
+    const unseen = [...folded, ...leftOut].filter((m) => m.role === "assistant").map((m) => m.content);
+    const found = recall(unseen, userText, { maxTokens: recallBudget(world.settings.contextLength) });
+    if (found.length > 0) {
+      told.recalled = found.map((p) => p.text);
+      ctx = assembleContext({ ...told, corrections: session.corrections });
+      ctx.debug.recalled = found;
+    }
+  }
   const debug = ctx.debug;
   if (nudge) debug.nudged = true;
   let reply = yield* narrate(ctx.messages);

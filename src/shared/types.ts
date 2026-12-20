@@ -114,6 +114,8 @@ export interface WorldSettings {
   stopAtPlayer: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
+  /** Bring back earlier passages that share uncommon words with the newest message, once they are no longer sent. */
+  recall: boolean;
   /** Ask the narrator to let something give when the player has asked a question three messages running. */
   nudge: boolean;
 }
@@ -188,6 +190,8 @@ export interface TurnDebug {
     ms: number;
   };
   regenerated?: { reason: string; previous: string };
+  /** Passages from earlier in the session that were put back in front of the narrator this turn. */
+  recalled?: { text: string; score: number }[];
   /** This turn carried the request to let something give, because the player had asked three questions running. */
   nudged?: boolean;
   /** Present when this turn folded older messages into the session summary. */

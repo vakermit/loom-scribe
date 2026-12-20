@@ -305,6 +305,15 @@ export function DebugPanel({
         <dd>
           {debug.historyTokens} tokens, {debug.historySent} messages sent, {debug.historyDropped} left out
         </dd>
+        {debug.recalled && debug.recalled.length > 0 && (
+          <>
+            <dt>Recalled</dt>
+            <dd>
+              {debug.recalled.length} earlier {debug.recalled.length === 1 ? "passage" : "passages"} shown to the narrator again:{" "}
+              {debug.recalled.map((p) => `“${p.text.slice(0, 70).trim()}…”`).join(" ")}
+            </dd>
+          </>
+        )}
         {debug.nudged && (
           <>
             <dt>Pacing</dt>
