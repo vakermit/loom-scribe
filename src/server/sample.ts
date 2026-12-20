@@ -7,6 +7,11 @@ export const SAMPLE_WORLD = {
   player: "Tom Arden",
   premise:
     "Greywick Light is a lighthouse on a tidal rock, cut off from the mainland for six hours either side of high water. Tom Arden, a surveyor for the harbour board, has rowed out to find out why the lamp was dark for one night last week. The tone is a slow, damp mystery: nobody is in a hurry to tell him the truth.",
+  /** The first passage of the story. It also shows the model the person and tense to keep writing in. */
+  opening:
+    "The tide had turned by the time Tom Arden hauled his boat onto the landing stage, and the climb up the rock left him with wet cuffs and a grazed palm. The kitchen at the foot of Greywick Light was warm, and smelled of coal smoke and stewed tea.\n\n" +
+    "Mara Venn did not get up. She sat with her back to the range, the keeper's log shut on the table under her scarred left hand, and looked him over the way a person looks over weather. The brass key to the lamp room hung at her belt.\n\n" +
+    '"Board man," she said. It was not a question. "You\'ll have come about Tuesday."',
   entities: [
     {
       type: "location",

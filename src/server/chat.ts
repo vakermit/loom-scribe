@@ -16,7 +16,7 @@ import {
 } from "./store.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { getTemplate } from "./templates.ts";
-import { HttpError } from "./util.ts";
+import { HttpError, norm } from "./util.ts";
 
 export interface TurnDeps {
   db: DB;
@@ -24,7 +24,49 @@ export interface TurnDeps {
   config: ProviderConfig;
 }
 
-const cleanReply = (text: string) => text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+/**
+ * Roleplay finetunes like to close with a prompt to the player: "What will you do next?", "The choice is yours.",
+ * "[Tom's decision]". The narration rules forbid it and small models do it anyway, so it is trimmed off the end.
+ * A question a character asks aloud is left alone.
+ */
+export function trimPrompting(text: string, player?: string): string {
+  const names = player ? norm(player).split(" ") : [];
+  const aimedAtPlayer = (sentence: string) => {
+    const s = sentence.trim();
+    if (/^[\[(].*[\])]$/.test(s)) return true;
+    if (/["\u201c\u201d]/.test(s)) return false;
+    const about = norm(s)
+      .split(" ")
+      .some((w) => w === "you" || w === "your" || names.includes(w.replace(/'s$/, "")));
+    if (/\bchoice is (yours|his|hers|theirs)\b/i.test(s) || (about && /\bturn to (speak|act)\b/i.test(s))) return true;
+    return s.endsWith("?") && about && /\b(will|do|does|would|should|shall|next)\b/i.test(s);
+  };
+  const lines = text.trimEnd().split("\n");
+  while (lines.length > 0) {
+    const sentences = lines.at(-1)!.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
+    if (sentences.length > 0 && !aimedAtPlayer(sentences.at(-1)!)) break;
+    sentences.pop();
+    if (sentences.length > 0) lines[lines.length - 1] = sentences.join(" ");
+    else lines.pop();
+  }
+  return lines.join("\n").trim() || text.trim();
+}
+
+/**
+ * A reply that ran into the length limit stops mid-sentence. Back to the last full stop, when there is one.
+ * Only an ending on a letter, digit or comma counts as cut off: a dash or a colon may be how the writer meant to stop.
+ */
+export function trimToSentence(text: string): string {
+  if (!/[\p{L}\p{N},]$/u.test(text.trimEnd())) return text.trimEnd();
+  const end = Math.max(...[...text.matchAll(/[.!?…]["'\u201d\u2019)*_]*(?=\s)/g)].map((m) => m.index! + m[0].length), 0);
+  return end > 0 ? text.slice(0, end) : text;
+}
+
+const cleanReply = (text: string, player?: string, stopped = false) => {
+  const plain = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+  // What the player stopped by hand is kept exactly as it stood.
+  return stopped ? plain : trimPrompting(trimToSentence(plain), player);
+};
 
 /** A player message in, a narrated reply out, with the world record updated from what was written. */
 export async function* runTurn(deps: TurnDeps, sessionId: string, userText: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
@@ -39,8 +81,9 @@ export async function* runTurn(deps: TurnDeps, sessionId: string, userText: stri
 /** Replaces the latest reply with a fresh one, withdrawing whatever the old reply changed. */
 export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal): AsyncGenerator<TurnEvent> {
   if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
+  // An opening passage is not a reply to anything: asking for another must not cost the player the one they have.
+  if (!listMessages(deps.db, sessionId).some((m) => m.role === "user")) throw new HttpError(400, "Nothing to regenerate");
   removeLastReply(deps.db, sessionId);
-  if (listMessages(deps.db, sessionId).length === 0) throw new HttpError(400, "Nothing to regenerate");
   yield* generateReply(deps, sessionId, signal);
 }
 
@@ -86,7 +129,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
       // Stopping mid-reply keeps what was written so far.
       if (!signal?.aborted) throw err;
     }
-    return cleanReply(out);
+    return cleanReply(out, world.playerId ? entities.get(world.playerId)?.name : undefined, signal?.aborted);
   }
 
   const entities = loadEntities(db, world.id);

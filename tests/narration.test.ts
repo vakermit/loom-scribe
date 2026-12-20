@@ -1,0 +1,247 @@
+import { describe, expect, test } from "bun:test";
+import { sampleWorld } from "../src/bench/run.ts";
+import { trimPrompting, trimToSentence } from "../src/server/chat.ts";
+import { assembleContext } from "../src/server/context.ts";
+import { buildExtractionRequest, resolveExtraction } from "../src/server/extract.ts";
+import { SAMPLE_WORLD } from "../src/server/sample.ts";
+import { getTemplate } from "../src/server/templates.ts";
+import { estimateTokens } from "../src/server/util.ts";
+import { change, testApp } from "./helpers.ts";
+
+const template = getTemplate("full-rpg");
+type Turn = { role: "user" | "assistant"; content: string };
+
+function assemble(history: Turn[], over: { style?: string; settings?: object } = {}) {
+  const { world, entities } = sampleWorld();
+  return assembleContext({
+    world: { ...world, style: over.style ?? world.style, settings: { ...world.settings, ...over.settings } },
+    template,
+    entities,
+    history,
+    corrections: [],
+  });
+}
+
+describe("narration rules", () => {
+  test("the rules close the system prompt and ride along with the newest player message", () => {
+    const ctx = assemble([{ role: "user", content: "I look around." }], { style: "Narrate in third person, past tense." });
+    const system = ctx.messages[0]!.content;
+    const rules = system.slice(system.indexOf("# How to write\n") + "# How to write\n".length);
+    expect(rules).toContain("Narrate in third person, past tense.");
+    expect(rules).toContain("never write what Tom Arden says, thinks, decides or does next");
+    expect(rules).toContain('Call Tom Arden by name, never "you".');
+    expect(system.endsWith(rules)).toBe(true);
+
+    const last = ctx.messages.at(-1)!;
+    expect(last.role).toBe("user");
+    expect(last.content).toBe(`I look around.\n\n[${rules.replace(/\n/g, " ")}]`);
+  });
+
+  test("the note is counted against the context length", () => {
+    const ctx = assemble([{ role: "user", content: "I look around." }]);
+    const note = ctx.messages.at(-1)!.content.slice("I look around.\n\n".length);
+    expect(ctx.debug.historyTokens).toBe(estimateTokens("I look around.") + 4 + estimateTokens(note) + 2);
+  });
+
+  test("the note never reaches a reply: with the model's turn newest, nothing is appended", () => {
+    const ctx = assemble([
+      { role: "user", content: "I look around." },
+      { role: "assistant", content: "The kitchen was warm." },
+    ]);
+    expect(ctx.messages.at(-1)).toEqual({ role: "assistant", content: "The kitchen was warm." });
+    expect(ctx.messages.at(-2)!.content).toBe("I look around.");
+  });
+
+  test("a world written in second person is not told to avoid \"you\"", () => {
+    const ctx = assemble([{ role: "user", content: "I look around." }], { style: "Narrate in second person, present tense." });
+    expect(ctx.messages[0]!.content).not.toContain('never "you"');
+    expect(ctx.messages[0]!.content).toContain("never write what Tom Arden says");
+  });
+});
+
+describe("opening passages", () => {
+  test("a story that opens with the narrator gets a stand-in player turn in front, which is not counted as history", () => {
+    const ctx = assemble([
+      { role: "assistant", content: "The tide had turned." },
+      { role: "user", content: "I knock." },
+    ]);
+    expect(ctx.messages.slice(1, 3)).toEqual([
+      { role: "user", content: "(The story begins.)" },
+      { role: "assistant", content: "The tide had turned." },
+    ]);
+    expect(ctx.debug.historySent).toBe(2);
+    expect(ctx.debug.historyDropped).toBe(0);
+  });
+
+  test("a reply left first by trimming is dropped instead, with no stand-in", () => {
+    const long = "The sea kept at the rock. ".repeat(40);
+    const history: Turn[] = [];
+    for (let i = 0; i < 6; i++) history.push({ role: "user", content: `Turn ${i}. ${long}` }, { role: "assistant", content: `Reply ${i}. ${long}` });
+    history.push({ role: "user", content: "I wait." });
+    const base = assemble([{ role: "user", content: "I wait." }]);
+    const each = estimateTokens(history[0]!.content) + 4;
+    // Room for the newest message, one whole exchange, and the reply before that but not the player turn it answers.
+    const contextLength = base.debug.systemTokens + 500 + base.debug.historyTokens + Math.ceil(each * 3.5);
+    const ctx = assemble(history, { settings: { contextLength, replyReserve: 500 } });
+    expect(ctx.messages[1]!.role).toBe("user");
+    expect(ctx.messages[1]!.content).toStartWith("Turn 5.");
+    expect(ctx.messages.some((m) => m.content === "(The story begins.)")).toBe(false);
+    expect(ctx.debug.historySent).toBe(3);
+    expect(ctx.debug.historyDropped).toBe(history.length - 3);
+  });
+
+  test("the sample world can start with its opening scene, and the model is shown it", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true, opening: true });
+    const sessionId = view.sessions[0].id;
+    const before = await t.json("GET", `/api/sessions/${sessionId}`);
+    expect(before.messages.map((m: any) => [m.role, m.content])).toEqual([["assistant", SAMPLE_WORLD.opening]]);
+
+    t.provider.narration.push("Mara shrugged.");
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I ask about Tuesday." });
+    const sent = t.provider.streamCalls[0]!.messages;
+    expect(sent.slice(1, 3)).toEqual([
+      { role: "user", content: "(The story begins.)" },
+      { role: "assistant", content: SAMPLE_WORLD.opening },
+    ]);
+    expect(sent.at(-1)!.content).toStartWith("I ask about Tuesday.\n\n[");
+    // Neither the stand-in turn nor the bracketed note is stored.
+    const after = await t.json("GET", `/api/sessions/${sessionId}`);
+    expect(after.messages.map((m: any) => m.content)).toEqual([SAMPLE_WORLD.opening, "I ask about Tuesday.", "Mara shrugged."]);
+  });
+
+  test("asking to regenerate when there is only an opening is refused and the opening survives", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true, opening: true });
+    const sessionId = view.sessions[0].id;
+    const events = await t.turn(`/api/sessions/${sessionId}/regenerate`);
+    expect(events).toEqual([{ type: "error", message: "Nothing to regenerate" }]);
+    expect((await t.json("GET", `/api/sessions/${sessionId}`)).messages).toHaveLength(1);
+    expect(t.provider.streamCalls).toHaveLength(0);
+  });
+
+  test("without asking for it, the sample world starts empty", async () => {
+    const t = testApp();
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    expect((await t.json("GET", `/api/sessions/${view.sessions[0].id}`)).messages).toEqual([]);
+  });
+
+  test("the opening is written the way the default style asks: third person, past tense, the player named", () => {
+    expect(SAMPLE_WORLD.opening).toContain("Tom Arden");
+    expect(SAMPLE_WORLD.opening).not.toMatch(/\byou\b(?![^"]*"(?:[^"]*"[^"]*")*[^"]*$)/i);
+  });
+});
+
+describe("tidying the end of a reply", () => {
+  const body = "Mara set the kettle down and said nothing.";
+
+  test("a closing prompt to the player is cut", () => {
+    for (const tail of [
+      "What will Tom Arden do next?",
+      "What do you do?",
+      "The choice is yours.",
+      "It's your turn to speak or act, Tom Arden.",
+      "[Tom Arden's decision]",
+      "(What does Tom do?)",
+    ]) {
+      expect(trimPrompting(`${body}\n\n${tail}`, "Tom Arden")).toBe(body);
+      expect(trimPrompting(`${body} ${tail}`, "Tom Arden")).toBe(body);
+    }
+  });
+
+  test("several in a row are all cut", () => {
+    expect(trimPrompting(`${body}\n\nWhat will Tom do next? The choice is yours.\n\n[Tom Arden decides]`, "Tom Arden")).toBe(body);
+  });
+
+  test("a question a character asks aloud stays", () => {
+    const text = `${body} "Well?" she asked. "What will you do, board man?"`;
+    expect(trimPrompting(text, "Tom Arden")).toBe(text);
+  });
+
+  test("a question about somebody else, and plain narration about the player, stay", () => {
+    for (const text of [`${body} Where had the keeper gone?`, `${body} She waited to see what Tom would do next.`, `${body} Would the lamp hold?`]) {
+      expect(trimPrompting(text, "Tom Arden")).toBe(text);
+    }
+  });
+
+  test("a reply that is nothing but a prompt is left alone rather than emptied", () => {
+    expect(trimPrompting("What will Tom Arden do next?", "Tom Arden")).toBe("What will Tom Arden do next?");
+  });
+
+  test("a reply cut off mid-sentence goes back to the last full sentence", () => {
+    expect(trimToSentence("She turned away. The lamp was")).toBe("She turned away.");
+    expect(trimToSentence('"Go." She turned and')).toBe('"Go."');
+  });
+
+  test("a finished reply, or one with no sentence end at all, is unchanged", () => {
+    for (const text of ["She turned away.", '"Go on, then."', "Was it lit?", "The lamp was", '"But I\u2014"', "She listed them:", "*She waits*"]) {
+      expect(trimToSentence(text)).toBe(text);
+    }
+  });
+
+  test("the stored reply is the tidied one", async () => {
+    const t = testApp();
+    await t.json("PUT", "/api/settings", { chatModel: "test-model" });
+    const view = await t.json("POST", "/api/worlds", { sample: true });
+    const sessionId = view.sessions[0].id;
+    t.provider.narration.push(`${body}\n\nWhat will Tom Arden do next?`, `${body} The lamp was`);
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait." });
+    await t.turn(`/api/sessions/${sessionId}/turn`, { text: "I wait longer." });
+    const { messages } = await t.json("GET", `/api/sessions/${sessionId}`);
+    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.content)).toEqual([body, body]);
+  });
+});
+
+describe("reading second-person narration", () => {
+  const request = (replyText: string) => {
+    const { world, entities } = sampleWorld();
+    return buildExtractionRequest({ model: "m", world, template, entities, userText: "I take it.", replyText }).request.messages.at(-1)!.content;
+  };
+
+  test("the reader is told who \"you\" is when the narration addresses the player", () => {
+    expect(request("You take the key from her hand.")).toContain('where "you" and "your" mean Tom Arden');
+    expect(request("The key is in your pocket now.")).toContain('where "you" and "your" mean Tom Arden');
+  });
+
+  test("a \"you\" inside speech does not count", () => {
+    expect(request('Mara dropped the key into his palm. "You\'ll want this."')).not.toContain('"you" and "your" mean');
+    expect(request("Mara dropped the key into his palm. \u201cYou\u2019ll want this.\u201d")).not.toContain('"you" and "your" mean');
+  });
+});
+
+describe("what is not news", () => {
+  function resolve(reply: string, changes: unknown[]) {
+    const { world, entities } = sampleWorld();
+    return resolveExtraction({ raw: { changes, conflicts: [] } as any, world, template, entities, userText: "I wait.", replyText: reply });
+  }
+
+  test("a mood pieced together from words already in the record is refused", () => {
+    // Her mood is "wary"; "guarded" and "dry" are her standing personality.
+    const r = resolve("Mara watched him.", [change({ entity: "Mara Venn", field: "mood", value: "wary, guarded, dry", evidence: "Mara watched him" })]);
+    expect(r.events).toHaveLength(0);
+    expect(r.dropped[0]!.reason).toBe("copied from another part of the record");
+  });
+
+  test("a mood with a new word in it is taken", () => {
+    const r = resolve("Mara was furious now.", [change({ entity: "Mara Venn", field: "mood", value: "furious", evidence: "Mara was furious now" })]);
+    expect(r.events).toHaveLength(1);
+  });
+
+  test("a paragraph lifted whole from the narration is not a plot development", () => {
+    const reply =
+      "Mara's words echoed as he surveyed the scene before him, the lamp dark and the log page gone and nobody on the rock willing to say why it had happened.";
+    const r = resolve(reply, [change({ op: "add", entity: "The dark night", field: "developments", value: reply, evidence: "Mara's words echoed" })]);
+    expect(r.events).toHaveLength(0);
+    expect(r.dropped[0]!.reason).toBe("copied from the narration at length");
+  });
+
+  test("a short note in the record keeper's own words is kept", () => {
+    const reply = "Mara admitted, at last, that she had put the lamp out herself.";
+    const r = resolve(reply, [
+      change({ op: "add", entity: "The dark night", field: "developments", value: "Mara admits she put the lamp out herself.", evidence: "she had put the lamp out herself" }),
+    ]);
+    expect(r.events).toHaveLength(1);
+  });
+});

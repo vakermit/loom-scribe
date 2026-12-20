@@ -168,10 +168,12 @@ export function assembleContext(input: {
   const body = sections.filter((s) => s.included !== "dropped").map((s) => s.text);
   // The style rules go last: small models follow what they read most recently.
   const who = scene.player?.name;
+  // Unless the world asks for second person, "you" is the commonest way a small model drifts into speaking for the player.
+  const byName = who && !/second person/i.test(world.style) ? ` Call ${who} by name, never "you".` : "";
   const rules = [
     world.style,
     who
-      ? `Write only the narrator's part. ${who} belongs to the player: do not write ${who}'s speech, thoughts or decisions, and do not move ${who} anywhere the player has not gone. End on the world or another character, never on a question to the player.`
+      ? `Write what happens next: the world and the other characters only. ${who} is the player's character: never write what ${who} says, thinks, decides or does next.${byName} Stop as soon as it is ${who}'s turn to speak or act. Do not ask what ${who} does and do not offer choices.`
       : "",
   ]
     .filter(Boolean)
@@ -179,7 +181,10 @@ export function assembleContext(input: {
   const system = [header, body.length > 0 ? `${intro}\n\n${body.join("\n\n")}` : "", rules ? `# How to write\n${rules}` : ""].filter(Boolean).join("\n\n");
   const systemTokens = estimateTokens(system);
 
-  let room = settings.contextLength - settings.replyReserve - systemTokens;
+  // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
+  const note = rules ? `[${rules.replace(/\n/g, " ")}]` : "";
+  const noteTokens = note ? estimateTokens(note) + 2 : 0;
+  let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;
   const kept: ChatMessage[] = [];
   let historyTokens = 0;
   for (let i = history.length - 1; i >= 0; i--) {
@@ -190,8 +195,19 @@ export function assembleContext(input: {
     room -= tokens;
     historyTokens += tokens;
   }
-  // Several chat templates refuse a conversation that opens with the model's own turn.
-  if (kept.length > 1 && kept[0]!.role === "assistant") historyTokens -= estimateTokens(kept.shift()!.content) + 4;
+  // Several chat templates refuse a conversation that opens with the model's own turn. An opening passage (a card's
+  // greeting, the sample world's first scene) gets a stand-in player turn before it; a reply orphaned by trimming is dropped.
+  let opened = 0;
+  if (kept[0]?.role === "assistant") {
+    if (kept.length === history.length) opened = kept.unshift({ role: "user", content: "(The story begins.)" }) && 1;
+    else if (kept.length > 1) historyTokens -= estimateTokens(kept.shift()!.content) + 4;
+  }
+
+  const last = kept.at(-1);
+  if (note && last?.role === "user") {
+    kept[kept.length - 1] = { role: "user", content: `${last.content}\n\n${note}` };
+    historyTokens += noteTokens;
+  }
 
   return {
     messages: [{ role: "system", content: system }, ...kept],
@@ -200,8 +216,8 @@ export function assembleContext(input: {
       sections,
       systemTokens,
       historyTokens,
-      historySent: kept.length,
-      historyDropped: history.length - kept.length,
+      historySent: kept.length - opened,
+      historyDropped: history.length - (kept.length - opened),
     },
   };
 }

@@ -163,7 +163,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
           recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "seed" as const })));
           const player = changes.find((c) => c.name === SAMPLE_WORLD.player);
           updateWorld(db, world.id, { playerId: player?.entityId ?? null });
-          createSession(db, world.id);
+          const session = createSession(db, world.id);
+          if (b.opening) addMessage(db, session.id, "assistant", SAMPLE_WORLD.opening);
           return worldView(world.id);
         }
         const world = createWorld(db, { name: b.name, templateId: b.templateId, premise: b.premise, style: b.style });

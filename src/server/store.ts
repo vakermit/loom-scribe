@@ -7,7 +7,7 @@ import { HttpError, newId, now } from "./util.ts";
 export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   contextLength: 8192,
   injectBudget: 2000,
-  replyReserve: 700,
+  replyReserve: 500,
   temperature: 0.8,
   extraction: "auto",
   autoApplyThreshold: 0.6,
@@ -16,7 +16,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
 };
 
 export const DEFAULT_STYLE =
-  "Narrate in third person, past tense. Voice every character except the player's, and never decide the player character's words, thoughts or actions. Keep each reply to a few paragraphs and stop where the player can act.";
+  "Narrate in third person, past tense. Keep each reply to two or three short paragraphs. Voice every character except the player's.";
 
 interface WorldRow {
   id: string;

@@ -195,6 +195,9 @@ export function buildExtractionRequest(input: {
     .join("\n\n");
 
   const who = scene.player ? `The player, as ${scene.player.name}, wrote` : "The player wrote";
+  // Only said when the narration itself addresses the player; a reply in third person gets no extra words to trip over.
+  const narration = replyText.replace(/"[^"]*"|\u201c[^\u201d]*\u201d/g, " ");
+  const you = scene.player && /\byou(r|rs)?\b/i.test(narration) ? ` (where "you" and "your" mean ${scene.player.name})` : "";
   return {
     slots: checklist.slots,
     request: {
@@ -206,7 +209,7 @@ export function buildExtractionRequest(input: {
         { role: "system", content: INSTRUCTIONS },
         {
           role: "user",
-          content: `CHECKLIST\n${checklist.help}\n\nRECORD\n${record || "(empty)"}\n\nEXCHANGE\n${who}:\n${userText}\n\nThe narrator replied:\n${replyText}`,
+          content: `CHECKLIST\n${checklist.help}\n\nRECORD\n${record || "(empty)"}\n\nEXCHANGE\n${who}:\n${userText}\n\nThe narrator replied${you}:\n${replyText}`,
         },
       ],
       response_format: { type: "json_schema", json_schema: { name: "story_record_update", strict: true, schema: checklist.schema } },
@@ -469,8 +472,19 @@ export function resolveExtraction(input: {
     }
     // "mood: guarded, dry" when those are the recorded personality: the model is reading the record back, not the story.
     const flat = (v: unknown) => norm(Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "");
+    // "one page torn out" against "one page has been torn out", or a mood assembled from traits already listed.
+    const mine = new Set(Object.values(entity.data).flatMap((v) => flat(v).split(" ")));
+    const here = new Set(flat(entity.data[field]).split(" "));
+    const said = norm(text).split(" ").filter(Boolean);
+    const reworded = def.kind === "text" && said.length > 0 && said.every((w) => mine.has(w)) && said.some((w) => here.has(w));
+    // A plot development is a short note in the record keeper's words, not a paragraph lifted from the narration.
+    const lifted = def.kind !== "ref" && said.length > 15 && norm(input.replyText).includes(norm(text));
+    if (lifted) {
+      drop(c, "copied from the narration at length");
+      continue;
+    }
     const labelled = new RegExp(`^(${Object.keys(fields).join("|")})\\s*:`, "i").test(text);
-    if (def.kind === "text" && (labelled || Object.entries(entity.data).some(([f, v]) => f !== field && flat(v) !== "" && flat(v) === norm(text)))) {
+    if (def.kind === "text" && (labelled || reworded || Object.entries(entity.data).some(([f, v]) => f !== field && flat(v) !== "" && flat(v) === norm(text)))) {
       drop(c, "copied from another part of the record");
       continue;
     }

@@ -8,6 +8,7 @@ import { DEFAULT_WORLD_SETTINGS } from "../server/store.ts";
 import { getTemplate } from "../server/templates.ts";
 import { norm } from "../server/util.ts";
 import { type BenchCase, CORPUS } from "./corpus.ts";
+import { LONG } from "./long.ts";
 
 const template = getTemplate(SAMPLE_WORLD.templateId);
 
@@ -71,11 +72,15 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let quietClean = 0;
   let needlessRewrites = 0;
   let totalMs = 0;
+  let longWanted = 0;
+  let longFound = 0;
 
-  for (const c of CORPUS) {
+  for (const c of [...CORPUS, ...LONG]) {
+    const long = LONG.includes(c);
+    if (c === LONG[0]) console.log("\nLong replies from real play");
     const { world, entities } = prepare(c);
     const result = await runExtraction({ ...options, world, template, entities, userText: c.user, replyText: c.reply });
-    totalMs += result.ms;
+    if (!long) totalMs += result.ms;
     if (result.error) failed++;
 
     const hits = (c.expect ?? []).filter((exp) => satisfied(exp, result.events, entities));
@@ -84,21 +89,26 @@ export async function runBench(options: { provider: Provider; model: string; ver
     );
     const surplus = Math.max(0, result.events.length - hits.length);
     const falseClashes = Math.max(0, result.clashes.length - clashHits.length);
-    wanted += c.expect?.length ?? 0;
-    found += hits.length;
-    clashWanted += c.clash?.length ?? 0;
-    clashFound += clashHits.length;
-    extra += surplus + falseClashes;
+    if (long) {
+      longWanted += c.expect?.length ?? 0;
+      longFound += hits.length;
+    } else {
+      wanted += c.expect?.length ?? 0;
+      found += hits.length;
+      clashWanted += c.clash?.length ?? 0;
+      clashFound += clashHits.length;
+      extra += surplus + falseClashes;
+    }
     // The two mistakes that cost the player most: a quiet turn that moves someone or something, and a reply rewritten for nothing.
     const structural = result.events.filter(({ change, status }) => {
       const kind = change.field ? template.types[entities.get(change.entityId)?.type ?? ""]?.fields[change.field]?.kind : undefined;
       return status === "applied" && (change.op === "create" || kind === "ref" || kind === "enum" || kind === "flag");
     });
-    if (!c.expect && !c.clash) {
+    if (!long && !c.expect && !c.clash) {
       quiet++;
       if (structural.length === 0) quietClean++;
     }
-    needlessRewrites += Math.max(0, result.clashes.filter((k) => k.policy === "regenerate").length - (c.clash?.length ?? 0));
+    if (!long) needlessRewrites += Math.max(0, result.clashes.filter((k) => k.policy === "regenerate").length - (c.clash?.length ?? 0));
 
     const ok = !result.error && hits.length === (c.expect?.length ?? 0) && clashHits.length === (c.clash?.length ?? 0);
     const notes = [
@@ -122,6 +132,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
   console.log(`Needless rewrites:        ${needlessRewrites}`);
   console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);
+  console.log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
   if (failed) console.log(`Readings that failed:     ${failed}`);
   console.log("\nExtra proposals are not always wrong; run with --verbose to read them.");
   return failed === 0;
