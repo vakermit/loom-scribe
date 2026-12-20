@@ -2,7 +2,7 @@ import type { Clash, Entity, FieldDef, FieldValue, Template, World } from "../sh
 import { mentionedIn, renderEntity, sceneOf } from "./context.ts";
 import { type EntityMap, type NewEvent, applyChange, displayValue, isEmpty } from "./events.ts";
 import type { ChatRequest, Provider } from "./providers/types.ts";
-import { colourSlips } from "./slips.ts";
+import { colourSlips, sideSlips } from "./slips.ts";
 import { clashPolicy, extractMode } from "./templates.ts";
 import { clip, newId, norm } from "./util.ts";
 
@@ -200,7 +200,8 @@ export function buildExtractionRequest(input: {
     request: {
       model: input.model,
       temperature: 0,
-      max_tokens: 1200,
+      // Room for a model that thinks before it answers; one that does not stops as soon as the object is closed.
+      max_tokens: 2500,
       messages: [
         { role: "system", content: INSTRUCTIONS },
         {
@@ -214,17 +215,61 @@ export function buildExtractionRequest(input: {
 }
 
 /** Reads the model's filled-in checklist into plain proposed changes and conflicts. */
+/**
+ * An answer cut off by the token limit still holds every list the model had finished, and the lists that matter
+ * most come first. This keeps the finished ones: the text up to the last complete top-level entry, closed off.
+ */
+function cutToLastEntry(text: string): string | undefined {
+  let depth = 0;
+  let inString = false;
+  let last = -1;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") depth++;
+    else if (ch === "}" || ch === "]") depth--;
+    else if (ch === "," && depth === 1) last = i;
+  }
+  return last < 0 ? undefined : `${text.slice(0, last)}}`;
+}
+
+/**
+ * "…out of her own pocket, where it had been all morning": a past perfect together with a span of time is the text
+ * itself saying this was already so. When the record disagrees, that is a contradiction and not a change.
+ */
+const HAD = /\bhad (been|carried|kept|held|worn|lain|stood|sat|hung|waited|stayed|lived|had)\b/;
+const SPAN = /\b(all (morning|afternoon|evening|night|day|week|along|this time)|the whole (time|morning|evening|night|day)|since|for (hours|days|weeks|years)|always)\b/;
+export function claimsItWasAlreadySo(text: string, quote: string): boolean {
+  const start = norm(quote).split(" ").slice(0, 4).join(" ");
+  if (!start) return false;
+  const sentence = text.split(/(?<=[.!?])\s+/).find((s) => norm(s).includes(start));
+  const plain = sentence?.toLowerCase() ?? "";
+  return HAD.test(plain) && SPAN.test(plain);
+}
+
 export function parseExtraction(raw: string, slots: Slot[]): RawExtraction {
   const text = raw.replace(/<think>[\s\S]*?<\/think>/g, "");
   const start = text.indexOf("{");
+  if (start < 0) throw new Error("The extractor did not return JSON");
   const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("The extractor did not return JSON");
-  const parsed = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+  } catch (err) {
+    const kept = cutToLastEntry(text.slice(start));
+    if (!kept) throw err;
+    parsed = JSON.parse(kept) as Record<string, unknown>;
+  }
   const s = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v));
   const out: RawExtraction = { changes: [], conflicts: [], summary: s(parsed[SUMMARY]) || undefined };
 
   for (const slot of slots) {
-    const items = Array.isArray(parsed[slot.key]) ? (parsed[slot.key] as Record<string, unknown>[]) : [];
+    const got = parsed[slot.key];
+    // A model answering without the schema often gives one object where a list was asked for.
+    const items = (Array.isArray(got) ? got : got && typeof got === "object" ? [got] : []) as Record<string, unknown>[];
     for (const item of items) {
       if (!item || typeof item !== "object") continue;
       const entity = s(item.name);
@@ -418,8 +463,15 @@ export function resolveExtraction(input: {
     }
     const text = typeof c.value === "string" ? c.value.trim() : c.value == null ? "" : String(c.value);
     const risk = def.risk ?? "low";
-    if (/\b(no change|unchanged|same as before|not stated|unknown)\b/i.test(text)) {
+    if (/\b(no change|unchanged|same as before|not stated|unknown)\b/i.test(text) || (def.kind === "text" && NOTHING.has(norm(text)))) {
       drop(c, "no change");
+      continue;
+    }
+    // "mood: guarded, dry" when those are the recorded personality: the model is reading the record back, not the story.
+    const flat = (v: unknown) => norm(Array.isArray(v) ? v.join(" ") : typeof v === "string" ? v : "");
+    const labelled = new RegExp(`^(${Object.keys(fields).join("|")})\\s*:`, "i").test(text);
+    if (def.kind === "text" && (labelled || Object.entries(entity.data).some(([f, v]) => f !== field && flat(v) !== "" && flat(v) === norm(text)))) {
+      drop(c, "copied from another part of the record");
       continue;
     }
     // An established fact is only taken from the story's own words: a detail the text never states is the model filling a gap.
@@ -491,11 +543,16 @@ export function resolveExtraction(input: {
       else drop(c, "already recorded");
       continue;
     }
+    if (asksHow(def) && known && claimsItWasAlreadySo(input.replyText, evidence)) {
+      addClash(entity, def, "", known, stated, evidence, true);
+      drop(c, "the text says this was already so");
+      continue;
+    }
     push({ ...base, risk, change: { op: "set", entityId: entity.id, field, key, value } }, gate(risk));
   }
 
   const scene = sceneOf(world, template, input.entities);
-  const slips = colourSlips(input.replyText, template, scene.present, scene.player);
+  const slips = [...colourSlips(input.replyText, template, scene.present, scene.player), ...sideSlips(input.replyText, template, scene.present, scene.player)];
   for (const c of [...raw.conflicts, ...slips]) {
     const entity = findEntity(work, c.entity);
     if (!entity) {

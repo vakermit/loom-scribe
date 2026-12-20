@@ -212,6 +212,13 @@ describe("colour check without a model", () => {
     expect(clashesFor("She pushed back her long red hair.")).toEqual(["Mara Venn hair: white, in a single long braid / red"]);
   });
 
+  test("a shade and another word for hair are understood", () => {
+    expect(clashesFor('Mara pushed a hand through her short, dark curls. "Christmas," she said.')).toEqual(["Mara Venn hair: white, in a single long braid / dark"]);
+    expect(clashesFor("Mara's dark eyes gave nothing away.")).toEqual(["Mara Venn eyes: grey / dark"]);
+    expect(clashesFor("She tucked a white lock behind her ear, her dark jersey damp.")).toEqual([]);
+    expect(clashesFor("Ilse's dark eyes were bright.", true)).toEqual([]);
+  });
+
   test("the right colour, in either spelling, passes", () => {
     expect(clashesFor("Mara's gray eyes gave nothing away. She tugged her white braid.")).toEqual([]);
   });
@@ -221,6 +228,93 @@ describe("colour check without a model", () => {
     expect(clashesFor("She looked up, and her brown eyes were bright.", true)).toEqual([]);
     expect(clashesFor("Ilse's blue eyes were bright.", true)).toEqual(["Ilse Brandt eyes: brown / blue"]);
     expect(clashesFor("The green door stood open and her eyes went to it.")).toEqual([]);
+  });
+});
+
+describe("left and right without a model", () => {
+  const clashesFor = (reply: string, ilseInRoom = false) => {
+    const { world, entities } = sampleWorld();
+    const byName = (name: string) => [...entities.values()].find((e) => e.name === name)!;
+    if (ilseInRoom) byName("Ilse Brandt").data.location = byName("Keeper's Kitchen").id;
+    const r = resolveExtraction({ raw: { changes: [], conflicts: [] }, world, template, entities, userText: "I wait.", replyText: reply });
+    return r.clashes.map((c) => `${c.entityName} ${c.key}: ${c.stated} (${c.policy})`);
+  };
+
+  test("a recorded mark shown on the other hand is caught", () => {
+    expect(clashesFor("She held up her right hand to show the scar, pale against the lamplight.")).toEqual(["Mara Venn marks: right hand (regenerate)"]);
+    expect(clashesFor("The burn across Mara's right hand had long since healed white.")).toEqual(["Mara Venn marks: right hand (regenerate)"]);
+  });
+
+  test("the recorded side, or a hand with no mention of the mark, passes", () => {
+    expect(clashesFor("She held up her left hand to show the scar.")).toEqual([]);
+    expect(clashesFor("Mara took the kettle in her right hand and poured.")).toEqual([]);
+    expect(clashesFor("She shifted the lamp to her right hand so the scar on her left caught the light.")).toEqual([]);
+  });
+
+  test("it stays silent when the hand may be someone else's", () => {
+    expect(clashesFor("Tom raised his right hand, and Mara looked at the scar on it.")).toEqual([]);
+    expect(clashesFor("She held up her right hand to show the scar.", true)).toEqual([]);
+    expect(clashesFor("You raise your right hand and study the old scar.")).toEqual([]);
+  });
+});
+
+describe("when the text itself says it was already so", () => {
+  const holder = (reply: string, evidence: string, to = "Ilse Brandt") =>
+    resolve(reply, [change({ entity: "Brass Key", entity_type: "item", field: "holder", value: to, evidence })]);
+
+  test("a handover the narrator dates to earlier is a contradiction, not a change", () => {
+    const r = holder("Ilse grinned, fished the brass key out of her own coat pocket where it had been all morning, and twirled it on one finger.", "fished the brass key out of her own coat pocket");
+    expect(r.events).toEqual([]);
+    expect(r.clashes).toHaveLength(1);
+    expect(r.clashes[0]).toMatchObject({ entityName: "Brass Key", known: "Mara Venn", stated: "Ilse Brandt", policy: "regenerate" });
+
+    const carried = holder("Tom took out the brass key he had carried since he rowed across that morning, fitted it to the lock, and turned it.", "took out the brass key", "Tom Arden");
+    expect(carried.clashes.map((c) => c.stated)).toEqual(["Tom Arden"]);
+  });
+
+  test("an ordinary handover is still a change, whatever else the sentence remembers", () => {
+    const now = holder("Mara unhooked the brass key from her belt and dropped it into Ilse's palm.", "dropped it into Ilse's palm");
+    expect(now.clashes).toEqual([]);
+    expect(now.events).toHaveLength(1);
+    const pastOnly = holder("Mara, who had been silent, unhooked the brass key and gave it to Ilse.", "gave it to Ilse");
+    expect(pastOnly.events).toHaveLength(1);
+    const otherSentence = holder("The fog had been thick all week. Mara dropped the brass key into Ilse's palm.", "dropped the brass key into Ilse's palm");
+    expect(otherSentence.events).toHaveLength(1);
+  });
+});
+
+describe("answers that are not news", () => {
+  test("a mood of none, or one copied from the personality on record, is not saved", () => {
+    const r = resolve("Mara said nothing.", [
+      change({ entity: "Mara Venn", field: "mood", value: "none", evidence: "said nothing" }),
+      change({ entity: "Tom Arden", field: "mood", value: "None", evidence: "said nothing" }),
+      change({ entity: "Mara Venn", field: "mood", value: "guarded, dry, proud of the light", evidence: "said nothing" }),
+      change({ entity: "Keeper's Kitchen", entity_type: "location", field: "state", value: "description: A round room at the base of the tower.", evidence: "said nothing" }),
+    ]);
+    expect(r.events).toEqual([]);
+    expect(r.dropped.map((d) => d.reason)).toEqual(["no change", "no change", "copied from another part of the record", "copied from another part of the record"]);
+  });
+
+  test("an answer cut off mid-list keeps the lists it had finished", () => {
+    const { entities } = sampleWorld();
+    const { slots } = buildChecklist(template, entities);
+    const cut =
+      '{ "what_happened": "Tom went up.", "character_location": [ { "name": "Tom Arden", "value": "Lamp Room", "shown": "x", "quote": "climbed, to the {lamp} room" } ], "item_holder": [], "character_mood": [ { "name": "Mara Venn", "val';
+    const raw = parseExtraction(cut, slots);
+    expect(raw.summary).toBe("Tom went up.");
+    expect(raw.changes).toHaveLength(1);
+    expect(raw.changes[0]).toMatchObject({ entity: "Tom Arden", field: "location", value: "Lamp Room" });
+    expect(() => parseExtraction("no json here", slots)).toThrow("did not return JSON");
+    expect(() => parseExtraction('{ "what_happ', slots)).toThrow();
+  });
+
+  test("one object where a list was asked for still counts", () => {
+    const { world, entities } = sampleWorld();
+    const { slots } = buildChecklist(template, entities);
+    const raw = parseExtraction('{"character_location": {"name": "Tom Arden", "value": "Lamp Room", "shown": "changes during this exchange", "quote": "climbed to the lamp room"}}', slots);
+    expect(raw.changes).toHaveLength(1);
+    expect(raw.changes[0]).toMatchObject({ entity: "Tom Arden", field: "location", value: "Lamp Room" });
+    void world;
   });
 });
 
