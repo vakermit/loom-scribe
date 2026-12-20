@@ -52,7 +52,16 @@ export function trimPrompting(text: string, player?: string): string {
     return about(s) && /\b(will|do|does|would|should|shall|next)\b/i.test(s);
   };
 
-  const lines = text.trimEnd().split("\n");
+  /** A line that is nothing but the question, as a game puts it above a menu: "# What does Tom Arden do next?" */
+  const menuHeading = (line: string) => {
+    const s = line.replace(/^[\s#*_>-]+|[\s*_]+$/g, "");
+    return !spoken(s) && /^(so,? |now,? |and )?what (will|does|do|would|should|shall) [^.!?]{0,80}\b(do|say|choose|decide)\b[^.!?]{0,20}\?$/i.test(s);
+  };
+
+  let lines = text.trimEnd().split("\n");
+  // A menu of choices goes whole: the question, the options under it and the line about typing a number.
+  const menu = lines.findIndex(menuHeading);
+  if (menu > 0) lines = lines.slice(0, menu);
   while (lines.length > 0) {
     const sentences = lines.at(-1)!.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
     const last = sentences.at(-1);

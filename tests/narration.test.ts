@@ -218,6 +218,33 @@ describe("tidying the end of a reply", () => {
   });
 });
 
+describe("a menu of choices", () => {
+  const body = "Mara picked up the brass key and walked out. The logbook was still open on the table where she had left it.";
+  const menu = [
+    "# What does Tom Arden do next?",
+    "",
+    '* (Tom Arden) "I\'d like to finish looking at the log first."',
+    '* (Tom Arden) "I\'ll follow you."',
+    "",
+    "Choose one option by typing its number and hitting enter, or type 'help' for a list of all options.",
+  ].join("\n");
+
+  test("goes whole: the question, the options and the line about typing a number", () => {
+    expect(trimPrompting(`${body}\n\n${menu}`, "Tom Arden")).toBe(body);
+    expect(trimPrompting(`${body}\n\n**What will you do?**\n1. Follow her.\n2. Read the log.`, "Tom Arden")).toBe(body);
+  });
+
+  test("a question inside the story is not taken for one", () => {
+    for (const text of [
+      `"What will you do, board man?" Mara asked.\n\nShe did not wait for an answer. ${body}`,
+      `What did the board want with a dark lamp?\n\n${body}`,
+      `${body}\n\n* a coil of rope\n* a lamp wick, new`,
+    ]) {
+      expect(trimPrompting(text, "Tom Arden")).toBe(text);
+    }
+  });
+});
+
 describe("stopping at the player's turn", () => {
   test("generation ends where a new paragraph would open with the player's name", () => {
     expect(playerStops("Tom Arden", "Third person, past tense.")).toEqual(["\nTom ", "\nTom's ", "\nTom, "]);
