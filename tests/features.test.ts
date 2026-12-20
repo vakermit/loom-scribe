@@ -6,6 +6,56 @@ import { fitSummary, summaryCap, tidySummary } from "../src/server/summary.ts";
 const moodOf = async (t: Awaited<ReturnType<typeof sampleApp>>) =>
   (await t.json("GET", `/api/worlds/${t.worldId}`)).entities.find((e: any) => e.name === "Mara Venn").data.mood;
 
+describe("branching a world", () => {
+  test("a branch from a checkpoint is a second world as it was saved, and the two then go their own ways", async () => {
+    const t = await sampleApp();
+    t.provider.narration = ["Mara laughed.", "Mara wept.", "Mara scowled."];
+    t.provider.extraction = [
+      { changes: [change({ entity: "Mara Venn", field: "mood", value: "amused", evidence: "Mara laughed" })] },
+      { changes: [change({ entity: "Mara Venn", field: "mood", value: "grieving", evidence: "Mara wept" })] },
+      { changes: [change({ entity: "Mara Venn", field: "mood", value: "angry", evidence: "Mara scowled" })] },
+    ];
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I tell a joke." });
+    const fork = await t.json("POST", `/api/worlds/${t.worldId}/checkpoints`, { name: "The fork" });
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I tell her the news." });
+
+    const branch = await t.json("POST", `/api/checkpoints/${fork.id}/branch`, {});
+    expect(branch.world.id).not.toBe(t.worldId);
+    expect(branch.world.name).toBe("Greywick Light (branch: The fork)");
+    const mood = (view: any) => view.entities.find((e: any) => e.name === "Mara Venn").data.mood;
+    // The branch stands where the save stood, not where the first world has got to since.
+    expect(mood(branch)).toBe("amused");
+    expect(mood(await t.json("GET", `/api/worlds/${t.worldId}`))).toBe("grieving");
+    expect(branch.world.playerId).toBe(branch.entities.find((e: any) => e.name === "Tom Arden").id);
+    expect(branch.sessions).toHaveLength(1);
+    expect(branch.sessions[0].id).not.toBe(t.sessionId);
+    const copied = await t.json("GET", `/api/sessions/${branch.sessions[0].id}`);
+    expect(copied.messages.map((m: any) => m.content)).toEqual(["I tell a joke.", "Mara laughed."]);
+    expect(await t.json("GET", `/api/worlds/${branch.world.id}/checkpoints`)).toEqual([]);
+
+    // Playing on in the branch leaves the first world alone.
+    await t.turn(`/api/sessions/${branch.sessions[0].id}/turn`, { text: "I mock her." });
+    expect(mood(await t.json("GET", `/api/worlds/${branch.world.id}`))).toBe("angry");
+    expect(mood(await t.json("GET", `/api/worlds/${t.worldId}`))).toBe("grieving");
+    expect((await t.json("GET", `/api/sessions/${t.sessionId}`)).messages).toHaveLength(4);
+    // A change copied into the branch can be undone there without touching the first world.
+    await t.json("POST", `/api/events/${copied.messages[1].events[0].id}/undo`);
+    expect(mood(await t.json("GET", `/api/worlds/${t.worldId}`))).toBe("grieving");
+  });
+
+  test("a world can be branched from where it stands, with a name of your own, twice over", async () => {
+    const t = await sampleApp();
+    const one = await t.json("POST", `/api/worlds/${t.worldId}/branch`, {});
+    const two = await t.json("POST", `/api/worlds/${t.worldId}/branch`, { name: "  What if  " });
+    expect(one.world.name).toBe("Greywick Light (branch: now)");
+    expect(two.world.name).toBe("What if");
+    expect(new Set([t.worldId, one.world.id, two.world.id]).size).toBe(3);
+    expect(two.entities.map((e: any) => e.name).sort()).toEqual((await t.json("GET", `/api/worlds/${t.worldId}`)).entities.map((e: any) => e.name).sort());
+    expect((await t.json("GET", "/api/worlds")).length).toBe(3);
+    expect((await t.call("POST", "/api/checkpoints/nope/branch", {})).status).toBe(404);
+  });
+});
+
 describe("checkpoints", () => {
   test("loading a checkpoint brings back the record and the conversation, and can itself be taken back", async () => {
     const t = await sampleApp();

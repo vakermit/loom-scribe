@@ -18,6 +18,7 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 - **Budgets the context.** The scene, the characters in it and active plot threads go in first. Entities elsewhere are added when the story mentions them. Lower priorities are shortened or dropped to fit a token budget, and a debug view shows what was sent.
 - **Remembers long stories.** When a session outgrows the model's context, the oldest messages are folded into a running summary you can read and correct. When you bring up something from back then, the passages it came from are put in front of the narrator again, word for word.
 - **Lets you go back.** Save a checkpoint before a risky scene and load it later. The state you leave is saved too, so a load can be undone.
+- **Lets you try both ways.** Branch a second world from any save, or from where you stand, and play each on by itself.
 - **Imports character cards.** SillyTavern cards (PNG or JSON) become a character and lore entries.
 - **Stays on your machine.** The server listens on localhost only and refuses requests from other sites. Worlds and chat history live in a local SQLite file that git ignores.
 
@@ -136,4 +137,4 @@ The source is public, but this is not an open source licence in the OSI sense: i
 
 ## Not yet
 
-Retrieval by meaning (recall matches words, not ideas), branching timelines, custom entity types, per-character voice examples, and multi-user play.
+Retrieval by meaning (recall matches words, not ideas), a tree view of branches, custom entity types, per-character voice examples, and multi-user play.

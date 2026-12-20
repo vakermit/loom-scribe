@@ -137,6 +137,8 @@ for await (const chunk of res.body!) {
 | `GET /api/worlds/:id/checkpoints` | | The world's checkpoints |
 | `POST /api/worlds/:id/checkpoints` | `{ name? }` (send `{}` for none) | The new checkpoint |
 | `POST /api/checkpoints/:id/load` | | A world view. An automatic checkpoint of the state you left is saved first. |
+| `POST /api/checkpoints/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world made from the checkpoint. The checkpoint's own world is not changed. |
+| `POST /api/worlds/:id/branch` | `{ name? }` (send `{}` for none) | A world view of a new world copied from this one as it stands |
 | `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
 | `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view |
 

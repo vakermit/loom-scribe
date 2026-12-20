@@ -104,7 +104,10 @@ The **Saves** tab keeps named copies of the whole world: the record, the log and
 
 - **Save checkpoint** before a scene you might want to take back. The name is optional.
 - **Load** replaces the world with the copy. The state you are leaving is saved first as an automatic checkpoint, so a load can itself be taken back.
+- **Branch** starts a second world from a checkpoint and opens it. The world you were in is left exactly as it is, so you can play the same story two ways. **Branch a new world from here** does the same from where the world stands now, with no checkpoint needed.
 - **Delete** removes a checkpoint.
+
+A branch is a full, separate world: the record, every session and every message as they were saved. It is named after the world and the save, which you can change on the World tab. It starts with no checkpoints of its own, and nothing ties it back to the world it came from: deleting either leaves the other alone.
 
 ## Backup and moving worlds
 

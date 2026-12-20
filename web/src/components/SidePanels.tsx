@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Checkpoint, Message, WorldEvent } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
+import type { WorldView } from "../api.ts";
 import { EventActions } from "./EventChips.tsx";
 import type { OnEventAction } from "./EventChips.tsx";
 
@@ -82,11 +83,14 @@ export function LogPanel({
 export function CheckpointsPanel({
   worldId,
   onLoaded,
+  onBranched,
   disabled,
 }: {
   worldId: string;
   /** Refetches the world and the open session after a load replaced them. */
   onLoaded: () => Promise<void>;
+  /** Opens the new world a branch made. */
+  onBranched: (view: WorldView) => void;
   disabled: boolean;
 }) {
   const [list, setList] = useState<Checkpoint[] | null>(null);
@@ -148,6 +152,12 @@ export function CheckpointsPanel({
       focusAfter.current = "checkpoint-notice";
     });
 
+  // A branch is a new world: this one is left as it is, and the new one opens.
+  const branch = (c?: Checkpoint) =>
+    run(async () => {
+      onBranched(c ? await api.branchCheckpoint(c.id) : await api.branchWorld(worldId));
+    });
+
   const remove = (c: Checkpoint) =>
     run(async () => {
       setList(await api.deleteCheckpoint(c.id));
@@ -175,6 +185,10 @@ export function CheckpointsPanel({
           </button>
         </div>
         <p className="field-hint">Saves the whole world: the record and every session.</p>
+        <button type="button" className="chip-btn" disabled={off} onClick={() => void branch()}>
+          Branch a new world from here
+        </button>
+        <p className="field-hint">A branch is a second world that starts as a copy. This one stays as it is, so both can be played on.</p>
         {error && <p className="banner-inline">{error}</p>}
         {notice && (
           <p className="notice-inline" id="checkpoint-notice" tabIndex={-1} role="status">
@@ -226,6 +240,16 @@ export function CheckpointsPanel({
                   <div className="log-actions" key="row">
                     <button type="button" id={`checkpoint-load-${c.id}`} className="chip-btn" disabled={off} onClick={() => setConfirmId(c.id)}>
                       Load
+                    </button>
+                    <button
+                      type="button"
+                      className="chip-btn"
+                      disabled={off}
+                      aria-label={`Branch a new world from ${c.name}`}
+                      title="Start a second world from this save. This world stays as it is."
+                      onClick={() => void branch(c)}
+                    >
+                      Branch
                     </button>
                     <button type="button" className="chip-btn" disabled={off} aria-label={`Delete ${c.name}`} onClick={() => void remove(c)}>
                       Delete

@@ -148,6 +148,8 @@ export const api = {
   checkpoints: (worldId: string) => request<Checkpoint[]>("GET", `/api/worlds/${worldId}/checkpoints`),
   saveCheckpoint: (worldId: string, name: string) => request<Checkpoint>("POST", `/api/worlds/${worldId}/checkpoints`, { name }),
   loadCheckpoint: (id: string) => request<WorldView>("POST", `/api/checkpoints/${id}/load`),
+  branchCheckpoint: (id: string) => request<WorldView>("POST", `/api/checkpoints/${id}/branch`, {}),
+  branchWorld: (worldId: string) => request<WorldView>("POST", `/api/worlds/${worldId}/branch`, {}),
   deleteCheckpoint: (id: string) => request<Checkpoint[]>("DELETE", `/api/checkpoints/${id}`),
 
   createSession: (worldId: string, title?: string) => request<Session>("POST", `/api/worlds/${worldId}/sessions`, { title }),

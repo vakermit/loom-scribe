@@ -4,7 +4,7 @@ import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from 
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { deleteLastMessage, regenerateTurn, runTurn } from "./chat.ts";
-import { deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
+import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
 import { exportSession, importSession, overview, removeSession, resetSession, resetWorld } from "./manage.ts";
@@ -101,6 +101,8 @@ function sse(req: Request, run: (signal: AbortSignal) => AsyncGenerator<TurnEven
   });
   return new Response(stream, { headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" } });
 }
+
+const optionalName = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 export function createApp(options: AppOptions): (req: Request) => Promise<Response> {
   const { db } = options;
@@ -249,6 +251,16 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ p, body }) => saveCheckpoint(db, getWorld(db, p[0]!).id, String((await body()).name ?? "")),
     ],
     ["POST", /^\/api\/checkpoints\/([\w-]+)\/load$/, ({ p }) => worldView(loadCheckpoint(db, p[0]!).id)],
+    [
+      "POST",
+      /^\/api\/checkpoints\/([\w-]+)\/branch$/,
+      async ({ p, body }) => worldView(branchCheckpoint(db, p[0]!, optionalName((await body()).name)).id),
+    ],
+    [
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/branch$/,
+      async ({ p, body }) => worldView(branchWorld(db, getWorld(db, p[0]!).id, optionalName((await body()).name)).id),
+    ],
     ["DELETE", /^\/api\/checkpoints\/([\w-]+)$/, ({ p }) => listCheckpoints(db, deleteCheckpoint(db, p[0]!))],
     [
       // The request body is the card file itself, JSON or PNG.

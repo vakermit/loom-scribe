@@ -1,5 +1,5 @@
 import type { Checkpoint, World, WorldBundle } from "../shared/types.ts";
-import { exportWorld, restoreWorld } from "./bundle.ts";
+import { exportWorld, importWorld, restoreWorld } from "./bundle.ts";
 import type { DB } from "./db.ts";
 import { getWorld } from "./store.ts";
 import { clip, HttpError, newId, now } from "./util.ts";
@@ -65,6 +65,25 @@ export function loadCheckpoint(db: DB, id: string): World {
     saveCheckpoint(db, row.world_id, `Before loading "${row.name}"`, true);
     return restoreWorld(db, row.world_id, JSON.parse(row.bundle) as WorldBundle);
   })();
+}
+
+const branchName = (world: string, from: string, given?: string) => clip(given?.trim() || `${world} (branch: ${from})`, 120);
+
+/**
+ * Starts a second world from a checkpoint, leaving the first as it is. Both can then be played, each going its own way.
+ * The branch gets the record, sessions and messages as they were saved, and no checkpoints of its own.
+ */
+export function branchCheckpoint(db: DB, id: string, name?: string): World {
+  const row = db.query<Row, [string]>("SELECT * FROM checkpoints WHERE id = ?").get(id);
+  if (!row) throw new HttpError(404, "Checkpoint not found");
+  const bundle = JSON.parse(row.bundle) as WorldBundle;
+  return importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, row.name, name) } });
+}
+
+/** Starts a second world from where this one stands now. */
+export function branchWorld(db: DB, worldId: string, name?: string): World {
+  const bundle = exportWorld(db, worldId);
+  return importWorld(db, { ...bundle, world: { ...bundle.world, name: branchName(bundle.world.name, "now", name) } });
 }
 
 export function deleteCheckpoint(db: DB, id: string): string {
