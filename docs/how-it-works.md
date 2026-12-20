@@ -66,6 +66,8 @@ The reply is streamed as it is written. Three things are done to it without a mo
 - Closing lines that hand the story back ("What will you do next?", "The choice is yours") are trimmed.
 - A reply that ends mid-sentence, as one that ran into the length limit does, is cut back to its last whole sentence. A reply you stopped yourself is kept as it stood.
 
+**Stop.** The Stop button ends generation at once: the model server goes idle within a second or two and the words already written are kept exactly, mid-sentence if that is where they ended. A stopped reply is not read for changes, so nothing in it reaches the record; if it moved someone or changed hands with something, regenerate it or edit the record yourself. Stopped before the first word, the turn leaves your message with a **Generate reply** link under it. (Checked by hand with a 12B model in LM Studio.)
+
 If the reply repeats the previous one, it is thrown away and written once more with the model told why.
 
 **Tense.** You will usually write your own part as "I sit down across from her": first person, present tense. A small model follows that. With a style that asked for the past tense, about one first reply in five came back in the present, and once the first reply is in the wrong tense the rest of the session follows it. Two things are done about it when the world's style names a tense:
@@ -140,7 +142,7 @@ An earlier version asked the model for a free list of changes. Small models inve
 
 - It reads English. The model-free checks are English-only; the rest follows the model.
 - It does not understand the story. It tracks the fields a template defines and nothing else.
-- It cannot stop a model from writing your character in the middle of a paragraph, or from ignoring a move you made. It can only make those slips visible and cheap to undo.
+- It cannot stop a model from describing what your character sees, feels or does, or from ignoring a move you made. It ends a reply where your character is given a spoken line, and no more than that. It can only make those slips visible and cheap to undo.
 - It does not search old chat. Once a message is folded into the summary, its detail is gone from the model's view unless it is in the record.
 
 Measured behaviour for several models is in [BENCH.md](../BENCH.md).
