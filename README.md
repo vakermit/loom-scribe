@@ -137,4 +137,4 @@ The source is public, but this is not an open source licence in the OSI sense: i
 
 ## Not yet
 
-Retrieval by meaning (recall matches words, not ideas), a tree view of branches, custom entity types, per-character voice examples, and multi-user play.
+Retrieval by meaning (recall matches words, not ideas), a tree view of branches, custom entity types, and multi-user play.

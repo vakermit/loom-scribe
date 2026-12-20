@@ -1,3 +1,4 @@
+import { MAX_VOICE_LINES } from "./context.ts";
 import type { FieldValue } from "../shared/types.ts";
 import type { SeedSpec } from "./seed.ts";
 import { clip, HttpError, norm } from "./util.ts";
@@ -86,6 +87,30 @@ function readJson(bytes: Uint8Array): Card {
   return flat;
 }
 
+/**
+ * What a character says in a card's example dialogue, which is written as "Name: line" turns. A turn runs until the
+ * next line that opens with a speaker. Stage directions between asterisks are dropped, since they are not speech.
+ */
+export function ownLines(examples: string, names: string[]): string[] {
+  const mine = new Set(names.map((n) => n.toLowerCase()));
+  const out: string[] = [];
+  let current: string[] | null = null;
+  const close = () => {
+    const line = (current ?? []).join(" ").replace(/\*[^*]*\*/g, " ").replace(/["\u201c\u201d]/g, "").replace(/\s+/g, " ").trim();
+    if (line.length >= 3 && !out.includes(line)) out.push(line);
+    current = null;
+  };
+  for (const raw of examples.split("\n")) {
+    const turn = raw.match(/^\s*([^:\n]{1,60}):\s*(.*)$/);
+    if (turn) {
+      if (current) close();
+      if (mine.has(turn[1]!.trim().toLowerCase())) current = [turn[2]!];
+    } else if (current) current.push(raw);
+  }
+  if (current) close();
+  return out;
+}
+
 /** Turns a character card (JSON or PNG, V1 to V3) into seed specs for one character and its lore. */
 export function parseCard(bytes: Uint8Array, options?: { playerName?: string }): CardImport {
   if (bytes.length === 0) throw new HttpError(400, "The card file is empty.");
@@ -127,8 +152,15 @@ export function parseCard(bytes: Uint8Array, options?: { playerName?: string }):
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   if (examples) {
-    data.speech = `Example lines: ${clip(examples, 600)}`;
-    if (examples.length > 600) notes.push(`The example dialogue was cut from ${examples.length} to 600 characters.`);
+    // The character's own turns in the example become example lines. Dialogue written some other way is kept whole.
+    const own = ownLines(examples, [name, called]);
+    if (own.length > 0) {
+      data.voice = own.slice(0, MAX_VOICE_LINES).map((l) => clip(l, 240));
+      if (own.length > MAX_VOICE_LINES) notes.push(`${MAX_VOICE_LINES} of the card's ${own.length} example lines were kept.`);
+    } else {
+      data.speech = `Example lines: ${clip(examples, 600)}`;
+      if (examples.length > 600) notes.push(`The example dialogue was cut from ${examples.length} to 600 characters.`);
+    }
   }
 
   const entities: SeedSpec[] = [{ type: "character", name, data }];

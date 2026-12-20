@@ -59,6 +59,7 @@ export const SAMPLE_WORLD = {
         outfit: "a man's wool jersey and sea boots",
         personality: ["guarded", "dry", "proud of the light"],
         speech: "Short sentences, no wasted words. Calls everyone by their surname.",
+        voice: ["Lamp was lit. That was my end of it, Arden.", "Ask the sea. It kept better records than I did.", "Tea, if you wanted it. Kettle's there."],
         mood: "wary",
         wants: "to get Arden off the rock before he learned about the boat; tired, all the same, of carrying it alone",
         status: "alive",
@@ -81,6 +82,10 @@ export const SAMPLE_WORLD = {
         appearance: { hair: "black, pinned under a cap", eyes: "brown", build: "short and broad-shouldered" },
         personality: ["cheerful", "talkative", "sharper than she lets on"],
         speech: "Runs her sentences together and laughs at her own remarks.",
+        voice: [
+          "Oh, you were the one from the mainland, then, well, sit, sit, you looked half drowned coming up those steps, ha!",
+          "I said to Jory, I said, nobody rowed out in that, and did he listen, did he ever.",
+        ],
         mood: "cheerful",
         wants: "to keep her brother's name out of it, without leaving Mara to take the blame alone",
         status: "alive",

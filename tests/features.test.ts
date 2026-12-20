@@ -111,7 +111,7 @@ describe("checkpoints", () => {
 describe("rolling summary", () => {
   test("messages that no longer fit are folded into a summary the narrator is given", async () => {
     const t = await sampleApp();
-    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength: 2000, replyReserve: 200, extraction: "off" } });
+    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { contextLength: 2200, replyReserve: 200, extraction: "off" } });
     const long = (n: number) => `Reply ${n}. ${"The tide ran on past the rock and nobody spoke. ".repeat(14)}`;
     t.provider.summaries = ["Tom arrived and Mara stonewalled him."];
 

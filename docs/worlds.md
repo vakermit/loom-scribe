@@ -27,6 +27,7 @@ Pick Full RPG when where people are and who holds what matters. Pick Characters 
 | Outfit | What they are wearing now | change it | nothing |
 | Personality | Lasting traits | not touch it | – |
 | Speech | How they talk | not touch it | – |
+| Example lines | Two to five things they might say, in their own words | not touch it, and not be shown it | – |
 | Mood | Current emotional state | change it | nothing |
 | Wants | What they are after in the story, and what pulls against it | not touch it | – |
 | Status | alive, unconscious, missing or dead | propose a change, which always waits for review | the reply is rewritten |
@@ -122,7 +123,7 @@ A card's `{{char}}` and `{{user}}` are filled in, with a V3 card's nickname stan
 What comes across:
 
 - The character, with the card's description (up to 1,500 characters).
-- Example dialogue, stored in the character's Speech field (up to 600 characters).
+- Example dialogue. The character's own turns become **Example lines** (the first five, up to 240 characters each, with stage directions between asterisks removed). Dialogue that is not written as `Name: line` turns is kept whole in the Speech field (up to 600 characters).
 - Each usable entry of the card's character book, as a lore entry with its keywords (up to 1,200 characters each).
 - The scenario, as the world's premise if the world has none yet.
 - The first message, as the opening of the current session if that session has not started.

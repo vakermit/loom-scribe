@@ -57,6 +57,16 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         hint: "How they talk: vocabulary, rhythm, verbal habits",
         extract: false,
       },
+      voice: {
+        kind: "list",
+        label: "Example lines",
+        hint: "Two to five things they might say, in their own words. The narrator copies the manner, not the lines",
+        // No present-tense verbs here either: see the note on secrets below.
+        narratorNote: "samples of the voice, for its rhythm and choice of words. Not said in the story, and never to be reused word for word",
+        extract: false,
+        lines: true,
+        narratorOnly: true,
+      },
       mood: { kind: "text", label: "Mood", hint: "Current emotional state, a few words", clash: "ignore" },
       wants: {
         kind: "text",

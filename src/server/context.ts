@@ -55,16 +55,24 @@ export function mentionedIn(text: string, entities: EntityMap, exclude: Set<stri
   });
 }
 
+/** Example lines shown per character. More would crowd out the record without making the voice any clearer. */
+export const MAX_VOICE_LINES = 5;
+
 export function renderEntity(e: Entity, template: Template, entities: EntityMap, mode: "full" | "brief", forReader = false): string {
   const def = template.types[e.type];
   if (!def) return "";
   const names = mode === "brief" ? def.brief : Object.keys(def.fields);
   const parts = names
-    .filter((f) => def.fields[f] && !isEmpty(e.data[f]))
+    .filter((f) => def.fields[f] && !isEmpty(e.data[f]) && !(forReader && def.fields[f]!.narratorOnly))
     .map((f) => {
       const field = def.fields[f]!;
       const text = forReader ? (field.readerNote ?? field.narratorNote) : field.narratorNote;
       const note = text ? ` (${text})` : "";
+      const value = e.data[f];
+      if (field.lines && Array.isArray(value)) {
+        const lines = value.filter((v) => v.trim()).slice(0, MAX_VOICE_LINES);
+        return `${field.label.toLowerCase()}${note}:\n${lines.map((v) => `  "${v.trim().replace(/^["\u201c]+|["\u201d]+$/g, "")}"`).join("\n")}`;
+      }
       return `${field.label.toLowerCase()}${note}: ${displayValue(field, e.data[f], entities)}`;
     });
   const head = `${e.name} (${def.label.toLowerCase()})`;

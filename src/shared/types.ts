@@ -11,6 +11,10 @@ export interface FieldDef {
   narratorNote?: string;
   /** What the reader is shown in its place. The reader only needs to know the value is hidden, not how to play it. */
   readerNote?: string;
+  /** Left out of what the reader is shown: it is there to guide the writing and says nothing about the story. */
+  narratorOnly?: boolean;
+  /** A list whose entries are lines of speech: shown to the narrator one to a line, in quotation marks. */
+  lines?: boolean;
   /** true: extractor may change it. "once": extractor may fill it while empty. false: edited by hand only. */
   extract?: boolean | "once";
   /** An established fact. Implies extract "once"; a differing statement in the story is a clash, never a change. */

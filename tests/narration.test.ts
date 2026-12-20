@@ -621,3 +621,32 @@ describe("a narrator that speaks for the player", () => {
     expect((await off.json("GET", `/api/sessions/${off.sessionId}`)).messages.at(-1).content).toBe(whole);
   });
 });
+
+describe("example lines for a character's voice", () => {
+  test("the narrator is shown them one to a line, with the caution; the reader is not shown them at all", async () => {
+    const t = await sampleApp();
+    t.provider.narration = ["Mara said nothing."];
+    t.provider.extraction = [{ changes: [] }];
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I sit down." });
+    const system = t.provider.streamCalls[0]!.messages[0]!.content;
+    expect(system).toContain(
+      'example lines (samples of the voice, for its rhythm and choice of words. Not said in the story, and never to be reused word for word):\n  "Lamp was lit. That was my end of it, Arden."\n  "Ask the sea.',
+    );
+    const reader = t.provider.chatCalls.map((c) => c.messages.map((m) => m.content).join("\n")).join("\n");
+    expect(reader).toContain("Mara Venn");
+    expect(reader).not.toContain("Lamp was lit");
+    expect(reader).not.toContain("example lines");
+  });
+
+  test("no more than five are shown, and quotation marks typed around a line are not doubled", async () => {
+    const t = await sampleApp();
+    await t.json("POST", `/api/worlds/${t.worldId}/changes`, {
+      changes: [{ op: "set", entityId: t.id("Mara Venn"), field: "voice", value: ['"One."', "\u201cTwo.\u201d", "Three.", " ", "Four.", "Five.", "Six."] }],
+    });
+    t.provider.narration = ["Mara said nothing."];
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I sit down." });
+    const system = t.provider.streamCalls[0]!.messages[0]!.content;
+    expect(system).toContain('  "One."\n  "Two."\n  "Three."\n  "Four."\n  "Five."');
+    expect(system).not.toContain("Six.");
+  });
+});

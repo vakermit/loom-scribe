@@ -78,7 +78,9 @@ describe("character card import", () => {
     expect(c.type).toBe("character");
     expect(c.data!.description).toBe("Wren Halloway is the cook aboard the Saltmarsh, a coastal trader. She feeds Sam before anyone else.");
     expect(c.data!.status).toBe("alive");
-    expect(c.data!.speech).toBe("Example lines: Sam: What's for supper?\nWren Halloway: Fish. Again.");
+    // The character's own turn in the example dialogue becomes an example line; the player's turn is not kept.
+    expect(c.data!.voice).toEqual(["Fish. Again."]);
+    expect(c.data).not.toHaveProperty("speech");
     expect(r.greeting).toBe("*Wren Halloway ladles out stew.* Eat up, Sam.");
     expect(r.scenario).toBe("Sam has just signed on as a deckhand.");
     expect(c.data).not.toHaveProperty("appearance");
@@ -181,7 +183,7 @@ describe("cards as the specs and older tools really write them", () => {
     expect(card.entities[0]!.data!.description).toBe("A ferryman. Pell trusts nobody.");
     expect(card.scenario).toBe("A river in flood.");
     expect(card.greeting).toBe("Pell looks at Tom.");
-    expect(String(card.entities[0]!.data!.speech)).toContain("Pell: Mind the rope.");
+    expect(card.entities[0]!.data!.voice).toEqual(["Mind the rope."]);
   });
 
   test("a V3 card: nickname for {{char}}, comments removed, unknown placeholders reported", () => {
@@ -231,5 +233,37 @@ describe("cards as the specs and older tools really write them", () => {
     expect(notes).toContain("1 always-on character book entry was given the character's name as keyword");
     expect(notes).toContain("1 with no keys");
     expect(notes).toContain("1 whose keys are patterns, not words");
+  });
+});
+
+describe("example dialogue on a card", () => {
+  test("the character's turns become example lines: several blocks, turns over more than one line, stage directions dropped", () => {
+    const card = parseCard(
+      json({
+        name: "Wren Halloway",
+        nickname: "Wren",
+        mes_example: [
+          "<START>",
+          "{{user}}: What's for supper?",
+          '{{char}}: *She bangs the pot.* "Fish. Again."',
+          "And don't ask twice.",
+          "{{user}}: Fine.",
+          "<START>",
+          "{{char}}: Mind the step, it bites.",
+          "{{char}}: Fish. Again.",
+          ...[1, 2, 3, 4, 5].map((n) => `{{char}}: Line number ${n} of the extras.`),
+        ].join("\n"),
+      }),
+      { playerName: "Sam" },
+    );
+    const data = card.entities[0]!.data!;
+    expect(data.voice).toEqual(["Fish. Again. And don't ask twice.", "Mind the step, it bites.", "Fish. Again.", "Line number 1 of the extras.", "Line number 2 of the extras."]);
+    expect(card.notes.join(" ")).toContain("5 of the card's 8 example lines were kept");
+  });
+
+  test("dialogue that is not written as turns is kept whole under Speech, as before", () => {
+    const card = parseCard(json({ name: "Wren", mes_example: "She talks in short barks and never finishes a" }));
+    expect(card.entities[0]!.data!.speech).toBe("Example lines: She talks in short barks and never finishes a");
+    expect(card.entities[0]!.data).not.toHaveProperty("voice");
   });
 });
