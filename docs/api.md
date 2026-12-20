@@ -1,0 +1,149 @@
+# API and proxy
+
+The web UI talks to the server over a small JSON API. You can use the same API from scripts, and other chat frontends can use the OpenAI-compatible endpoint.
+
+All addresses are on `http://localhost:4747` unless you changed the port. The server answers on localhost only and refuses requests that come from another site's pages. There is no authentication, because nothing outside your machine can reach it.
+
+Errors come back with an HTTP status and a JSON body of the form `{ "error": "what went wrong" }`. The API is at version 0.1 and may change.
+
+## The OpenAI-compatible endpoint
+
+Point another frontend at:
+
+```
+http://localhost:4747/v1
+```
+
+| Route | What it does |
+| --- | --- |
+| `POST /v1/chat/completions` | Adds the world record to the request, sends it to your model server, returns the answer unchanged, then reads the reply for changes |
+| `GET /v1/models` | Passed straight through to your model server |
+
+How it behaves:
+
+- **Which world.** Send an `x-loom-world` header with a world's id or name. Without it, the world chosen under **World for the proxy endpoint** in Settings is used, and failing that the only world if there is exactly one. If no world matches, the request is passed through with nothing added.
+- **Extraction off.** If the world's Extraction setting is off, the record is still added but the reply is not read.
+- **Which model.** The `model` in the request is used. Leave it out, or send `loom-scribe`, to use the chat model from Settings.
+- **What is added.** One system message: the client's own system messages first, then Loom Scribe's frame, world state and narration rules. The client's chat turns are sent as they are.
+- **Streaming** works. The reply is passed to the client as it arrives and read afterwards.
+- **Contradictions** become reminders on the next request. The proxy never rewrites a reply, because the client already has it.
+
+What the proxy does not do, because the client owns the chat: trim history to fit the context, keep a running summary, tidy replies, or show chips. Open Loom Scribe's own UI beside the other frontend to see the record and the log change.
+
+## Worlds
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `GET /api/worlds` | | Every world |
+| `POST /api/worlds` | `{ name, templateId, premise?, style? }` | A world view. The new world has one empty session. |
+| `POST /api/worlds` | `{ sample: true, opening?: true }` | The sample world. `opening` starts its session with a written scene. |
+| `GET /api/worlds/:id` | | A world view |
+| `PATCH /api/worlds/:id` | Any of `name`, `premise`, `style`, `playerId`, `settings` | A world view. `settings` is merged, so send only what changes. |
+| `DELETE /api/worlds/:id` | | `{ ok: true }` |
+| `GET /api/worlds/:id/export` | | The world as a `.loomscribe.json` download |
+| `POST /api/worlds/import` | An exported bundle | A world view of the new world |
+| `GET /api/templates` | | The built-in templates with every field definition |
+
+A **world view** is `{ world, template, entities, pending, sessions }`: the world and its settings, its template, the current record, the changes waiting for review, and its sessions.
+
+## The record
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `POST /api/worlds/:id/changes` | `{ changes: Change[] }` | `{ events }` plus a world view |
+| `GET /api/worlds/:id/events?limit=200` | | The newest entries of the log. 200 is the default. |
+| `POST /api/events/:id/undo` | | `{ event }` plus a world view |
+| `POST /api/events/:id/redo` | | the same |
+| `POST /api/events/:id/accept` | | the same |
+| `POST /api/events/:id/reject` | | the same |
+
+A `Change` is one of:
+
+```jsonc
+{ "op": "create", "type": "character", "name": "Edda Crane", "data": { "mood": "wary" } }
+{ "op": "set",    "entityId": "…", "field": "mood", "value": "calm" }
+{ "op": "set",    "entityId": "…", "field": "appearance", "key": "eyes", "value": "grey" }  // one entry of a map field
+{ "op": "set",    "entityId": "…", "field": "name", "value": "Edda Vane" }                  // rename
+{ "op": "add",    "entityId": "…", "field": "developments", "value": "The page was found." } // list fields
+{ "op": "remove", "entityId": "…", "field": "developments", "value": "The page was found." }
+{ "op": "delete", "entityId": "…" }
+```
+
+Reference fields take the id of the entity they point to. The types are in `src/shared/types.ts`.
+
+## Sessions and turns
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `POST /api/worlds/:id/sessions` | `{ title? }` (send `{}` for none) | The new session |
+| `GET /api/sessions/:id` | | `{ session, messages }`. Each message carries its changes and its debug record. |
+| `PATCH /api/sessions/:id` | `{ title? , summary? }` | The session. An empty `summary` clears it, and the messages it covered are sent in full again. |
+| `DELETE /api/sessions/:id` | | `{ ok: true }` |
+| `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
+| `POST /api/sessions/:id/turn` | `{ text }` | An event stream |
+| `POST /api/sessions/:id/regenerate` | | An event stream. Replaces the newest reply. |
+
+### The turn event stream
+
+`turn` and `regenerate` answer with `text/event-stream`. Each `data:` line is one JSON event. Lines starting with `:` are keep-alives and can be ignored.
+
+| `type` | Other fields | Meaning |
+| --- | --- | --- |
+| `user` | `message` | Your message was stored |
+| `token` | `text` | The next piece of the reply |
+| `assistant` | `message` | The reply as stored, after tidying. Sent again if the reply is rewritten. |
+| `status` | `text` | What is happening now, for a progress line |
+| `restart` | | The reply so far repeats the last one and is being written again. Discard the tokens shown. |
+| `revise` | `clashes` | The reply contradicts the record and is being rewritten. Discard the tokens shown. |
+| `changes` | `messageId`, `events`, `debug` | What the reply changed, and the full debug record for the turn |
+| `error` | `message` | The turn failed |
+| `done` | | The end of the stream |
+
+Closing the connection stops the turn. What had been written by then is kept as the reply, and it is not read for changes.
+
+A minimal client:
+
+```ts
+const res = await fetch(`http://localhost:4747/api/sessions/${sessionId}/turn`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ text: "I ask Mara for the key." }),
+});
+const decoder = new TextDecoder();
+let buffer = "";
+for await (const chunk of res.body!) {
+  buffer += decoder.decode(chunk, { stream: true });
+  let cut: number;
+  while ((cut = buffer.indexOf("\n\n")) >= 0) {
+    const line = buffer.slice(0, cut);
+    buffer = buffer.slice(cut + 2);
+    if (!line.startsWith("data:")) continue;
+    const event = JSON.parse(line.slice(5));
+    if (event.type === "token") process.stdout.write(event.text);
+    if (event.type === "changes") console.log("\n", event.events.map((e) => e.summary));
+  }
+}
+```
+
+## Checkpoints and cards
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `GET /api/worlds/:id/checkpoints` | | The world's checkpoints |
+| `POST /api/worlds/:id/checkpoints` | `{ name? }` (send `{}` for none) | The new checkpoint |
+| `POST /api/checkpoints/:id/load` | | A world view. An automatic checkpoint of the state you left is saved first. |
+| `DELETE /api/checkpoints/:id` | | The remaining checkpoints |
+| `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view |
+
+`session` is optional. When it names a session with no messages, the card's first message becomes its opening.
+
+## Settings and models
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `GET /api/health` | | `{ ok, version }` |
+| `GET /api/settings` | | The connection settings, with `hasApiKey` in place of the key |
+| `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `proxyWorldId` | The settings |
+| `GET /api/models` | | `{ models }` from the model server |
+
+The API key is write-only: it can be set, and it is never returned.

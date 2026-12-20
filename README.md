@@ -8,10 +8,12 @@ Chat frontends usually treat consistency as prompt text you maintain by hand. Lo
 
 Status: early (v0.1). It runs, it is tested, and it is still changing.
 
+Free for noncommercial use; commercial use needs permission. See [Licence](#licence).
+
 ## What it does
 
 - **Tracks world state by itself.** After each reply, a second model call reads the exchange and fills in a fixed checklist: who moved, what changed hands, who is new. The schema limits names and options to what is on record, and each answer is checked against the world before it is saved.
-- **Shows its work.** Changes appear as chips under the reply that caused them. Every one can be undone. Risky changes (a death, a deletion) and low-confidence ones wait in a review queue.
+- **Shows its work.** Changes appear as chips under the reply that caused them. Every one can be undone. Risky changes (a death) and low-confidence ones wait in a review queue.
 - **Catches contradictions.** If a reply gives a character the wrong eye colour, has a dead character speak, or puts an item in the wrong hands, the reply is regenerated once with the fact restated. A rewrite is reserved for contradictions that are beyond doubt; softer slips become a quiet reminder on the next turn.
 - **Budgets the context.** The scene, the characters in it and active plot threads go in first. Entities elsewhere are added when the story mentions them. Lower priorities are shortened or dropped to fit a token budget, and a debug view shows what was sent.
 - **Remembers long stories.** When a session outgrows the model's context, the oldest messages are folded into a running summary you can read and correct.
@@ -37,6 +39,18 @@ Open http://localhost:4747, pick your model in Settings, and load the sample wor
 Set the world's context length (Settings) to match the context length your model is loaded with. Token counts are estimated, and the estimate errs on the high side.
 
 For development, `bun run dev` runs the API server and the Vite dev server together at http://localhost:5173.
+
+## Documentation
+
+| Guide | What it covers |
+| --- | --- |
+| [Getting started](docs/getting-started.md) | Installing, connecting a model server, your first world, where your data lives |
+| [Worlds](docs/worlds.md) | Templates and fields, editing the record, review and undo, checkpoints, backups, character cards |
+| [Settings](docs/settings.md) | Every connection and world setting, with defaults |
+| [How it works](docs/how-it-works.md) | What happens in a turn: context, reading the reply, contradictions, the summary |
+| [API and proxy](docs/api.md) | The HTTP API, the turn event stream, and the OpenAI-compatible endpoint for other frontends |
+| [Development](docs/development.md) | Code layout, tests, adding a model server or a template |
+| [BENCH.md](BENCH.md) | Measured results for several local models |
 
 ## See it remember
 
@@ -104,13 +118,21 @@ scripts/      dev runner and the private-info check
 
 ## Contributing
 
-`bun test` and `bun run typecheck` should pass. To block commits that contain home-directory paths, email addresses, keys or local data files, enable the hook once:
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `bun test` and `bun run typecheck` should pass, and the pre-commit hook that blocks personal details should be on:
 
 ```sh
 git config core.hooksPath .githooks
 ```
 
-Personal terms of your own can go in `.private-patterns`, one regular expression per line. That file is ignored by git.
+## Licence
+
+Copyright (c) 2026 vakermit.
+
+Loom Scribe is released under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, change and share it for any noncommercial purpose: personal play, hobby projects, study, research, and use by charities, schools and public bodies. Keep the licence and the `Required Notice` line in [NOTICE](NOTICE) with any copy you pass on.
+
+Commercial use needs written permission from the author. To ask, open an issue on the project's repository.
+
+The source is public, but this is not an open source licence in the OSI sense: it does not allow commercial use.
 
 ## Not yet
 

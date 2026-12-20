@@ -1,0 +1,58 @@
+# Settings
+
+Settings has two halves. **Model server** applies to the whole app. **This world** applies to the world you have open.
+
+## Model server
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Provider | LM Studio | Which backend module talks to the server. *OpenAI-compatible server* covers everything else. |
+| Base URL | `http://localhost:1234/v1` | The server's OpenAI-style address, ending in `/v1`. |
+| API key | empty | Only for servers that ask for one. Stored on this machine and never shown again. The `LOOM_SCRIBE_API_KEY` environment variable overrides it. |
+| Chat model | none | Writes the story. |
+| Extraction model | same as chat model | Reads each reply for changes and writes the running summary. A model that is good at following a JSON schema matters more here than one that writes well. Measure candidates with `bun run bench --model <id>`. |
+| World for the proxy endpoint | automatic | Which world other frontends get when they use the `/v1` address. Automatic works while there is only one world. See [API and proxy](api.md#the-openai-compatible-endpoint). |
+
+Using a different extraction model means your model server must be able to serve both. In LM Studio that means having both loaded, or letting it load models on demand, which adds a wait when it swaps.
+
+## This world
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| Context length | 8192 | Tokens the model can hold. Match the context length the model is loaded with. |
+| World state budget | 2000 | The most tokens of record sent per turn. The real figure is lower when the context is small. |
+| Reply length | 500 | Tokens kept free for each reply, and the limit given to the model. |
+| Temperature | 0.8 | Higher is more varied. Applies to narration only; reading is always done at 0. |
+| Auto-apply threshold | 0.6 | Changes the reader is less sure of than this wait for review. 0 applies everything except high-risk changes and the few cases the checks hold back as ambiguous. |
+| Extraction | Automatic after each reply | *Off* stops the second model call. You then keep the record by hand. |
+| Story summary | Automatic when needed | *Off* leaves older messages out once they no longer fit, with no summary in their place. |
+| Rewrite a reply once when it contradicts an established fact | on | Off turns every contradiction into a quiet reminder on the next turn. |
+| End a reply where the narrator starts a paragraph with the player character's name | on | Stops the model as it begins to write your character's part. Turn it off if your story is told from very close to your character and replies end too early. |
+
+The premise, narration style and player character are on the **World** tab under **World details**, not here.
+
+## How the context is divided
+
+Each turn the context has to hold, in this order of claim:
+
+1. The reply (Reply length).
+2. The premise and the running summary, if there is one.
+3. The record, up to the World state budget.
+4. The narration rules, then as much recent chat as fits in what is left.
+
+Two limits keep one part from starving another:
+
+- The summary may take at most 15% of the context, with a floor of 150 tokens and a ceiling of 500.
+- The record gets what is left after the reply, the premise, the summary and a 400-token allowance for chat, up to its budget. When that is not enough for everything, every entry gets its short form before any entry gets its full one, so who holds what is never pushed out by one long character sheet.
+
+Token counts are estimated from text length, on the high side. The Debug tab shows the estimate for each part of each turn.
+
+## Suggested starting points
+
+| Model context | Context length | World state budget | Reply length |
+| --- | --- | --- | --- |
+| 4096 | 4096 | 1200 | 400 |
+| 8192 | 8192 | 2000 | 500 |
+| 16384 or more | match the model | 3000 | 500 to 800 |
+
+These are starting points, not measurements. Shorter replies are read more reliably, which is why the default style asks for two or three paragraphs.

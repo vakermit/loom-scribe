@@ -1,0 +1,133 @@
+# How it works
+
+Loom Scribe keeps two things apart that most chat frontends keep together: the **story**, which is text, and the **record**, which is data. The model writes the story. Loom Scribe keeps the record, sends the relevant part of it with every turn, and updates it from what the model wrote.
+
+## The record is a log
+
+The log is the source of truth. Every change is an entry in an append-only log: who made it (you, the reader, or a seed such as the sample world or a character card), what it changed, which reply it came from, the words it was based on, and a status.
+
+| Status | Meaning |
+| --- | --- |
+| applied | Counted in the record |
+| pending | Waiting in the Review tab |
+| rejected | Refused in review |
+| undone | Applied once, then taken back |
+
+The record you see is worked out from the applied entries and can be rebuilt from them at any time. That is why any change can be undone or redone, why deleting a reply takes its changes with it, and why a checkpoint or an export is a complete copy.
+
+## One turn
+
+```
+you send a message
+  → context is assembled from the record, the summary and recent chat
+  → the model narrates (streamed to the screen)
+  → the reply is tidied
+  → a second call reads the exchange for changes
+  → contradictions are found; the reply may be rewritten once
+  → changes are recorded and shown as chips
+  → older chat is folded into the summary if it no longer fits
+```
+
+### 1. Assembling the context
+
+The system prompt has three parts.
+
+**The frame.** A line saying the model is the narrator, who the player is, the world's premise, and the running summary if there is one.
+
+**The world state.** Introduced as the authoritative record, never to be contradicted or recited. Entries are considered in this order:
+
+1. Corrections owed from the last turn. These are always included.
+2. The location the player is in.
+3. The characters present.
+4. The items in the scene, with who holds each.
+5. Active plot threads.
+6. Foreshadowed threads, with an instruction to hint and not resolve.
+7. Anything else the last few messages mention by name, and lore entries whose keywords appear.
+
+Each entry has a full form and, for most, a short form. When the budget cannot hold everything, every entry gets its short form first and the remainder buys full forms in the order above. What did not fit is marked *dropped* in the Debug tab.
+
+**How to write.** The world's narration style, then the player rule: write the world and the other characters only, never what the player's character says, thinks or does, and stop at the player's turn.
+
+After the system prompt comes as much recent chat as fits. The narration rules are also added in brackets to the newest player message as it is sent, because a small model weighs what it read last far above the system prompt. That note is not stored in the chat.
+
+### 2. Narration and tidying
+
+The reply is streamed as it is written. Three things are done to it without a model:
+
+- If the world's setting is on, generation ends where a new paragraph would open with the player character's name. Small roleplay models write the player's lines whatever the rules say; this ends the reply at the last thing someone else did.
+- Closing lines that hand the story back ("What will you do next?", "The choice is yours") are trimmed.
+- A reply that ends mid-sentence, as one that ran into the length limit does, is cut back to its last whole sentence. A reply you stopped yourself is kept as it stood.
+
+If the reply repeats the previous one, it is thrown away and written once more with the model told why.
+
+### 3. Reading the reply
+
+A second model call is given the record, your message and the reply, and must answer with a JSON object that fits a schema built for this world at this moment. The schema is a checklist:
+
+- one plain sentence on what happened, written first so the model reads the exchange before it fills in anything;
+- one list per field the reader may change, where names and options can only be ones that are on record;
+- one list per type the reader may add to (new characters, locations, items);
+- a list for statements that disagree with the record.
+
+For facts about where someone is or who holds something, the reader must also say whether the exchange *changes* it or it *was already so*, and quote the words. That distinction is what separates an event from a contradiction: "she hands him the key" is a change; "he took out the key he had been carrying all along", when the record says someone else holds it, is a conflict.
+
+Reading is done at temperature 0. If the model server refuses the schema, the request is retried without it and the answer is parsed as best it can be.
+
+### The follow-up question
+
+Small models miss things in long replies. After the first reading, Loom Scribe asks at most four narrow questions when the exchange gives it reason to:
+
+- *Where is the player?* when the exchange names another place and the first reading did not move them.
+- *Where is this character?* for a character the record places elsewhere whom the exchange names.
+- *Who holds this item?* for an item the exchange names that the first reading said nothing about.
+
+Each answer must come with a quote from the exchange, and only an answer that differs from the record counts. The follow-up is a second, much smaller call, and it runs on a minority of turns. If it fails, the first reading stands.
+
+### 4. Checking the reading
+
+The model's answer is a proposal. Before anything is recorded it goes through checks that use no model:
+
+- A proposal that only restates the record, in the same or other words, is dropped.
+- A long passage lifted from the narration into a short field is dropped.
+- A value for a hard fact that differs from the record is never a change. It is a contradiction.
+- Anything reported about a character who is dead is a contradiction.
+- A quote that cannot be found in the exchange halves the reader's confidence.
+- An item reported as lying in a room while its holder is standing in that room waits for review, unless the words say it was put down.
+
+Two more checks read the reply directly, in English only: a hair or eye colour that differs from a present character's record, and a mark on the wrong side (a scar on the right hand that the record puts on the left).
+
+Each surviving change is then applied or sent to review. It waits for review if its field is high-risk (a change of status) or if confidence is below the world's auto-apply threshold.
+
+### 5. Contradictions
+
+What happens to a contradiction depends on the field (see the tables in [Worlds](worlds.md#what-is-tracked-field-by-field)):
+
+- **Rewrite.** For a character's status, for who holds what, and for appearance when a plain text check confirms the slip, the reply is written again once, with the fact restated. The second version replaces the first on screen and is read again. The Debug tab keeps the version that was replaced.
+- **Remind.** For softer conflicts, such as a character in the wrong room, the reply stands and the fact is restated quietly at the top of the next turn's world state.
+- **Ignore.** For fields that are meant to drift, such as mood or outfit.
+
+A rewrite is reserved for cases beyond doubt: a named person, place or option differs, or a model-free check confirms it. A model's opinion that two descriptions differ earns a reminder at most. Anything still in conflict after a rewrite becomes a reminder.
+
+### 6. The running summary
+
+When a turn could not fit all of its chat history, the oldest messages are folded into the session's summary, and from then on the summary is sent in their place.
+
+- Enough is folded at once that the remaining chat takes about half the room, so folding happens every so often and not every turn. The newest four messages are never folded.
+- The summary is rewritten on every fold, not appended to.
+- It is capped at 15% of the context, between 150 and 500 tokens. A model that overruns is asked once to shorten it; whatever is still over loses its oldest sentences.
+- If the summary call fails, nothing is lost: the messages stay as they are and the next turn tries again.
+
+The summary carries the thread of the story. It is written by the extraction model (the chat model unless you set another), it is short, and it loses detail. Facts that must survive belong in the record, which is why the two are kept apart.
+
+## Why a checklist and not free-form output
+
+An earlier version asked the model for a free list of changes. Small models invented field names, renamed characters and reported the same fact in three ways. A fixed checklist, with names and options limited by the schema to what is on record, removes those failures before they can happen and leaves the model only the question it is good at: did this happen in the text or not.
+
+## What it cannot do
+
+- It reads English. The model-free checks are English-only; the rest follows the model.
+- It does not understand the story. It tracks the fields a template defines and nothing else.
+- It cannot stop a model from writing your character in the middle of a paragraph, or from ignoring a move you made. It can only make those slips visible and cheap to undo.
+- It does not search old chat. Once a message is folded into the summary, its detail is gone from the model's view unless it is in the record.
+
+Measured behaviour for several models is in [BENCH.md](../BENCH.md).
