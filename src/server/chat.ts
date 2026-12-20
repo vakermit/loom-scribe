@@ -16,7 +16,7 @@ import {
 } from "./store.ts";
 import { recall, recallBudget } from "./recall.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
-import { getTemplate } from "./templates.ts";
+import { templateOf } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
 
 export interface TurnDeps {
@@ -255,7 +255,7 @@ function removeLastReply(db: DB, sessionId: string): void {
   const session = getSession(db, sessionId);
   const last = listMessages(db, sessionId).at(-1);
   if (last?.role !== "assistant") return;
-  retractMessageEvents(db, session.worldId, getTemplate(getWorld(db, session.worldId).templateId), last.id);
+  retractMessageEvents(db, session.worldId, templateOf(getWorld(db, session.worldId)), last.id);
   deleteMessage(db, last.id);
 }
 
@@ -264,7 +264,7 @@ export function deleteLastMessage(db: DB, sessionId: string): void {
   const session = getSession(db, sessionId);
   const last = listMessages(db, sessionId).at(-1);
   if (!last) return;
-  retractMessageEvents(db, session.worldId, getTemplate(getWorld(db, session.worldId).templateId), last.id);
+  retractMessageEvents(db, session.worldId, templateOf(getWorld(db, session.worldId)), last.id);
   deleteMessage(db, last.id);
 }
 
@@ -272,7 +272,7 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const { db, provider, config } = deps;
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
-  const template = getTemplate(world.templateId);
+  const template = templateOf(world);
   const stored = listMessages(db, sessionId);
   const history = unsummarized(session, stored).map((m) => ({ role: m.role, content: m.content }));
   const userText = history.findLast((m) => m.role === "user")?.content ?? "";

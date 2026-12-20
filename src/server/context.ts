@@ -207,6 +207,11 @@ export function assembleContext(input: {
     });
   }
   for (const t of threads) used.add(t.id);
+  // Types the world's owner marked as always in view: a faction, a house rule, the state of a ship.
+  for (const e of entities.values()) {
+    const def = template.types[e.type];
+    if (def?.always && !used.has(e.id)) addEntity(`${def.label}: ${e.name}`, e);
+  }
   const recent = history
     .slice(-4)
     .map((m) => m.content)

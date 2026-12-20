@@ -1,8 +1,8 @@
 import type { World, WorldBundle } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents, rebuild } from "./events.ts";
-import { createWorld, getWorld, listMessages, listSessions, updateWorld } from "./store.ts";
-import { getTemplate } from "./templates.ts";
+import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, updateWorld } from "./store.ts";
+import { cleanCustomTypes, getTemplate, templateOf } from "./templates.ts";
 import { HttpError, newId } from "./util.ts";
 
 export function exportWorld(db: DB, worldId: string): WorldBundle {
@@ -71,7 +71,7 @@ function writeContents(db: DB, worldId: string, bundle: WorldBundle, idFor: (old
       e.createdAt,
     );
   }
-  const entities = rebuild(db, worldId, getTemplate(bundle.world.templateId));
+  const entities = rebuild(db, worldId, templateOf(getWorld(db, worldId)));
   const playerId = bundle.world.playerId && entities.has(bundle.world.playerId) ? bundle.world.playerId : null;
   return updateWorld(db, worldId, { playerId });
 }
@@ -107,6 +107,8 @@ export function restoreWorld(db: DB, worldId: string, input: WorldBundle): World
       style: bundle.world.style,
       settings: bundle.world.settings,
     });
+    // The world's own types go back to what they were as well; a settings patch alone never changes them.
+    setCustomTypes(db, worldId, cleanCustomTypes(bundle.world.settings?.customTypes, bundle.world.templateId));
     return writeContents(db, worldId, bundle, (old) => old);
   })();
 }

@@ -1,7 +1,7 @@
 import type { Message, Session, TurnDebug, World, WorldSettings } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
-import { getTemplate } from "./templates.ts";
+import { cleanCustomTypes, getTemplate } from "./templates.ts";
 import { HttpError, newId, now } from "./util.ts";
 
 export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
@@ -16,6 +16,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   summarize: "auto",
   nudge: true,
   recall: true,
+  customTypes: {},
 };
 
 export const DEFAULT_STYLE =
@@ -39,9 +40,14 @@ const toWorld = (r: WorldRow): World => ({
   premise: r.premise,
   style: r.style,
   playerId: r.player_id,
-  settings: { ...DEFAULT_WORLD_SETTINGS, ...JSON.parse(r.settings) },
+  settings: withCleanTypes({ ...DEFAULT_WORLD_SETTINGS, ...JSON.parse(r.settings) }, r.template_id),
   createdAt: r.created_at,
 });
+
+/** Custom types can arrive in an imported file, so they are rebuilt from their checked parts every time a world is read. */
+function withCleanTypes(settings: WorldSettings, templateId: string): WorldSettings {
+  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId) };
+}
 
 export function createWorld(
   db: DB,
@@ -80,6 +86,8 @@ export function updateWorld(
   patch: Partial<Pick<World, "name" | "premise" | "style" | "playerId">> & { settings?: Partial<WorldSettings> },
 ): World {
   const w = getWorld(db, id);
+  // Types are changed through setCustomTypes, which checks them; a settings patch cannot carry them.
+  if (patch.settings && "customTypes" in patch.settings) patch = { ...patch, settings: { ...patch.settings, customTypes: w.settings.customTypes } };
   db.query("UPDATE worlds SET name = ?, premise = ?, style = ?, player_id = ?, settings = ? WHERE id = ?").run(
     patch.name?.trim() || w.name,
     patch.premise ?? w.premise,
@@ -88,6 +96,12 @@ export function updateWorld(
     JSON.stringify({ ...w.settings, ...patch.settings }),
     id,
   );
+  return getWorld(db, id);
+}
+
+export function setCustomTypes(db: DB, id: string, customTypes: WorldSettings["customTypes"]): World {
+  const w = getWorld(db, id);
+  db.query("UPDATE worlds SET settings = ? WHERE id = ?").run(JSON.stringify({ ...w.settings, customTypes }), id);
   return getWorld(db, id);
 }
 

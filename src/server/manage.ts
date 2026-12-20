@@ -3,7 +3,7 @@ import { saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { rebuild } from "./events.ts";
 import { addMessage, createSession, getSession, getWorld, listMessages, listSessions, listWorlds, updateWorld } from "./store.ts";
-import { getTemplate } from "./templates.ts";
+import { templateOf } from "./templates.ts";
 import { HttpError, clip, newId, now } from "./util.ts";
 
 /** Every world with its sessions and how much has been written in each: what the Manage pages list. */
@@ -43,7 +43,7 @@ function forgetStoryChanges(db: DB, worldId: string, sessionId?: string): void {
 }
 
 function afterForgetting(db: DB, world: World): void {
-  const entities = rebuild(db, world.id, getTemplate(world.templateId));
+  const entities = rebuild(db, world.id, templateOf(world));
   // A player character the story itself introduced is gone with the story.
   if (world.playerId && !entities.has(world.playerId)) updateWorld(db, world.id, { playerId: null });
 }

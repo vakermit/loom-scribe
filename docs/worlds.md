@@ -50,6 +50,22 @@ A character whose status is dead can no longer act. Anything the reader reports 
 
 The reader may also add new characters, locations and items when the story introduces them.
 
+## Types of your own
+
+A template's types are fixed, but a world can add up to eight of its own: factions, ships, spells, house rules, whatever this story keeps track of. **+ Add a type of your own** at the foot of the World tab asks for:
+
+- **A name**, singular and plural. It cannot be the name of a built-in type.
+- **Fields**, up to twelve. Each is *text*, a *list*, or *one of a set* of choices you give. A short hint says what the field holds; the reader is told it.
+- **The reader may change it as the story goes**, per field. Leave it off for a field only you should edit.
+- **Always show entries to the narrator.** With this off, an entry is shown when the story names it, like a character who is elsewhere. With it on, every entry is in front of the narrator on every turn, which suits a few standing facts and costs context for many.
+- **The reader may add new entries** when the story introduces them. Off by default, because a small model is quick to invent entries.
+
+The first two fields are what is shown when there is only room for a line. A world's own types are saved with it: they travel in an exported world, a checkpoint and a branch.
+
+**Edit type** reshapes a type without touching its entries. A field you remove is hidden, not erased; put it back under the same name and its values return. **Delete type** appears once the type has no entries.
+
+What a type of your own cannot have: links to other entries (a holder, a location), established facts that trigger a rewrite, and a part in who is in the scene. Those belong to the built-in types.
+
 ## Editing the record
 
 Everything on the **World** tab is yours to change.

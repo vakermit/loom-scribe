@@ -53,6 +53,8 @@ A **world view** is `{ world, template, entities, pending, sessions }`: the worl
 | Route | Body | Returns |
 | --- | --- | --- |
 | `POST /api/worlds/:id/changes` | `{ changes: Change[] }` | `{ events }` plus a world view |
+| `POST /api/worlds/:id/types` | `{ label, plural?, always?, discover?, fields: [{ label, kind?, options?, hint?, track? }] }`. `kind` is `text` (default), `list` or `enum`; an enum needs 2 to 12 `options`. Add `id` to replace the definition of a type the world already has. | A world view. The type's id is its label in lower case with nothing between the words; field keys use underscores. 400 with the reason if the type cannot be made, 409 if the name is taken. |
+| `DELETE /api/worlds/:id/types/:typeId` | | A world view. 409 while the type still has entries. |
 | `GET /api/worlds/:id/events?limit=200` | | The newest entries of the log. 200 is the default. |
 | `POST /api/events/:id/undo` | | `{ event }` plus a world view |
 | `POST /api/events/:id/redo` | | the same |

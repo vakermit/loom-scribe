@@ -44,6 +44,19 @@ export interface EntityTypeDef {
   brief: string[];
   /** The extractor may add new entities of this type when the story introduces them. */
   discover?: boolean;
+  /** Entities of this type are always put before the narrator, not only when the story names them. */
+  always?: boolean;
+  /** Defined in a world by its owner, on top of the world's template. */
+  custom?: boolean;
+}
+
+/** What a world's owner enters to define an entity type of their own. Ids and field keys are made from the labels. */
+export interface CustomTypeInput {
+  label: string;
+  plural?: string;
+  always?: boolean;
+  discover?: boolean;
+  fields: { label: string; kind: "text" | "list" | "enum"; options?: string[]; hint?: string; track?: boolean }[];
 }
 
 export interface Template {
@@ -118,6 +131,8 @@ export interface WorldSettings {
   stopAtPlayer: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
+  /** Entity types this world adds to its template, by type id. Changed through the types routes only. */
+  customTypes: Record<string, EntityTypeDef>;
   /** Bring back earlier passages that share uncommon words with the newest message, once they are no longer sent. */
   recall: boolean;
   /** Ask the narrator to let something give when the player has asked a question three messages running. */

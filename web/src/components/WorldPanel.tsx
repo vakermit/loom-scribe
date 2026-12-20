@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
-import { errorText } from "../api.ts";
+import { api, errorText } from "../api.ts";
 import type { CardResult, WorldPatch, WorldView } from "../api.ts";
 import { EntityEditor } from "./EntityEditor.tsx";
+import { TypeForm } from "./TypeForm.tsx";
 
 interface Props {
   view: WorldView;
@@ -10,17 +11,22 @@ interface Props {
   onChanges: (changes: Change[]) => Promise<WorldEvent[]>;
   /** Imports a character card into the world; throws with the server's message on failure. */
   onImportCard: (file: File) => Promise<CardResult>;
+  /** Takes the world as the server answered it after its types changed. */
+  onWorld: (view: WorldView) => void;
 }
 
 type CardOutcome = { title: string; notes: string[]; error?: string };
 
-export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
+export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld }: Props) {
   const { world, template, entities } = view;
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [importing, setImporting] = useState(false);
   const [outcome, setOutcome] = useState<CardOutcome | null>(null);
+  /** "new" while a type is being defined, or the id of the type being reshaped. */
+  const [typing, setTyping] = useState<string | null>(null);
+  const [typeError, setTypeError] = useState("");
   const cardInput = useRef<HTMLInputElement>(null);
   const cardButton = useRef<HTMLButtonElement>(null);
   const open = entities.find((e) => e.id === openId);
@@ -29,6 +35,8 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
     setOpenId(null);
     setAdding(null);
     setOutcome(null);
+    setTyping(null);
+    setTypeError("");
   }, [world.id]);
 
   const importCard = async (file: File) => {
@@ -71,6 +79,15 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
     if (created) setOpenId(created);
   };
 
+  const removeType = async (type: string) => {
+    setTypeError("");
+    try {
+      onWorld(await api.deleteType(world.id, type));
+    } catch (err) {
+      setTypeError(errorText(err));
+    }
+  };
+
   return (
     <div className="world">
       <WorldDetails view={view} onPatch={onPatch} />
@@ -100,6 +117,16 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
                       {importing ? "Importing" : "Import character card"}
                     </button>
                   </>
+                )}
+                {def.custom && (
+                  <button type="button" className="link-btn" onClick={() => setTyping(typing === type ? null : type)}>
+                    {typing === type ? "Cancel edit" : "Edit type"}
+                  </button>
+                )}
+                {def.custom && group.length === 0 && (
+                  <button type="button" className="link-btn danger" onClick={() => void removeType(type)}>
+                    Delete type
+                  </button>
                 )}
                 <button
                   type="button"
@@ -140,6 +167,17 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
                 )}
               </div>
             )}
+            {typing === type && (
+              <TypeForm
+                key={type}
+                editing={{ id: type, def }}
+                onCancel={() => setTyping(null)}
+                onSave={async (input) => {
+                  onWorld(await api.saveType(world.id, input));
+                  setTyping(null);
+                }}
+              />
+            )}
             {adding === type && (
               <form
                 className="row"
@@ -171,6 +209,25 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard }: Props) {
           </section>
         );
       })}
+      <section className="group">
+        {typeError && <p className="banner-inline">{typeError}</p>}
+        {typing === "new" ? (
+          <TypeForm
+            onCancel={() => setTyping(null)}
+            onSave={async (input) => {
+              onWorld(await api.saveType(world.id, input));
+              setTyping(null);
+            }}
+          />
+        ) : (
+          <>
+            <button type="button" className="link-btn" onClick={() => setTyping("new")}>
+              + Add a type of your own
+            </button>
+            <p className="field-hint">Factions, ships, spells, house rules: anything this world keeps track of that the built-in types do not cover.</p>
+          </>
+        )}
+      </section>
     </div>
   );
 }

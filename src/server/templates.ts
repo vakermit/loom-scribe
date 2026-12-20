@@ -1,4 +1,5 @@
 import type { EntityTypeDef, FieldDef, Template } from "../shared/types.ts";
+import { HttpError } from "./util.ts";
 
 const character = (presence: "location" | "flag"): EntityTypeDef => {
   const where: Record<string, FieldDef> =
@@ -223,6 +224,106 @@ export function getTemplate(id: string): Template {
   const t = TEMPLATES[id];
   if (!t) throw new Error(`Unknown template: ${id}`);
   return t;
+}
+
+export const MAX_CUSTOM_TYPES = 8;
+const MAX_CUSTOM_FIELDS = 12;
+/**
+ * Words a custom type's id may not be. The reader's checklist names its lists "<type>_<field>" and "new_<type>", so an
+ * id that is the first word of a built-in one ("plot" beside "plot_thread") could name two lists the same.
+ */
+const RESERVED_IDS = new Set(["new", "contradictions", "summary", "name", "plot", "thread"]);
+
+const slug = (text: string, join: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean)
+    .join(join);
+
+const short = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+/**
+ * Checks what a world's owner entered for a type of their own and builds the type from it.
+ * The id comes from the label with no separator ("Secret society" is `secretsociety`), field keys from theirs.
+ */
+export function customType(input: unknown, templateId: string): { id: string; def: EntityTypeDef } {
+  const fail = (message: string): never => {
+    throw new HttpError(400, message);
+  };
+  const raw = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const label = short(raw.label, 40);
+  const id = slug(label, "");
+  if (!label || !id) fail("A type needs a name with at least one letter or digit.");
+  if (RESERVED_IDS.has(id) || getTemplate(templateId).types[id]) fail(`"${label}" is already the name of a built-in type or is reserved. Choose another name.`);
+  const rawFields = Array.isArray(raw.fields) ? raw.fields : [];
+  if (rawFields.length === 0) fail("A type needs at least one field.");
+  if (rawFields.length > MAX_CUSTOM_FIELDS) fail(`A type can have at most ${MAX_CUSTOM_FIELDS} fields.`);
+  const fields: Record<string, FieldDef> = {};
+  for (const entry of rawFields) {
+    const f = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+    const fieldLabel = short(f.label, 40);
+    const key = slug(fieldLabel, "_");
+    if (!key) fail("Every field needs a name with at least one letter or digit.");
+    if (key === "name") fail('A field cannot be called "Name": every entity has a name already.');
+    if (fields[key]) fail(`Two fields are both called "${fieldLabel}".`);
+    const kind = f.kind === "list" || f.kind === "enum" ? f.kind : f.kind === "text" || f.kind === undefined ? "text" : fail(`"${String(f.kind)}" is not a kind of field. Use text, list or enum.`);
+    const def: FieldDef = { kind, label: fieldLabel, hint: short(f.hint, 200), extract: f.track !== false };
+    if (kind === "enum") {
+      const options = [...new Set((Array.isArray(f.options) ? f.options : []).map((o) => short(o, 40)).filter(Boolean))];
+      if (options.length < 2 || options.length > 12) fail(`The field "${fieldLabel}" needs between 2 and 12 options.`);
+      def.options = options;
+    }
+    fields[key] = def;
+  }
+  return {
+    id,
+    def: {
+      label,
+      plural: short(raw.plural, 40) || `${label}s`,
+      fields,
+      brief: Object.keys(fields).slice(0, 2),
+      discover: raw.discover === true,
+      always: raw.always === true,
+      custom: true,
+    },
+  };
+}
+
+/** A type as its owner would enter it again, so a stored type can be put back through the same checks. */
+const asInput = (def: EntityTypeDef) => ({
+  label: def.label,
+  plural: def.plural,
+  always: def.always,
+  discover: def.discover,
+  fields: Object.values(def.fields ?? {}).map((f) => ({ label: f.label, kind: f.kind, options: f.options, hint: f.hint, track: f.extract !== false })),
+});
+
+/** Stored custom types, each put through the checks again. One that no longer passes is left out, never trusted. */
+export function cleanCustomTypes(stored: unknown, templateId: string): Record<string, EntityTypeDef> {
+  const out: Record<string, EntityTypeDef> = {};
+  if (!stored || typeof stored !== "object" || Array.isArray(stored) || !TEMPLATES[templateId]) return out;
+  for (const [id, def] of Object.entries(stored as Record<string, EntityTypeDef>).slice(0, MAX_CUSTOM_TYPES)) {
+    try {
+      // The id is kept as stored: a type that was renamed still answers to the id its entries were made under.
+      if (!/^[a-z0-9]{1,40}$/.test(id) || RESERVED_IDS.has(id) || TEMPLATES[templateId]!.types[id]) continue;
+      out[id] = customType(asInput(def), templateId).def;
+    } catch {
+      // Not a type this version can use.
+    }
+  }
+  return out;
+}
+
+/** A world's template with the world's own types added after the built-in ones. */
+export function templateOf(world: { templateId: string; settings: { customTypes?: Record<string, EntityTypeDef> } }): Template {
+  const base = getTemplate(world.templateId);
+  const custom = world.settings.customTypes ?? {};
+  if (Object.keys(custom).length === 0) return base;
+  return { ...base, types: { ...base.types, ...Object.fromEntries(Object.entries(custom).filter(([id]) => !base.types[id])) } };
 }
 
 export function clashPolicy(def: FieldDef) {

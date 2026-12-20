@@ -13,7 +13,7 @@ import type { Provider } from "./providers/types.ts";
 import { proxyChat } from "./proxy.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
 import { seedChanges } from "./seed.ts";
-import {
+import { setCustomTypes,
   type ProviderConfig,
   addMessage,
   createSession,
@@ -30,7 +30,7 @@ import {
   setSummary,
   updateWorld,
 } from "./store.ts";
-import { TEMPLATES, getTemplate } from "./templates.ts";
+import { MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
 export const VERSION = "0.1.1";
@@ -128,7 +128,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     const world = getWorld(db, id);
     return {
       world,
-      template: getTemplate(world.templateId),
+      template: templateOf(world),
       entities: [...loadEntities(db, id).values()],
       pending: listEvents(db, { worldId: id, status: "pending" }),
       sessions: listSessions(db, id),
@@ -210,11 +210,44 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
     [
+      // Defines a type of the world's own, or with `id` replaces the definition of one it already has.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/types$/,
+      async ({ p, body }) => {
+        const world = getWorld(db, p[0]!);
+        const input = await body();
+        const made = customType(input, world.templateId);
+        const types = { ...world.settings.customTypes };
+        const editing = typeof input.id === "string" ? input.id : "";
+        if (editing && !types[editing]) throw new HttpError(404, "This world has no type of its own with that id");
+        const sameName = Object.entries(types).find(([id, d]) => id !== editing && (id === made.id || d.label.toLowerCase() === made.def.label.toLowerCase()));
+        if (sameName) throw new HttpError(409, `This world already has a type called "${sameName[1].label}".`);
+        if (!editing && Object.keys(types).length >= MAX_CUSTOM_TYPES) throw new HttpError(400, `A world can have at most ${MAX_CUSTOM_TYPES} types of its own.`);
+        // An edited type keeps its id, so the entries already made stay attached to it whatever it is renamed to.
+        types[editing || made.id] = made.def;
+        setCustomTypes(db, world.id, types);
+        return worldView(world.id);
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)\/types\/([\w-]+)$/,
+      ({ p }) => {
+        const world = getWorld(db, p[0]!);
+        const { [p[1]!]: gone, ...rest } = world.settings.customTypes;
+        if (!gone) throw new HttpError(404, "This world has no type of its own with that id");
+        const inUse = [...loadEntities(db, world.id).values()].filter((e) => e.type === p[1]).length;
+        if (inUse > 0) throw new HttpError(409, `Delete the ${inUse} ${inUse === 1 ? gone.label.toLowerCase() : gone.plural.toLowerCase()} of this type first.`);
+        setCustomTypes(db, world.id, rest);
+        return worldView(world.id);
+      },
+    ],
+    [
       "POST",
       /^\/api\/worlds\/([\w-]+)\/changes$/,
       async ({ p, body }) => {
         const world = getWorld(db, p[0]!);
-        const template = getTemplate(world.templateId);
+        const template = templateOf(world);
         const entities = loadEntities(db, world.id);
         const changes = ((await body()).changes ?? []) as Change[];
         for (const c of changes) {
@@ -239,7 +272,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       /^\/api\/events\/(\d+)\/(undo|redo|accept|reject)$/,
       ({ p }) => {
         const ev = getEvent(db, Number(p[0]));
-        const event = transitionEvent(db, getTemplate(getWorld(db, ev.worldId).templateId), ev.id, p[1]!);
+        const event = transitionEvent(db, templateOf(getWorld(db, ev.worldId)), ev.id, p[1]!);
         return { event, ...worldView(ev.worldId) };
       },
     ],
@@ -268,7 +301,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       /^\/api\/worlds\/([\w-]+)\/cards$/,
       async ({ req, p, url }) => {
         const world = getWorld(db, p[0]!);
-        const template = getTemplate(world.templateId);
+        const template = templateOf(world);
         const entities = loadEntities(db, world.id);
         const player = world.playerId ? entities.get(world.playerId)?.name : undefined;
         const card = parseCard(new Uint8Array(await req.arrayBuffer()), { playerName: player });

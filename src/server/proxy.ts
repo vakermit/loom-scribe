@@ -4,7 +4,7 @@ import { loadEntities, recordEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
 import type { ChatMessage, Provider } from "./providers/types.ts";
 import { type ProviderConfig, getWorld, listWorlds } from "./store.ts";
-import { getTemplate } from "./templates.ts";
+import { templateOf } from "./templates.ts";
 import { HttpError } from "./util.ts";
 
 /** Reminders owed to the next proxied request, per world. The client owns the chat history, so they live in memory only. */
@@ -46,7 +46,7 @@ export async function proxyChat(req: Request, deps: { db: DB; provider: Provider
   const model = body.model && body.model !== "loom-scribe" ? body.model : config.chatModel;
   if (!world) return provider.forward("/chat/completions", { method: "POST", body: JSON.stringify({ ...body, model }), signal: req.signal });
 
-  const template = getTemplate(world.templateId);
+  const template = templateOf(world);
   const entities = loadEntities(db, world.id);
   const turns = body.messages.filter((m): m is ChatMessage & { role: "user" | "assistant" } => m.role !== "system");
   const clientSystem = body.messages.filter((m) => m.role === "system").map((m) => m.content);

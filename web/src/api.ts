@@ -1,4 +1,5 @@
 import type {
+  CustomTypeInput,
   AppSettings,
   Change,
   Checkpoint,
@@ -132,6 +133,8 @@ export const api = {
   createWorld: (input: { name: string; templateId: string; premise: string }) => request<WorldView>("POST", "/api/worlds", input),
   createSampleWorld: () => request<WorldView>("POST", "/api/worlds", { sample: true, opening: true }),
   importWorld: (bundle: WorldBundle) => request<WorldView>("POST", "/api/worlds/import", bundle),
+  saveType: (worldId: string, input: CustomTypeInput & { id?: string }) => request<WorldView>("POST", `/api/worlds/${worldId}/types`, input),
+  deleteType: (worldId: string, typeId: string) => request<WorldView>("DELETE", `/api/worlds/${worldId}/types/${typeId}`),
   patchWorld: (id: string, patch: WorldPatch) => request<WorldView>("PATCH", `/api/worlds/${id}`, patch),
   deleteWorld: (id: string) => request<{ ok: boolean }>("DELETE", `/api/worlds/${id}`),
   overview: () => request<WorldOverview[]>("GET", "/api/overview"),

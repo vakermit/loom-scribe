@@ -1412,3 +1412,35 @@ pre {
     flex-wrap: wrap;
   }
 }
+
+/* The form for a type of the world's own. */
+.type-form {
+  margin-bottom: 12px;
+}
+
+.type-form .row-pair > * {
+  flex: 1 1 0;
+  margin-bottom: 0;
+}
+
+.type-form .row > input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.type-form .check {
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.type-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.type-field .row {
+  margin-bottom: 0;
+}
