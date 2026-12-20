@@ -188,7 +188,7 @@ export function buildExtractionRequest(input: {
   for (const e of mentionedIn(`${userText}\n${replyText}`, entities, new Set(detailed.keys()))) detailed.set(e.id, e);
   const others = [...entities.values()].filter((e) => !detailed.has(e.id) && e.type !== "lore");
   const record = [
-    ...[...detailed.values()].filter((e) => e.type !== "lore").map((e) => renderEntity(e, template, entities, "full")),
+    ...[...detailed.values()].filter((e) => e.type !== "lore").map((e) => renderEntity(e, template, entities, "full", true)),
     others.length > 0 ? `Also on record: ${others.map((e) => `${e.name} (${e.type})`).join(", ")}` : "",
   ]
     .filter(Boolean)

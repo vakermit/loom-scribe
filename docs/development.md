@@ -44,7 +44,7 @@ src/server/
   proxy.ts               the OpenAI-compatible endpoint
   sample.ts, seed.ts     the sample world
   providers/             model server modules
-src/bench/               the benchmark runner and its corpus
+src/bench/               the benchmark runner, its corpus and its own frozen copy of the sample world
 web/src/                 the React UI
 tests/                   bun test
 scripts/                 dev runner, private-info check, first-token timing

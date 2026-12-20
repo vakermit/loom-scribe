@@ -1,4 +1,4 @@
-import type { TurnEvent, WorldEvent } from "../shared/types.ts";
+import type { Message, TurnEvent, WorldEvent } from "../shared/types.ts";
 import { assembleContext, stripEcho } from "./context.ts";
 import type { DB } from "./db.ts";
 import { loadEntities, recordEvents, retractMessageEvents } from "./events.ts";
@@ -108,6 +108,18 @@ export function trimToSentence(text: string): string {
   return end > 0 ? text.slice(0, end) : text;
 }
 
+/**
+ * The player has asked a question in each of their last three messages, and none of the last three replies was nudged.
+ * Measured on the record instead (no one moved, nothing changed hands), a stalled scene could not be told from a
+ * moving one: the reader notes something on nearly every reply. Three questions running is what a stalled scene looks
+ * like from the player's side, and it needs no model to see.
+ */
+export function pressing(messages: Message[]): boolean {
+  if (messages.filter((m) => m.role === "assistant").slice(-3).some((m) => m.debug?.nudged)) return false;
+  const asked = messages.filter((m) => m.role === "user").slice(-3);
+  return asked.length === 3 && asked.every((m) => m.content.includes("?"));
+}
+
 const cleanReply = (text: string, rules: string, player?: string, stopped = false) => {
   const plain = stripEcho(text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim(), rules);
   // What the player stopped by hand is kept exactly as it stood.
@@ -155,7 +167,8 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
   const template = getTemplate(world.templateId);
-  const history = unsummarized(session, listMessages(db, sessionId)).map((m) => ({ role: m.role, content: m.content }));
+  const stored = listMessages(db, sessionId);
+  const history = unsummarized(session, stored).map((m) => ({ role: m.role, content: m.content }));
   const userText = history.findLast((m) => m.role === "user")?.content ?? "";
 
   async function* narrate(messages: ChatMessage[]): AsyncGenerator<TurnEvent, string> {
@@ -185,9 +198,11 @@ async function* generateReply(deps: TurnDeps, sessionId: string, signal?: AbortS
   }
 
   const entities = loadEntities(db, world.id);
-  const told = { world, template, entities, history, summary: session.summary };
+  const nudge = world.settings.nudge && pressing(stored);
+  const told = { world, template, entities, history, summary: session.summary, nudge };
   const ctx = assembleContext({ ...told, corrections: session.corrections });
   const debug = ctx.debug;
+  if (nudge) debug.nudged = true;
   let reply = yield* narrate(ctx.messages);
   // A small model now and then hands back its previous reply word for word. It gets one more try, told what went wrong.
   const previous = history.findLast((m) => m.role === "assistant")?.content;

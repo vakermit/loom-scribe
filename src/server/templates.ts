@@ -52,6 +52,12 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         extract: false,
       },
       mood: { kind: "text", label: "Mood", hint: "Current emotional state, a few words", clash: "ignore" },
+      wants: {
+        kind: "text",
+        label: "Wants",
+        hint: "What they are after in the story, and what pulls against it",
+        extract: false,
+      },
       status: {
         kind: "enum",
         options: ["alive", "unconscious", "missing", "dead"],
@@ -73,7 +79,10 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
         kind: "list",
         label: "Secrets",
         hint: "Things they know and hide from others",
-        narratorNote: "hidden: they do not say this aloud or admit it unless the story forces it out of them",
+        // No present-tense verbs: the narrator tends to write in the tense it is addressed in.
+        narratorNote:
+          "hidden. To be denied or dodged at first, then given up one piece at a time, in the order written here, each time the character was pressed again or caught in a lie",
+        readerNote: "hidden: they do not say this aloud or admit it unless the story forces it out of them",
         extract: false,
       },
     },

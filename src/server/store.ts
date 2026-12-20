@@ -14,6 +14,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   regenerateOnClash: true,
   stopAtPlayer: true,
   summarize: "auto",
+  nudge: true,
 };
 
 export const DEFAULT_STYLE =

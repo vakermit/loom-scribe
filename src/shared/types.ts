@@ -9,6 +9,8 @@ export interface FieldDef {
   hint: string;
   /** A caution shown to the narrator beside this field, such as how a secret is to be handled. */
   narratorNote?: string;
+  /** What the reader is shown in its place. The reader only needs to know the value is hidden, not how to play it. */
+  readerNote?: string;
   /** true: extractor may change it. "once": extractor may fill it while empty. false: edited by hand only. */
   extract?: boolean | "once";
   /** An established fact. Implies extract "once"; a differing statement in the story is a clash, never a change. */
@@ -112,6 +114,8 @@ export interface WorldSettings {
   stopAtPlayer: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
+  /** Ask the narrator to let something give when the player has asked a question three messages running. */
+  nudge: boolean;
 }
 
 export interface World {
@@ -184,6 +188,8 @@ export interface TurnDebug {
     ms: number;
   };
   regenerated?: { reason: string; previous: string };
+  /** This turn carried the request to let something give, because the player had asked three questions running. */
+  nudged?: boolean;
   /** Present when this turn folded older messages into the session summary. */
   summarized?: { messages: number; ms: number; error?: string };
 }

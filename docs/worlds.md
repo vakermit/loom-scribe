@@ -27,13 +27,14 @@ Pick Full RPG when where people are and who holds what matters. Pick Characters 
 | Personality | Lasting traits | not touch it | – |
 | Speech | How they talk | not touch it | – |
 | Mood | Current emotional state | change it | nothing |
+| Wants | What they are after in the story, and what pulls against it | not touch it | – |
 | Status | alive, unconscious, missing or dead | propose a change, which always waits for review | the reply is rewritten |
 | Location (Full RPG) | Where they are now | change it | a reminder on the next turn |
 | In scene (Characters + Narrative) | Whether they are present | change it | a reminder on the next turn |
 | Relationships | How they regard another character, by name | change it | nothing |
-| Secrets | What they know and hide | not touch it | – |
+| Secrets | What they know and hide, one piece per line, least damaging first | not touch it | – |
 
-Appearance is a *hard fact*: once the eyes are grey, a reply that says green is a contradiction, never an update. Secrets are shown to the narrator with a caution not to have the character blurt them out.
+Appearance is a *hard fact*: once the eyes are grey, a reply that says green is a contradiction, never an update. Secrets are shown to the narrator with a note that the character denies or dodges them at first and gives them up one piece at a time, in the order written, when pressed again or caught in a lie. Wants gives a character a reason to act and to speak. A character with a secret and no wants tends to stonewall. See [How it works](how-it-works.md#1-assembling-the-context).
 
 A character whose status is dead can no longer act. Anything the reader reports about them after that is treated as a contradiction.
 

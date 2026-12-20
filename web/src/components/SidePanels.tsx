@@ -305,6 +305,12 @@ export function DebugPanel({
         <dd>
           {debug.historyTokens} tokens, {debug.historySent} messages sent, {debug.historyDropped} left out
         </dd>
+        {debug.nudged && (
+          <>
+            <dt>Pacing</dt>
+            <dd>You had asked three questions in a row, so this turn asked the narrator to let something give.</dd>
+          </>
+        )}
         {debug.summarized && (
           <>
             <dt>Summary</dt>

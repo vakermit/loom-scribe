@@ -55,7 +55,7 @@ export function mentionedIn(text: string, entities: EntityMap, exclude: Set<stri
   });
 }
 
-export function renderEntity(e: Entity, template: Template, entities: EntityMap, mode: "full" | "brief"): string {
+export function renderEntity(e: Entity, template: Template, entities: EntityMap, mode: "full" | "brief", forReader = false): string {
   const def = template.types[e.type];
   if (!def) return "";
   const names = mode === "brief" ? def.brief : Object.keys(def.fields);
@@ -63,7 +63,8 @@ export function renderEntity(e: Entity, template: Template, entities: EntityMap,
     .filter((f) => def.fields[f] && !isEmpty(e.data[f]))
     .map((f) => {
       const field = def.fields[f]!;
-      const note = field.narratorNote ? ` (${field.narratorNote})` : "";
+      const text = forReader ? (field.readerNote ?? field.narratorNote) : field.narratorNote;
+      const note = text ? ` (${text})` : "";
       return `${field.label.toLowerCase()}${note}: ${displayValue(field, e.data[f], entities)}`;
     });
   const head = `${e.name} (${def.label.toLowerCase()})`;
@@ -75,6 +76,15 @@ export interface AssembledContext {
   /** The writing rules as the narrator was given them, so a reply that copies them out can be cleaned. */
   rules: string;
   debug: TurnDebug;
+}
+
+/**
+ * What the narrator is told when the player has asked three questions running. It is worded without present-tense
+ * verbs, because a small model tends to narrate in the tense it is addressed in.
+ */
+export function nudgeText(style: string, player?: string): string {
+  const tense = /past tense/i.test(style) ? " Keep to the past tense." : "";
+  return `[Three questions in a row from ${player || "the player"}. In this reply, make something give: have a character let go of part of what they were hiding, say what they had held back, or act on what they wanted.${tense}]`;
 }
 
 /**
@@ -121,6 +131,8 @@ export function assembleContext(input: {
   corrections: string[];
   /** The session's running summary of messages that are no longer in `history`. */
   summary?: string;
+  /** The player has pressed three times running: ask, in this turn only, for something to give. */
+  nudge?: boolean;
 }): AssembledContext {
   const { world, template, entities, history, corrections } = input;
   const { settings } = world;
@@ -173,7 +185,7 @@ export function assembleContext(input: {
     for (const t of foreshadowed) used.add(t.id);
     candidates.push({
       title: "Foreshadowing",
-      full: `### Foreshadow lightly, do not resolve\n${foreshadowed.map((t) => renderEntity(t, template, entities, "brief")).join("\n")}`,
+      full: `### Foreshadow these: a sign or a hint in passing, not yet the whole of it\n${foreshadowed.map((t) => renderEntity(t, template, entities, "brief")).join("\n")}`,
     });
   }
   for (const t of threads) used.add(t.id);
@@ -225,7 +237,8 @@ export function assembleContext(input: {
   const systemTokens = estimateTokens(system);
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
-  const note = rules ? `[${rules.replace(/\n/g, " ")}]` : "";
+  const push = input.nudge ? nudgeText(world.style, who) : "";
+  const note = [rules ? `[${rules.replace(/\n/g, " ")}]` : "", push].filter(Boolean).join("\n\n");
   const noteTokens = note ? estimateTokens(note) + 2 : 0;
   let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;
   const kept: ChatMessage[] = [];
@@ -256,7 +269,7 @@ export function assembleContext(input: {
 
   return {
     messages: [{ role: "system", content: system }, ...kept],
-    rules,
+    rules: [rules, push].filter(Boolean).join(" "),
     debug: {
       system,
       sections,

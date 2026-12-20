@@ -2,7 +2,7 @@ import type { World } from "../shared/types.ts";
 import { type EntityMap, type NewEvent, applyChange, displayValue } from "../server/events.ts";
 import { runExtraction, sameFact } from "../server/extract.ts";
 import type { Provider } from "../server/providers/types.ts";
-import { SAMPLE_WORLD } from "../server/sample.ts";
+import { BENCH_WORLD as SAMPLE_WORLD } from "./world.ts";
 import { seedChanges } from "../server/seed.ts";
 import { DEFAULT_WORLD_SETTINGS } from "../server/store.ts";
 import { getTemplate } from "../server/templates.ts";

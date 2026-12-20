@@ -278,6 +278,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 />
                 <span>End a reply where the narrator starts a paragraph with the player character's name</span>
               </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={worldSettings.nudge}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, nudge: e.target.checked })}
+                />
+                <span>Ask the narrator to let something give when you have asked three questions in a row</span>
+              </label>
               <div className="editor-actions">
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={saveWorld}>
                   Save world settings

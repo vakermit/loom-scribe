@@ -41,7 +41,7 @@ The system prompt has three parts.
 3. The characters present.
 4. The items in the scene, with who holds each.
 5. Active plot threads.
-6. Foreshadowed threads, with an instruction to hint and not resolve.
+6. Foreshadowed threads, with an instruction to give a sign or a hint and not yet the whole of it.
 7. Anything else the last few messages mention by name, and lore entries whose keywords appear.
 
 Each entry has a full form and, for most, a short form. When the budget cannot hold everything, every entry gets its short form first and the remainder buys full forms in the order above. What did not fit is marked *dropped* in the Debug tab.
@@ -49,6 +49,14 @@ Each entry has a full form and, for most, a short form. When the budget cannot h
 **How to write.** The world's narration style, then the player rule: the other characters answer what the player's character said and did, and the narrator never writes what the player's character says, thinks or does, and stop at the player's turn.
 
 After the system prompt comes as much recent chat as fits. The narration rules are also added in brackets to the newest player message as it is sent, because a small model weighs what it read last far above the system prompt. That note is not stored in the chat.
+
+**When a scene goes in circles.** A small model asked to keep a secret keeps it forever: pressed five times about the dark lamp, the sample's keeper admitted nothing in any of four test sessions. Three things work against that. With all three, on the same 12B model, she gave ground in about five of six sessions; with the first two alone, in about half. The counts are small and were judged by reading the sessions, so take them as a direction and not a rate:
+
+- A character's **Secrets** are shown with a note that they are denied or dodged at first and then given up one piece at a time, in the order written, each time the character is pressed again or caught in a lie. So write a secret as a short list, least damaging piece first.
+- A character's **Wants** says what they are after and what pulls against it. A character who only hides has no reason to speak.
+- When each of your last three messages asked a question, the turn carries a one-off request to let something give. The request is never sent twice within three replies, and the Debug tab shows when it was sent. It follows your pressing and not the story: telling a stalled scene from a moving one by the record was tried first and failed, because the reader notes something on nearly every reply.
+
+These notes are worded without present-tense verbs on purpose. The narrator tends to write in the tense it is addressed in, and a rule phrased as "a reply never leaves things where it found them" pulled a past-tense story into the present tense in 15 of 20 test replies.
 
 ### 2. Narration and tidying
 

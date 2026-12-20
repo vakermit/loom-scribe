@@ -6,7 +6,7 @@ import { buildExtractionRequest, resolveExtraction } from "../src/server/extract
 import { SAMPLE_WORLD } from "../src/server/sample.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { estimateTokens } from "../src/server/util.ts";
-import { change, testApp } from "./helpers.ts";
+import { change, sampleApp, testApp } from "./helpers.ts";
 
 const template = getTemplate("full-rpg");
 type Turn = { role: "user" | "assistant"; content: string };
@@ -426,5 +426,79 @@ describe("what is not news", () => {
       change({ op: "add", entity: "The dark night", field: "developments", value: "Mara admits she put the lamp out herself.", evidence: "she had put the lamp out herself" }),
     ]);
     expect(r.events).toHaveLength(1);
+  });
+});
+
+describe("a player who keeps asking", () => {
+  const ask = "make something give";
+  type App = Awaited<ReturnType<typeof sampleApp>>;
+  const lastUser = (t: App, call: number) => t.provider.streamCalls[call]!.messages.at(-1)!.content;
+  const play = async (t: App, texts: string[]) => {
+    for (const [i, text] of texts.entries()) {
+      t.provider.narration.push(`Mara gave answer number ${t.provider.streamCalls.length + i + 1} and no more.`);
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text });
+    }
+  };
+  const q = (n: number) => Array.from({ length: n }, (_, i) => `"Why was the lamp dark, Miss Venn?" I ask, for time number ${i + 1}.`);
+
+  test("the third question in a row asks for something to give, and the request is not repeated at once", async () => {
+    const t = await sampleApp();
+    await play(t, q(7));
+    expect([0, 1, 2, 3, 4, 5, 6].map((i) => lastUser(t, i).includes(ask))).toEqual([false, false, true, false, false, false, true]);
+    expect(lastUser(t, 2)).toContain("[Three questions in a row from Tom Arden. In this reply, make something give:");
+    expect(lastUser(t, 2)).toContain("Keep to the past tense.");
+
+    const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.debug.nudged === true)).toEqual([false, false, true, false, false, false, true]);
+    // The request is sent to the model and never stored in the chat.
+    expect(messages.some((m: any) => m.content.includes(ask))).toBe(false);
+  });
+
+  test("a message that does something else breaks the run", async () => {
+    const t = await sampleApp();
+    await play(t, [...q(2), "I get up and try the lamp room door.", ...q(2)]);
+    expect([0, 1, 2, 3, 4].some((i) => lastUser(t, i).includes(ask))).toBe(false);
+    await play(t, q(1));
+    expect(lastUser(t, 5)).toContain(ask);
+  });
+
+  test("nothing is asked when the world turns it off, and it does not need the record to be kept", async () => {
+    const off = await sampleApp();
+    await off.json("PATCH", `/api/worlds/${off.worldId}`, { settings: { nudge: false } });
+    await play(off, q(3));
+    expect(lastUser(off, 2)).not.toContain(ask);
+
+    const unread = await sampleApp();
+    await unread.json("PATCH", `/api/worlds/${unread.worldId}`, { settings: { extraction: "off" } });
+    await play(unread, q(3));
+    expect(lastUser(unread, 2)).toContain(ask);
+  });
+
+  test("the request is cleaned out of a reply that copies it", () => {
+    const { world, entities } = sampleWorld();
+    const ctx = assembleContext({ world, template, entities, history: [{ role: "user", content: "I wait." }], corrections: [], nudge: true });
+    const echoed = `[Three questions in a row from Tom Arden. In this reply, make something give: have a character let go of part of what they were hiding.]\n\nMara put the mug down.`;
+    expect(stripEcho(echoed, ctx.rules)).toBe("Mara put the mug down.");
+  });
+
+  test("secrets are shown as something to give up in order, and wants is part of a character", async () => {
+    const t = await sampleApp();
+    await play(t, ["I wait."]);
+    const system = t.provider.streamCalls[0]!.messages[0]!.content;
+    expect(system).toContain("given up one piece at a time, in the order written here");
+    expect(system).toContain("wants: to get Arden off the rock");
+    // The notes to the narrator carry no present-tense verbs, which it would copy into the story.
+    expect(system).not.toMatch(/they (do not|deny|dodge|give|let go)/);
+  });
+});
+
+describe("what the reader is shown of a secret", () => {
+  test("the reader keeps its own plain note, and is not told how the narrator should play the secret", () => {
+    const { world, entities } = sampleWorld();
+    const sent = buildExtractionRequest({ model: "m", world, template, entities, userText: "I ask about Tuesday.", replyText: "Mara said nothing." })
+      .request.messages.map((m) => m.content)
+      .join("\n");
+    expect(sent).toContain("secrets (hidden: they do not say this aloud or admit it unless the story forces it out of them)");
+    expect(sent).not.toContain("given up one piece at a time");
   });
 });

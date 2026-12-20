@@ -1,12 +1,12 @@
 import type { SeedSpec } from "./seed.ts";
 
-/** A small invented world for trying the app and for the extraction benchmark. */
+/** A small invented world for trying the app. The benchmark keeps its own frozen copy in src/bench/world.ts. */
 export const SAMPLE_WORLD = {
   name: "Greywick Light",
   templateId: "full-rpg",
   player: "Tom Arden",
   premise:
-    "Greywick Light is a lighthouse on a tidal rock, cut off from the mainland for six hours either side of high water. Tom Arden, a surveyor for the harbour board, has rowed out to find out why the lamp was dark for one night last week. The tone is a slow, damp mystery: nobody is in a hurry to tell him the truth.",
+    "Greywick Light is a lighthouse on a tidal rock, cut off from the mainland for six hours either side of high water. Tom Arden, a surveyor for the harbour board, has rowed out to find out why the lamp was dark for one night last week. The tone is a damp, uneasy mystery. People on the rock keep things back, but the truth comes out a piece at a time when Tom presses or catches someone out.",
   /** The first passage of the story. It also shows the model the person and tense to keep writing in. */
   opening:
     "The tide had turned by the time Tom Arden hauled his boat onto the landing stage, and the climb up the rock left him with wet cuffs and a grazed palm. The kitchen at the foot of Greywick Light was warm, and smelled of coal smoke and stewed tea.\n\n" +
@@ -52,16 +52,22 @@ export const SAMPLE_WORLD = {
       type: "character",
       name: "Mara Venn",
       data: {
-        description: "Keeper of Greywick Light for nineteen years. She answers questions with other questions.",
+        description: "Keeper of Greywick Light for nineteen years. Proud, sparing with words, and a poor liar.",
         appearance: { hair: "white, in a single long braid", eyes: "grey", build: "tall and spare", marks: "burn scar across the back of her left hand" },
         outfit: "a man's wool jersey and sea boots",
         personality: ["guarded", "dry", "proud of the light"],
         speech: "Short sentences, no wasted words. Calls everyone by their surname.",
         mood: "wary",
+        wants: "to get Arden off the rock before he learned about the boat; tired, all the same, of carrying it alone",
         status: "alive",
         location: "Keeper's Kitchen",
         relationships: { "Tom Arden": "sees him as a board man sent to find fault" },
-        secrets: ["She let the lamp go dark on purpose to warn off a boat."],
+        // In the order she would let them go: a secret is given up one piece at a time.
+        secrets: [
+          "The lamp did not fail on Tuesday. She put it out herself and sat in the dark beside it until dawn.",
+          "She did it to keep a boat off the rock: Ilse Brandt's brother Jory, running brandy in without lights, with revenue men waiting for him at the landing stage.",
+          "She tore Tuesday's page out of the log and burned it in the range.",
+        ],
       },
     },
     {
@@ -73,9 +79,11 @@ export const SAMPLE_WORLD = {
         personality: ["cheerful", "talkative", "sharper than she lets on"],
         speech: "Runs her sentences together and laughs at her own remarks.",
         mood: "cheerful",
+        wants: "to keep her brother's name out of it, without leaving Mara to take the blame alone",
         status: "alive",
         location: "Landing Stage",
         relationships: { "Mara Venn": "fond of her, and protective" },
+        secrets: ["The boat on Tuesday night was her brother Jory's. She knows what Mara did for him and has told no one."],
       },
     },
     {

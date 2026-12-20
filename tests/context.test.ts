@@ -32,7 +32,7 @@ describe("context assembly", () => {
     expect(system).toContain("relationships: Tom Arden: sees him as a board man");
     expect(system).toContain("- Brass Key (item): description: A heavy brass key to the lamp room door.; held by: Mara Venn");
     expect(system).toContain("### The dark night (plot thread)");
-    expect(system).toContain("Foreshadow lightly");
+    expect(system).toContain("Foreshadow these: a sign or a hint in passing");
     expect(section("Present: Mara Venn")!.included).toBe("full");
   });
 
