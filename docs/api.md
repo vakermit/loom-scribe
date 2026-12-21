@@ -2,7 +2,9 @@
 
 The web UI talks to the server over a small JSON API. You can use the same API from scripts, and other chat frontends can use the OpenAI-compatible endpoint.
 
-All addresses are on `http://localhost:4747` unless you changed the port. The server answers on localhost only and refuses requests that come from another site's pages. There is no authentication, because nothing outside your machine can reach it.
+All addresses are on `http://localhost:4747` unless you changed the port. The server answers on localhost only and refuses requests that come from another site's pages. There is no authentication there, because nothing outside your machine can reach it.
+
+With [remote access](remote.md) on, the same API is also on the remote port (4748 unless changed), and there every route under `/api` and `/v1` needs the key from the link: as the cookie a signed-in browser sends, or as `Authorization: Bearer <key>`. Without it the answer is 401 with `{ error, signIn: true }`. The routes under `/api/remote` answer only on this machine, except `/api/remote/pair`.
 
 Errors come back with an HTTP status and a JSON body of the form `{ "error": "what went wrong" }`. The API is at version 0.1 and may change.
 
@@ -206,3 +208,15 @@ A branched world has an `origin`: `{ worldId, worldName, from, messages, at }`, 
 | `POST /api/backups` | | Makes a copy now and returns the same list. There is no route to restore one: that is `loom-scribe restore`, with the app stopped. |
 
 The API key is write-only: it can be set, and it is never returned.
+
+## Remote access
+
+All but the last answer only on this machine's own port.
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `GET /api/remote` | | `{ enabled, port, listening, available, error?, addresses, customBase, base, url, devices }`. `url` is the sign-in link, present while remote access is on. `devices` are the addresses seen signed in since the app started. |
+| `PUT /api/remote` | Any of `enabled` (true or false), `port` (1024 to 65535, or 0 for the app's port plus one), `base` (an http or https address to put in the link, or empty for the first one found) | The same view |
+| `POST /api/remote/token` | | A new key, so a new link; every device is signed out. The same view. |
+| `GET /api/remote/qr` | | The link's QR code as SVG. 404 while remote access is off. |
+| `POST /api/remote/pair` | `{ token }` | On the remote port only: signs the device in, setting the cookie. 401 for a wrong key, 429 after twenty wrong keys from one address in a quarter of an hour. |

@@ -181,6 +181,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
           {notice && <p className="notice-inline">{notice}</p>}
 
           <section>
+            <h3>Remote access</h3>
+            <p className="field-hint">
+              Play from your phone or another computer over your network, signed in by a link or a QR code.{" "}
+              <a href="/admin">Remote access…</a>
+            </p>
+          </section>
+
+          <section>
             <h3>Appearance</h3>
             <label className="field">
               <span className="field-label">Light or dark</span>

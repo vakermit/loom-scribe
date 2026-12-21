@@ -40,6 +40,7 @@ To do it by hand instead: `bun install`, `bun run build`, and then `bun src/cli.
 | `loom-scribe doctor` | Checks Bun, the build, the data folder, the port, LM Studio, the models on disk, and whether the chosen model is loaded with enough context for your worlds. Each problem comes with what to do about it. Exits non-zero when something has to be fixed. |
 | `loom-scribe setup` | The installer's last step by itself: offers a model download when there is none, and a choice of narrator when none is chosen. |
 | `loom-scribe serve` | Runs the app in the terminal until you press Ctrl+C. Nothing is started or stopped for you. |
+| `loom-scribe admin` | Remote access, for playing from your phone: says whether it is on and shows the link and its QR code. `admin on`, `admin off`, and `admin new` for a new link. See [Remote access](remote.md). |
 
 `start.cmd` and `stop.cmd` (Windows, double-click) and `start.sh` and `stop.sh` do the same as `loom-scribe open` and `loom-scribe stop` without the command being installed.
 

@@ -56,6 +56,7 @@ For development, `bun run dev` runs the API server and the Vite dev server toget
 | [Getting started](docs/getting-started.md) | Installing, connecting a model server, your first world, where your data lives |
 | [Worlds](docs/worlds.md) | Templates and fields, editing the record, review and undo, checkpoints, backups, character cards |
 | [Settings](docs/settings.md) | Every connection and world setting, with defaults |
+| [Remote access](docs/remote.md) | Playing from your phone or another computer, signed in by a link or QR code |
 | [How it works](docs/how-it-works.md) | What happens in a turn: context, reading the reply, contradictions, the summary |
 | [API and proxy](docs/api.md) | The HTTP API, the turn event stream, and the OpenAI-compatible endpoint for other frontends |
 | [Development](docs/development.md) | Code layout, tests, adding a model server or a template |

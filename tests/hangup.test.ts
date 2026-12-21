@@ -51,7 +51,7 @@ function stack(words: number) {
     },
   });
   const app = createApp({ db: openDb(":memory:"), provider: createProvider("openai-compatible", { baseUrl: `http://127.0.0.1:${model.port}/v1`, apiKey: "" }) });
-  const loom = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: app });
+  const loom = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (req) => app(req) });
   servers.push(model, loom);
   const base = `http://127.0.0.1:${loom.port}`;
   const json = async (method: string, path: string, body?: unknown) =>

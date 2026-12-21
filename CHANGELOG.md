@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Added
+
+- **Remote access** for one player: a phone or another computer plays here over your network, signed in by a link instead of an account. Turn it on, and see the link and its QR code, at `localhost:4747/admin` or with `loom-scribe admin` (which draws the code in the terminal). It listens on its own port; this computer's page is unchanged. `loom-scribe admin new` makes a new link and signs every device out. Only this computer can manage it. See docs/remote.md, and SECURITY.md for what it exposes.
+
 ## 0.4.0 (2026-12-21)
 
 ### Added

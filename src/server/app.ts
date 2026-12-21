@@ -51,6 +51,7 @@ import { setCustomTypes,
 } from "./store.ts";
 import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
+import { baseOf, cleanBase, createRemoteGuard, getRemote, lanAddresses, newToken, pairUrl, qrSvg, remotePort, setRemote, type RemoteConfig } from "./remote.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
 export const VERSION = "0.4.0";
@@ -68,6 +69,26 @@ export interface AppOptions {
   provider?: Provider;
   /** The folder the database file is in. With it the app keeps daily copies under `backups`; without it (tests) none are made. */
   dataDir?: string;
+  /** Opens and closes the second, network-wide listener for remote access. Without it remote access cannot be turned on. */
+  remote?: RemoteListener;
+  /** The port this machine's own listener is on. The remote one defaults to the next. */
+  localPort?: number;
+}
+
+/** The second listener, for remote devices: every network interface, its own port. */
+export interface RemoteListener {
+  /** Listens on this port, or says why it could not. */
+  start(port: number): string | undefined;
+  stop(): void;
+  /** The port it is listening on, if it is. */
+  listening(): number | undefined;
+}
+
+/** Where a request came in. Requests on this machine's own listener are the default. */
+export interface RequestFrom {
+  remote?: boolean;
+  /** The other end's address, for a remote request. */
+  ip?: string;
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -128,8 +149,36 @@ function sse(req: Request, run: (signal: AbortSignal) => AsyncGenerator<TurnEven
 
 const optionalName = (v: unknown) => (typeof v === "string" ? v : undefined);
 
-export function createApp(options: AppOptions): (req: Request) => Promise<Response> {
+export function createApp(options: AppOptions): (req: Request, from?: RequestFrom) => Promise<Response> {
   const { db } = options;
+  const guard = createRemoteGuard(db);
+  const localPort = options.localPort ?? 4747;
+  let remoteError: string | undefined;
+  // Remote access stays as it was left: on at the last start, on again now.
+  const openRemote = () => {
+    const config = getRemote(db);
+    if (!options.remote) return;
+    options.remote.stop();
+    remoteError = config.enabled && config.token ? options.remote.start(remotePort(config, localPort)) : undefined;
+  };
+  openRemote();
+  const remoteView = () => {
+    const config = getRemote(db);
+    const addresses = lanAddresses();
+    const base = baseOf(config, localPort, addresses);
+    return {
+      enabled: config.enabled,
+      port: remotePort(config, localPort),
+      listening: options.remote?.listening() !== undefined,
+      available: options.remote !== undefined,
+      error: remoteError,
+      addresses: addresses.map((a) => ({ ...a, base: `http://${a.address}:${remotePort(config, localPort)}` })),
+      customBase: config.base,
+      base: base ?? null,
+      url: config.enabled && config.token && base ? pairUrl(base, config.token) : null,
+      devices: guard.devices(),
+    };
+  };
   const staticDir = options.staticDir && existsSync(options.staticDir) ? resolve(options.staticDir) : undefined;
   const { dataDir } = options;
   // What has waited in the bin past its time goes when the app starts, and hourly below.
@@ -191,6 +240,56 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     // The process id lets `loom-scribe stop` be sure that what answers on the port is the server it started.
     ["GET", /^\/api\/health$/, () => ({ ok: true, version: VERSION, pid: process.pid })],
     ["GET", /^\/api\/settings$/, () => settings(getProviderConfig(db))],
+    // Remote access. These answer only on this machine: a remote device is turned away before it gets here.
+    ["GET", /^\/api\/remote$/, () => remoteView()],
+    [
+      "PUT",
+      /^\/api\/remote$/,
+      async ({ body }) => {
+        const b = await body();
+        const patch: Partial<RemoteConfig> = {};
+        if (b.port !== undefined) {
+          const port = Number(b.port);
+          if (!Number.isInteger(port) || (port !== 0 && (port < 1024 || port > 65535))) throw new HttpError(400, "The port must be a whole number from 1024 to 65535");
+          if (port === localPort) throw new HttpError(400, `Port ${localPort} is this computer's own; choose another for remote access`);
+          patch.port = port;
+        }
+        if (typeof b.base === "string") patch.base = cleanBase(b.base);
+        // An address of this machine's chosen from the list follows the port when it changes.
+        if (patch.port !== undefined && patch.base === undefined) {
+          const base = getRemote(db).base;
+          const host = base ? new URL(base).hostname : "";
+          if (base.startsWith("http://") && lanAddresses().some((a) => a.address === host)) patch.base = `http://${host}:${patch.port || localPort + 1}`;
+        }
+        if (typeof b.enabled === "boolean") {
+          if (b.enabled && !options.remote) throw new HttpError(400, "Remote access needs the app started with loom-scribe start or serve");
+          patch.enabled = b.enabled;
+          if (b.enabled && !getRemote(db).token) patch.token = newToken();
+        }
+        setRemote(db, patch);
+        if (patch.enabled !== undefined || patch.port !== undefined) openRemote();
+        return remoteView();
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/remote\/token$/,
+      () => {
+        // A new link, and every device signed in with the old one is out.
+        setRemote(db, { token: newToken() });
+        guard.forget();
+        return remoteView();
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/remote\/qr$/,
+      () => {
+        const url = remoteView().url;
+        if (!url) throw new HttpError(404, "Remote access is off");
+        return new Response(qrSvg(url), { headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } });
+      },
+    ],
     [
       "PUT",
       /^\/api\/settings$/,
@@ -723,10 +822,13 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     return new Response(Bun.file(join(staticDir, "index.html")));
   }
 
-  return async (req) => {
+  return async (req, from = {}) => {
     const url = new URL(req.url);
     try {
-      assertLocal(req);
+      if (from.remote) {
+        const answer = await guard.check(req, url, from.ip ?? "unknown");
+        if (answer) return answer;
+      } else assertLocal(req);
       const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
       if (!isApi) return await serveStatic(url.pathname);
       for (const [method, pattern, handler] of routes) {

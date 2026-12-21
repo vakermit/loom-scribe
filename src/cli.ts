@@ -23,10 +23,11 @@ import {
 } from "./launcher.ts";
 import { embedded } from "./embedded.ts";
 import { backupDir, listBackups, makeBackup, restoreBackup } from "./server/backup.ts";
-import { VERSION, createApp } from "./server/app.ts";
+import { VERSION, createApp, type RemoteListener } from "./server/app.ts";
 import { openDb } from "./server/db.ts";
 import { createProvider } from "./server/providers/index.ts";
 import { getProviderConfig, listWorlds, setProviderConfig } from "./server/store.ts";
+import { qrTerminal } from "./server/remote.ts";
 
 // Run from source, everything is found beside this file. As a single-file program the UI is inside it, and the
 // folder that matters is the one the program file sits in.
@@ -55,6 +56,7 @@ Usage:
   loom-scribe doctor [--port 4747] [--data <dir>]
   loom-scribe setup  [--data <dir>] [--yes]
   loom-scribe serve  [--port 4747] [--data <dir>]
+  loom-scribe admin  [on | off | new] [--address <ip or https address>] [--remote-port <port>] [--data <dir>]
   loom-scribe backup [--data <dir>]
   loom-scribe restore <backup file> [--data <dir>]
   loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--time] [--clock] [--data <dir>]
@@ -72,6 +74,10 @@ setup   Walk through what doctor found: offer to download a model if there is no
         choose the one that narrates. Asks before each step; --yes skips the questions and
         changes nothing that needs an answer.
 serve   Run the app in this terminal until you press Ctrl+C.
+admin   Remote access for one player: a phone or another computer plays here over the network,
+        signed in by a link. Shows whether it is on, and when it is, the link and its QR code.
+        on and off turn it on and off; new makes a new link and signs every device out. The same
+        is at http://localhost:4747/admin on this computer. Starts the app first if need be.
 backup  Copy the whole database into the data folder's backups folder now, and list the copies
         kept there. The app also makes one a day by itself and keeps the newest seven.
 restore Put a backup in place of the database. Stop the app first. What was there is kept as a
@@ -295,6 +301,80 @@ async function setup(): Promise<boolean> {
   return doctor();
 }
 
+interface RemoteView {
+  enabled: boolean;
+  port: number;
+  listening: boolean;
+  error?: string;
+  addresses: { address: string; kind: string; base: string }[];
+  base: string | null;
+  url: string | null;
+  devices: { ip: string; lastSeen: string }[];
+}
+
+async function admin(): Promise<boolean> {
+  const action = rest[0] && !rest[0].startsWith("--") ? rest[0] : "";
+  if (action && !["on", "off", "new"].includes(action)) {
+    console.log("loom-scribe admin takes on, off or new, or nothing to show how things stand.");
+    return false;
+  }
+  const port = await start();
+  const call = async (method: string, path: string, body?: unknown): Promise<RemoteView> => {
+    const res = await fetch(`http://localhost:${port}${path}`, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = (await res.json()) as RemoteView & { error?: string };
+    if (!res.ok) throw new Error(json.error ?? `The app answered ${res.status}`);
+    return json;
+  };
+  let view: RemoteView;
+  try {
+    const patch: Record<string, unknown> = {};
+    if (action === "on") patch.enabled = true;
+    if (action === "off") patch.enabled = false;
+    if (flag("remote-port")) patch.port = Number(flag("remote-port"));
+    const address = flag("address");
+    if (address !== undefined) {
+      // A bare address is one of this machine's, on the remote port; "auto" goes back to the first one found.
+      const remotePort = Number(flag("remote-port") ?? 0) || (await call("GET", "/api/remote")).port;
+      patch.base = address === "auto" ? "" : /^[\d.]+$/.test(address) ? `http://${address}:${remotePort}` : address;
+    }
+    view = Object.keys(patch).length ? await call("PUT", "/api/remote", patch) : await call("GET", "/api/remote");
+    if (action === "new") view = await call("POST", "/api/remote/token");
+  } catch (err) {
+    console.log(`Nothing was changed: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+  console.log("");
+  if (!view.enabled) {
+    console.log("Remote access is off. Turn it on with: loom-scribe admin on");
+    console.log(`Or open http://localhost:${port}/admin on this computer.`);
+    return true;
+  }
+  if (!view.listening) {
+    console.log(`Remote access is on, but not listening: ${view.error ?? "the reason is not known"}`);
+    console.log("Choose another port with: loom-scribe admin on --remote-port <port>");
+    return false;
+  }
+  if (!view.url) {
+    console.log(`Remote access is on, on port ${view.port}, but this computer has no network address another device could use.`);
+    console.log("Give one with --address, such as a tunnel's https address.");
+    return false;
+  }
+  console.log(`Remote access is on, on port ${view.port}. Open this link on your phone or other computer, or scan the code:\n`);
+  console.log(`  ${view.url}\n`);
+  if (process.stdout.isTTY && !process.env.NO_COLOR) console.log(`${qrTerminal(view.url)}\n`);
+  const others = view.addresses.filter((a) => a.base !== view.base);
+  if (others.length) console.log(`Other addresses this computer has: ${others.map((a) => `${a.address} (${a.kind})`).join(", ")}. Use one with --address.`);
+  if (view.devices.length) console.log(`Seen since the app started: ${view.devices.map((d) => `${d.ip} at ${d.lastSeen.slice(11, 16)} UTC`).join(", ")}.`);
+  console.log("Anyone with this link can read and change every story here. On your own Wi-Fi it travels unencrypted;");
+  console.log("away from home, use Tailscale or similar rather than opening a port on your router.");
+  console.log("loom-scribe admin new makes a new link and signs every device out. loom-scribe admin off turns it off.");
+  return true;
+}
+
 // Asking for help never starts, stops or opens anything, whichever command it follows.
 if (rest.includes("--help") || rest.includes("-h")) {
   console.log(HELP);
@@ -303,13 +383,38 @@ if (rest.includes("--help") || rest.includes("-h")) {
 
 if (command === "serve") {
   const port = wantedPort();
-  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir });
+  // The second listener, for remote devices, is opened and closed by the app as remote access is turned on and off.
+  let remoteServer: ReturnType<typeof Bun.serve> | undefined;
+  const remote: RemoteListener = {
+    start(remotePort) {
+      try {
+        remoteServer = Bun.serve({
+          hostname: "0.0.0.0",
+          port: remotePort,
+          idleTimeout: 255,
+          fetch: (req, server) => app(req, { remote: true, ip: server.requestIP(req)?.address }),
+        });
+        return undefined;
+      } catch (err) {
+        return `Could not listen on port ${remotePort} for remote access: ${err instanceof Error ? err.message : String(err)}`;
+      }
+    },
+    stop() {
+      remoteServer?.stop();
+      remoteServer = undefined;
+    },
+    listening: () => remoteServer?.port,
+  };
+  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir, remote, localPort: port });
   // A fault in one request must not end the session: say what happened and keep serving.
   process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   // Bound to loopback on purpose: stories stay on this machine.
-  Bun.serve({ hostname: "127.0.0.1", port, idleTimeout: 255, fetch: app });
+  Bun.serve({ hostname: "127.0.0.1", port, idleTimeout: 255, fetch: (req) => app(req) });
   console.log(`Loom Scribe ${VERSION} is running at http://localhost:${port}`);
+  const remotePort = remote.listening();
+  // The link itself is never printed here: this output goes to the log file. `loom-scribe admin` shows it.
+  if (remotePort) console.log(`Remote access is on, on port ${remotePort}. loom-scribe admin shows the link.`);
   console.log(`Data: ${dataDir}`);
 } else if (command === "start") {
   await start();
@@ -356,6 +461,8 @@ if (command === "serve") {
   }
 } else if (command === "setup") {
   process.exit((await setup()) ? 0 : 1);
+} else if (command === "admin" || command === "/admin") {
+  process.exit((await admin()) ? 0 : 1);
 } else if (command === "doctor") {
   process.exit((await doctor()) ? 0 : 1);
 } else if (command === "bench") {

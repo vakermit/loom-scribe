@@ -92,11 +92,15 @@ export interface Gap {
 
 export type EventAction = "undo" | "redo" | "accept" | "reject";
 
+/** Sent when a remote device turns out not to be signed in, so that the page can say how to sign in. */
+export const SIGN_IN_EVENT = "loom:sign-in";
+
 async function failure(res: Response): Promise<Error> {
   let message = `Request failed (${res.status})`;
   try {
-    const body = (await res.json()) as { error?: string };
+    const body = (await res.json()) as { error?: string; signIn?: boolean };
     if (body.error) message = body.error;
+    if (res.status === 401 && body.signIn) window.dispatchEvent(new Event(SIGN_IN_EVENT));
   } catch {
     // The body was not JSON; the status line is all there is to report.
   }
@@ -147,7 +151,26 @@ async function stream(path: string, body: unknown, onEvent: (event: TurnEvent) =
   }
 }
 
+export interface RemoteView {
+  enabled: boolean;
+  port: number;
+  listening: boolean;
+  /** False when the app was started some way that cannot open a second listener. */
+  available: boolean;
+  error?: string;
+  addresses: { address: string; kind: string; base: string }[];
+  customBase: string;
+  base: string | null;
+  url: string | null;
+  devices: { ip: string; lastSeen: string }[];
+}
+
 export const api = {
+  remote: () => request<RemoteView>("GET", "/api/remote"),
+  saveRemote: (patch: { enabled?: boolean; port?: number; base?: string }) => request<RemoteView>("PUT", "/api/remote", patch),
+  newRemoteLink: () => request<RemoteView>("POST", "/api/remote/token"),
+  remoteQrUrl: (n: number) => `/api/remote/qr?n=${n}`,
+  pair: (token: string) => request<{ ok: true }>("POST", "/api/remote/pair", { token }),
   settings: () => request<SettingsView>("GET", "/api/settings"),
   saveSettings: (patch: SettingsPatch) => request<SettingsView>("PUT", "/api/settings", patch),
   models: async () => (await request<{ models: ModelInfo[] }>("GET", "/api/models")).models,

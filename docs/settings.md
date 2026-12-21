@@ -2,6 +2,10 @@
 
 Settings has a line for how the page looks, and then two halves. **Model server** applies to the whole app. **This world** applies to the world you have open.
 
+## Remote access
+
+**Remote access…** opens the page that lets your phone or another computer play here, signed in by a link or a QR code. See [Remote access](remote.md).
+
 ## Appearance
 
 **Light or dark** switches the page between its dark look, a light one for daylight, and **Follow this device**, which takes whichever your system is set to and changes with it. Dark is the default. The choice applies at once, is kept in this browser only, and is not part of any world or export.
