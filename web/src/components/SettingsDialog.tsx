@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BackupInfo, ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
 import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
+import { type Theme, setTheme, storedTheme } from "../theme.ts";
 
 interface Props {
   settings: SettingsView;
@@ -33,6 +34,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [models, setModels] = useState<ModelInfo[] | null>(null);
   const [modelError, setModelError] = useState("");
   const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(view?.world.settings ?? null);
+  const [theme, setThemeChoice] = useState<Theme>(storedTheme);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -177,6 +179,26 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
         <div className="dialog-body">
           {error && <p className="banner-inline">{error}</p>}
           {notice && <p className="notice-inline">{notice}</p>}
+
+          <section>
+            <h3>Appearance</h3>
+            <label className="field">
+              <span className="field-label">Light or dark</span>
+              <select
+                value={theme}
+                onChange={(e) => {
+                  const next = e.target.value as Theme;
+                  setThemeChoice(next);
+                  setTheme(next);
+                }}
+              >
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+                <option value="system">Follow this device</option>
+              </select>
+              <span className="field-hint">Changes at once and is remembered in this browser only.</span>
+            </label>
+          </section>
 
           <section>
             <h3>Model server</h3>

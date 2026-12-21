@@ -1,6 +1,12 @@
 # Settings
 
-Settings has two halves. **Model server** applies to the whole app. **This world** applies to the world you have open.
+Settings has a line for how the page looks, and then two halves. **Model server** applies to the whole app. **This world** applies to the world you have open.
+
+## Appearance
+
+**Light or dark** switches the page between its dark look, a light one for daylight, and **Follow this device**, which takes whichever your system is set to and changes with it. Dark is the default. The choice applies at once, is kept in this browser only, and is not part of any world or export.
+
+On a phone or a narrow window the page is one column: the story, with **Record** in the top bar to switch to the record and **Story** to come back.
 
 ## Model server
 

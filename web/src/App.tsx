@@ -496,7 +496,7 @@ export function App() {
           <svg viewBox="0 0 32 32" width="18" height="18" aria-hidden="true">
             <path d="M21 4a12 12 0 1 0 7 21A10 10 0 0 1 21 4z" fill="currentColor" />
           </svg>
-          Loom Scribe
+          <span className="brand-name">Loom Scribe</span>
         </span>
 
         <label className="pick">
