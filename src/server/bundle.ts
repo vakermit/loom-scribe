@@ -1,7 +1,7 @@
 import type { World, WorldBundle } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents, rebuild } from "./events.ts";
-import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, updateWorld } from "./store.ts";
+import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, setNotes, updateWorld } from "./store.ts";
 import { cleanCustomTypes, getTemplate, templateOf } from "./templates.ts";
 import { exportPortraits, importPortraits } from "./portraits.ts";
 import { HttpError, newId } from "./util.ts";
@@ -42,6 +42,7 @@ function writeContents(db: DB, worldId: string, bundle: WorldBundle, idFor: (old
       (s.summaryThrough && messageIds.get(s.summaryThrough)) ?? null,
       s.createdAt,
     );
+    if (typeof s.notes === "string" && s.notes) setNotes(db, sessionIds.get(s.id)!, s.notes);
   }
   for (const m of bundle.messages ?? []) {
     const sessionId = sessionIds.get(m.sessionId);

@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   corrections TEXT NOT NULL DEFAULT '[]',
   summary TEXT NOT NULL DEFAULT '',
   summary_through TEXT,
+  notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS messages (
@@ -120,5 +121,6 @@ export function openDb(path: string): DB {
   ensureColumn(db, "messages", "versions", "TEXT");
   ensureColumn(db, "worlds", "origin", "TEXT");
   ensureColumn(db, "worlds", "deleted_at", "TEXT");
+  ensureColumn(db, "sessions", "notes", "TEXT NOT NULL DEFAULT ''");
   return db;
 }

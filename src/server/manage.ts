@@ -2,7 +2,7 @@ import type { Session, SessionBundle, World, WorldOverview } from "../shared/typ
 import { saveCheckpoint } from "./checkpoints.ts";
 import type { DB } from "./db.ts";
 import { loadEntities, rebuild } from "./events.ts";
-import { addMessage, createSession, getSession, getWorld, listMessages, listSessions, listWorlds, updateWorld } from "./store.ts";
+import { addMessage, createSession, getSession, getWorld, listMessages, listSessions, listWorlds, setNotes, updateWorld } from "./store.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, clip, newId, now } from "./util.ts";
 
@@ -99,7 +99,7 @@ export function exportSession(db: DB, sessionId: string): SessionBundle {
     format: "loom-scribe-session",
     version: 1,
     world: { name: world.name, templateId: world.templateId },
-    session: { title: session.title, summary: session.summary, summaryThrough: session.summaryThrough, createdAt: session.createdAt },
+    session: { title: session.title, summary: session.summary, summaryThrough: session.summaryThrough, createdAt: session.createdAt, ...(session.notes ? { notes: session.notes } : {}) },
     messages: listMessages(db, sessionId).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt })),
   };
 }
@@ -163,6 +163,7 @@ export function importSession(db: DB, worldId: string, bundle: SessionBundle): S
       (bundle.session.summaryThrough && ids.get(bundle.session.summaryThrough)) ?? null,
       now(),
     );
+    if (typeof bundle.session.notes === "string" && bundle.session.notes) setNotes(db, id, bundle.session.notes);
     for (const m of bundle.messages) {
       db.query("INSERT INTO messages (id, session_id, role, content, debug, created_at) VALUES (?, ?, ?, ?, NULL, ?)").run(
         ids.get(m.id)!,

@@ -37,6 +37,7 @@ import { setCustomTypes,
   listSessions,
   listWorlds,
   renameSession,
+  setNotes,
   setProviderConfig,
   setSummary,
   updateWorld,
@@ -544,6 +545,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         const b = await body();
         getSession(db, p[0]!);
         if (typeof b.title === "string") renameSession(db, p[0]!, b.title);
+        if (typeof b.notes === "string") setNotes(db, p[0]!, b.notes);
         // Clearing the summary also forgets what it covered, so those messages are sent in full again.
         if (typeof b.summary === "string") setSummary(db, p[0]!, b.summary.trim(), b.summary.trim() ? undefined : null);
         return getSession(db, p[0]!);

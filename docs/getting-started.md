@@ -82,6 +82,7 @@ Last, open **Settings** and set the world's **Context length** to the context le
 - **Review**: changes waiting for your yes or no. A number on the tab shows how many.
 - **Log**: the changes made to this world, newest first, each with its status.
 - **Find**: searches this world's sessions, record and log at once.
+- **Notes**: your own notes on this session: who said what, what you suspect. They save as you type, travel with an exported session or world, and are never shown to the narrator or the reader.
 - **Saves**: checkpoints.
 - **Debug**: what was sent to the model for the selected turn and what the reader made of the reply. The **Debug on / Debug off** button in the header shows or hides it.
 

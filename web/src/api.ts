@@ -190,7 +190,7 @@ export const api = {
 
   createSession: (worldId: string, title?: string) => request<Session>("POST", `/api/worlds/${worldId}/sessions`, { title }),
   session: (id: string) => request<SessionView>("GET", `/api/sessions/${id}`),
-  patchSession: (id: string, patch: { summary?: string; title?: string }) => request<Session>("PATCH", `/api/sessions/${id}`, patch),
+  patchSession: (id: string, patch: { summary?: string; title?: string; notes?: string }) => request<Session>("PATCH", `/api/sessions/${id}`, patch),
   deleteLast: (id: string) => request<SessionView>("DELETE", `/api/sessions/${id}/last`),
   deleteSession: (id: string) => request<{ ok: boolean }>("DELETE", `/api/sessions/${id}`),
   resetSession: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/reset`, {}),

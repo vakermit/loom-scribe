@@ -10,10 +10,11 @@ import { CreateWorld } from "./components/CreateWorld.tsx";
 import { Manage } from "./components/Manage.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { FindPanel } from "./components/FindPanel.tsx";
+import { NotesPanel } from "./components/NotesPanel.tsx";
 import { CheckpointsPanel, DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
 import { WorldPanel } from "./components/WorldPanel.tsx";
 
-type Tab = "world" | "review" | "log" | "find" | "saves" | "debug";
+type Tab = "world" | "review" | "log" | "find" | "notes" | "saves" | "debug";
 type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
 
 const NEW = "__new";
@@ -390,6 +391,13 @@ export function App() {
     else setSessionId(next.sessions.at(-1)?.id ?? "");
   };
 
+  /** The player's own notes. A failed save is reported and the text stays in the box. */
+  const saveNotes = async (notes: string) => {
+    const session = await attempt(() => api.patchSession(sessionId, { notes }));
+    if (session) setView((v) => v && { ...v, sessions: v.sessions.map((s) => (s.id === session.id ? session : s)) });
+    return session !== undefined;
+  };
+
   const saveSummary = async (summary: string) => {
     const session = await attempt(() => api.patchSession(sessionId, { summary }));
     if (session) setView((v) => v && { ...v, sessions: v.sessions.map((s) => (s.id === session.id ? session : s)) });
@@ -473,6 +481,7 @@ export function App() {
     ["review", "Review"],
     ["log", "Log"],
     ["find", "Find"],
+    ["notes", "Notes"],
     ["saves", "Saves"],
   ];
   if (debugOn) tabs.push(["debug", "Debug"]);
@@ -642,6 +651,7 @@ export function App() {
           <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`tab-${tab}`}>
             {!view && <p className="muted pad">Loading</p>}
             {view && tab === "world" && <WorldPanel view={view} onPatch={patchWorld} onChanges={sendChanges} onImportCard={importCard} onWorld={applyView} onReview={() => setTab("review")} openEntry={openEntry} />}
+            {view && tab === "notes" && session && <NotesPanel key={session.id} notes={session.notes} onSave={saveNotes} />}
             {view && tab === "find" && (
               <FindPanel
                 worldId={view.world.id}

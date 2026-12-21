@@ -229,6 +229,7 @@ interface SessionRow {
   corrections: string;
   summary: string;
   summary_through: string | null;
+  notes: string;
   created_at: string;
 }
 
@@ -239,6 +240,7 @@ const toSession = (r: SessionRow): Session => ({
   corrections: JSON.parse(r.corrections),
   summary: r.summary,
   summaryThrough: r.summary_through,
+  notes: r.notes ?? "",
   createdAt: r.created_at,
 });
 
@@ -275,6 +277,14 @@ export function setCorrections(db: DB, sessionId: string, corrections: string[])
 export function setSummary(db: DB, sessionId: string, summary: string, through?: string | null): void {
   if (through === undefined) db.query("UPDATE sessions SET summary = ? WHERE id = ?").run(summary, sessionId);
   else db.query("UPDATE sessions SET summary = ?, summary_through = ? WHERE id = ?").run(summary, through, sessionId);
+}
+
+/** More than a player will write by hand, and small enough that a paste gone wrong cannot swell the database. */
+export const MAX_NOTES = 20_000;
+
+/** The player's own notes on a session. Kept beside the story and never sent to a model. */
+export function setNotes(db: DB, sessionId: string, notes: string): void {
+  db.query("UPDATE sessions SET notes = ? WHERE id = ?").run(notes.slice(0, MAX_NOTES), sessionId);
 }
 
 export function renameSession(db: DB, sessionId: string, title: string): void {

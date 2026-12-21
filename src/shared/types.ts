@@ -214,6 +214,8 @@ export interface Session {
   summary: string;
   /** Id of the last message the summary covers. */
   summaryThrough: string | null;
+  /** The player's own notes on this story. They are never shown to the narrator or to the reader. */
+  notes: string;
   createdAt: string;
 }
 
@@ -350,7 +352,7 @@ export interface SessionBundle {
   version: 1;
   /** Where it came from, for the reader's information only. */
   world: { name: string; templateId: string };
-  session: Pick<Session, "title" | "summary" | "summaryThrough" | "createdAt">;
+  session: Pick<Session, "title" | "summary" | "summaryThrough" | "createdAt"> & { notes?: string };
   messages: Pick<Message, "id" | "role" | "content" | "createdAt">[];
 }
 

@@ -105,7 +105,7 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | --- | --- | --- |
 | `POST /api/worlds/:id/sessions` | `{ title? }` (send `{}` for none) | The new session |
 | `GET /api/sessions/:id` | | `{ session, messages }`. Each message carries its changes and its debug record. |
-| `PATCH /api/sessions/:id` | `{ title? , summary? }` | The session. An empty `summary` clears it, and the messages it covered are sent in full again. |
+| `PATCH /api/sessions/:id` | `{ title?, summary?, notes? }` | The session. An empty `summary` clears it, and the messages it covered are sent in full again. `notes` is the player's own text, up to 20,000 characters, and is never sent to a model. |
 | `DELETE /api/sessions/:id` | | `{ ok: true }`. Takes back what the session changed in the record. An automatic checkpoint is saved first. |
 | `POST /api/sessions/:id/reset` | `{}` | `{ session, messages }`. Empties the session and takes back what it changed. An opening passage is kept. An automatic checkpoint is saved first. |
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |

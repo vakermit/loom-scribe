@@ -1817,3 +1817,17 @@ pre {
 .idea:focus-visible {
   border-color: var(--accent);
 }
+
+/* The player's own notes. */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+  min-height: 0;
+}
+.notes textarea {
+  flex: 1;
+  min-height: 14rem;
+  resize: vertical;
+}
