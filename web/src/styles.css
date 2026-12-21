@@ -1917,3 +1917,52 @@ pre {
   margin: 0;
   padding: 0;
 }
+
+/* How the characters regard each other, drawn. */
+.relmap svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 4px 0 8px;
+}
+.relmap-edge {
+  stroke: var(--text-faint);
+  stroke-width: 1.2;
+}
+.relmap-head {
+  fill: var(--text-faint);
+}
+.relmap-view {
+  fill: var(--text-dim);
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--bg-raised);
+  stroke-width: 3px;
+}
+.relmap-node circle {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+.relmap-node text {
+  fill: var(--text);
+  font-size: 11px;
+}
+.relmap-node[role="button"] {
+  cursor: pointer;
+}
+.relmap-node[role="button"]:hover circle,
+.relmap-node[role="button"]:focus-visible circle {
+  fill: var(--accent);
+}
+.relmap-unknown circle {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+.relmap-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}

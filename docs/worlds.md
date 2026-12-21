@@ -88,6 +88,7 @@ Everything on the **World** tab is yours to change.
 - **+ Add** beside a heading makes a new entry of that type.
 - Click an entry to edit it. Each kind of field has its own control: text boxes, lists, key and value pairs, a picker for references to other entries, a menu for fixed options, a tick box for yes or no.
 - Your edits are recorded in the same log as the reader's, so they can be undone too.
+- **Relationship map**, beside the Characters heading, draws the Relationships fields as arrows: who has a view of whom, and what it is. A view is one-way, so two characters can be joined by two arrows that say different things. Click a character to open their entry. The same is listed in words under the drawing.
 - **Keep in view**, under an entry's name, pins it: the narrator is shown that entry every turn, wherever the scene is. Without it an entry is shown when it is in the scene or the last few messages name it. Use it for the absent character everyone is afraid of, or the debt nobody mentions. A world can pin twelve entries, and each one takes room from the rest; pinned entries are marked in the list.
 
 When the reader misses something, add it here. When it gets something wrong, undo the chip.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RelationshipMap } from "./RelationshipMap.tsx";
 import type { Change, Entity, WorldEvent } from "../../../src/shared/types.ts";
 import { api, errorText, portraitUrl } from "../api.ts";
 import type { CardResult, Gap, WorldPatch, WorldView } from "../api.ts";
@@ -27,6 +28,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
   const { world, template, entities } = view;
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [importing, setImporting] = useState(false);
   const [outcome, setOutcome] = useState<CardOutcome | null>(null);
@@ -206,6 +208,9 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
               <span className="group-actions">
                 {type === "character" && (
                   <>
+                    <button type="button" className="link-btn" aria-expanded={mapOpen} onClick={() => setMapOpen((m) => !m)}>
+                      {mapOpen ? "Hide map" : "Relationship map"}
+                    </button>
                     <input
                       ref={cardInput}
                       type="file"
@@ -314,6 +319,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                 }}
               />
             )}
+            {type === "character" && mapOpen && <RelationshipMap entities={entities} onOpen={setOpenId} />}
             {adding === type && (
               <form
                 className="row"
