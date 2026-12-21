@@ -40,6 +40,8 @@ export interface FieldDef {
   options?: string[];
   /** Fields emptied when this one is set, for either/or pairs such as an item's holder and location. */
   clears?: string[];
+  /** For a list: another list field of the same entry whose values are left out when this one is shown to the narrator or the reader. Secrets are shown less what has been admitted. */
+  less?: string;
   /** Values that mean the entity can no longer act, such as a status of dead. The story changing anything else about it is then a contradiction. */
   inert?: string[];
 }
@@ -271,6 +273,8 @@ export interface Clash {
   stated: string;
   evidence: string;
   policy: ClashPolicy;
+  /** How to put it to the narrator, where the usual "field is X, not Y" would read oddly. */
+  correction?: string;
 }
 
 export interface TurnDebug {
@@ -304,7 +308,7 @@ export interface TurnDebug {
   /** This turn carried the request to let something give, because the player had asked three questions running. */
   nudged?: boolean;
   /** Why: three questions running ("press"), or a message that held back ("lead"). */
-  nudgeKind?: "press" | "lead" | "yield";
+  nudgeKind?: "press" | "lead";
   /** Phrases the narrator had used in several of the replies before this one. Reported only: see worn.ts for why they are not sent back. */
   worn?: string[];
   /** Present when this turn folded older messages into the session summary. */

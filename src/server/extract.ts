@@ -1,4 +1,5 @@
 import type { Clash, Entity, FieldDef, FieldValue, Template, World } from "../shared/types.ts";
+import { buildAdmitLook, parseAdmitLook } from "./admit.ts";
 import { buildClockLook, parseClockLook } from "./clock.ts";
 import { mentionedIn, renderEntity, sceneOf } from "./context.ts";
 import { type EntityMap, type NewEvent, applyChange, displayValue, isEmpty } from "./events.ts";
@@ -592,6 +593,7 @@ function valueAt(entities: EntityMap, entityId: string, field: string, def: Fiel
 const shownKey = (def: FieldDef, key: string | null | undefined, rawKey: string) => (def.kind !== "map" ? "" : def.keyRefType ? rawKey : (key ?? rawKey));
 
 export function correctionText(c: Clash): string {
+  if (c.correction) return c.correction;
   const key = c.key ? ` (${c.key})` : "";
   return `${c.entityName}: ${c.field}${key} is "${c.known}", not "${c.stated}".`;
 }
@@ -924,6 +926,21 @@ export async function runExtraction(input: {
         resolved.events.push(...parseClockLook(answer, clockLook.clock, clockLook.options, input.userText, input.replyText));
       } catch (err) {
         // The story can go on without knowing the hour.
+        if (outer?.aborted) throw err;
+      }
+    }
+    // What a character owned up to is asked about apart as well, and only when their words touch what they hide: see admit.ts.
+    const admitLook = buildAdmitLook(input);
+    if (admitLook) {
+      try {
+        const answer = await input.provider.chat(admitLook.request, input.signal);
+        raw += `\n${answer}`;
+        const said = parseAdmitLook(answer, admitLook, input.replyText);
+        resolved.events.push(...said.events);
+        // Taking back what was already told is a contradiction of the record like any other: one more try at the reply.
+        resolved.clashes.push(...said.clashes);
+      } catch (err) {
+        // The story can go on; the secret stays marked hidden and may be asked about again next turn.
         if (outer?.aborted) throw err;
       }
     }

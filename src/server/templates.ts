@@ -101,6 +101,16 @@ const character = (presence: "location" | "flag"): EntityTypeDef => {
           "hidden. To be denied or dodged at first, then given up one piece at a time, in the order written here, each time the character was pressed again or caught in a lie",
         readerNote: "hidden: they do not say this aloud or admit it unless the story forces it out of them",
         extract: false,
+        less: "admitted",
+      },
+      admitted: {
+        kind: "list",
+        label: "Admitted",
+        hint: "Secrets they have already told someone in the story. Filled in as the story goes, when they say one aloud; take a line out to make it hidden again",
+        // No present-tense verbs: see the note on secrets.
+        narratorNote: "said aloud earlier in this story, and known to whoever heard it. Never denied again or taken back; further questions about it got straight answers",
+        readerNote: "already said aloud earlier in the story",
+        extract: false,
       },
     },
   };

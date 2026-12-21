@@ -17,8 +17,9 @@ import {
   updateMessage,
   samplerParams,
 } from "./store.ts";
-import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
+import { MIN_FOR_MEANING, allPieces, recall, recallBudget, terms } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
+import { hiddenOf } from "./admit.ts";
 import { type Shape, shapeReply, styleParagraphs, tailBegun } from "./shape.ts";
 import { restyleOpening } from "./opening.ts";
 import { cleanRoll, ruling } from "./dice.ts";
@@ -157,6 +158,28 @@ export function pressing(messages: Message[]): boolean {
   if (messages.filter((m) => m.role === "assistant").slice(-3).some((m) => m.debug?.nudged)) return false;
   const asked = messages.filter((m) => m.role === "user").slice(-3);
   return asked.length === 3 && asked.every((m) => m.content.includes("?"));
+}
+
+/**
+ * Two of the player's last three messages came back to something a character in the scene is hiding, and nobody owned
+ * up to anything in answer. Three questions running was the first sign of a stalled scene; this is the same stall for a
+ * player who does not write in questions ("I open the log and point at the stub where the page was torn out"). Pressed
+ * like that for eight turns, with the torn page shown and the revenue men named, the sample world's keeper gave
+ * nothing away in one session of three, and the player has no way through that but to give up.
+ *
+ * "Came back to" is a shared word of substance between the message and the secret, names aside. Two of three and
+ * not all three, because the message between is often the push itself and shares nothing: "You were here alone. So
+ * it was you." Talk about other things never counts, however much of it there is.
+ */
+export function circling(messages: Message[], hidden: string[], names: string[]): boolean {
+  if (hidden.length === 0) return false;
+  const replies = messages.filter((m) => m.role === "assistant").slice(-3);
+  if (replies.some((m) => m.debug?.nudged || m.events.some((e) => e.change.field === "admitted" && e.status === "applied"))) return false;
+  const asked = messages.filter((m) => m.role === "user").slice(-3);
+  if (asked.length < 3) return false;
+  const own = new Set(terms(names.join(" ")));
+  const secret = new Set(hidden.flatMap((s) => terms(s)).filter((t) => !own.has(t)));
+  return asked.filter((m) => terms(m.content).some((t) => secret.has(t))).length >= 2;
 }
 
 const HOLDING =
@@ -542,7 +565,9 @@ async function* generateReply(
   // Whoever could be meant by a bare "he" or "she": the characters in the scene, and any other the reply names.
   const cast = [...entities.values()].filter((e) => e.type === "character");
   const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
-  const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
+  const others = [...inScene].filter((id) => id !== world.playerId).map((id) => entities.get(id)).filter((e): e is Entity => e !== undefined);
+  const stuck = () => circling(stored, others.flatMap(hiddenOf), [...others.map((e) => e.name), entities.get(world.playerId ?? "")?.name ?? ""]);
+  const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) || stuck() ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
   // For the Debug tab only. Naming these to the narrator made it use them more, not less (BENCH.md).

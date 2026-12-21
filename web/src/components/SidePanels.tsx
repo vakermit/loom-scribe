@@ -400,7 +400,7 @@ export function DebugPanel({
             <dd>
               {debug.nudgeKind === "lead"
                 ? "Your message held back, so this turn asked the narrator to have another character make the next move."
-                : "You had asked three questions in a row, so this turn asked the narrator to let something give."}
+                : "You had pressed three times in a row (three questions, or three messages that came back to something a character is hiding), so this turn asked the narrator to let something give."}
             </dd>
           </>
         )}

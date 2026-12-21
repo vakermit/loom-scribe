@@ -27,6 +27,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - `SECURITY.md`: what the app protects (it listens on this computer only, checks where a request comes from, and sends nothing out except your turns to the model server you chose), what it does not, and how to report a fault.
 - A GitHub Actions workflow that runs the private-details check, the type check, the tests and the build on Linux, Windows and macOS. It has never run: there is no remote repository yet.
 - `bun run speed`: times the app's own work in worlds of 100, 1,000 and 5,000 entries, with no model involved. Figures and findings are in BENCH.md under "A large world".
+- **Admitted.** A secret a character says aloud moves to a new Admitted list on their entry. From the next turn the narrator is told it has been said and is not to be taken back, and a reply that denies it is written again once. Take the line out of Admitted to make it hidden again. The reader finds most admissions and not all (about six in seven on test replies); figures and known errors are in BENCH.md.
 
 ### Changed
 
@@ -34,6 +35,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Narrow screens.** On a phone the top bar is two rows (name and buttons, then the world and session menus side by side), the story uses the full width, and the links in a section's heading move under it as a row and no longer break in two. The links under the message box have space between them.
 - Very large worlds: the reader's list of known names stops at 4,000 characters (it had no limit, and at 2,000 entries was larger than a small model's context), and a follow-up question offers at most 40 names to choose from.
 - The Debug record keeps the title and size of a section left out of the prompt, not its text. Stored turns and exports are smaller in large worlds.
+- Keep the story moving: the request to let something give is also sent when two of your last three messages came back to something a character in the scene is hiding, whether or not they were questions. It is not sent within three replies of an admission.
 
 ### Fixed
 

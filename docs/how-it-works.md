@@ -55,8 +55,9 @@ After the system prompt comes as much recent chat as fits. The narration rules a
 
 - A character's **Secrets** are shown with a note that they are denied or dodged at first and then given up one piece at a time, in the order written, each time the character is pressed again or caught in a lie. So write a secret as a short list, least damaging piece first.
 - A character's **Wants** says what they are after and what pulls against it. A character who only hides has no reason to speak.
-- When each of your last three messages asked a question, the turn carries a one-off request to let something give. The request is never sent twice within three replies, and the Debug tab shows when it was sent. It follows your pressing and not the story: telling a stalled scene from a moving one by the record was tried first and failed, because the reader notes something on nearly every reply.
+- When each of your last three messages asked a question, the turn carries a one-off request to let something give. So does a turn where two of your last three messages came back to something a character present is hiding, question or not: "I open the log and point at the stub where the page was torn out" presses as hard as any question. "Came back to" means the message shares a word of substance with one of their secrets, the names of the people talking aside; the message between is often the push itself ("So it was you.") and shares nothing, which is why two of three is enough. The request is never sent twice within three replies, nor within three replies of an admission, and the Debug tab shows when it was sent. It follows your pressing and not the story: telling a stalled scene from a moving one by the record was tried first and failed, because the reader notes something on nearly every reply.
 - When your newest message holds back ("I wait.", "I say nothing and watch her."), the turn asks for another character to make the next move, every other turn at most. On a 12B model, in sessions where the player only waited and watched, the keeper in the sample world kept saying the lamp had been lit for six turns running without the request; with it she offered to show the lamp room, took the conversation outside, or gave up part of her secret on about half the turns that carried it. The first wording of the request also asked for the scene to end somewhere new, and the narrator began walking the player's character out of rooms (3 replies in 24); the present wording does not (1 in 24, the same as with no request).
+- What a character gives up stays given up. A secret said aloud moves to the character's **Admitted** list ([below](#what-was-said-aloud)), and a later reply that denies it in the secret's own words is written again. Without this the same model took an admission back later in one test session of three. With it, the model still sometimes goes back to denying in words of its own ("a mistake in the mechanism"), and that is not caught.
 - A reply that repeats one of the last six word for word is written once more. A stalled scene on a small model sometimes hands back a reply from three turns earlier.
 
 These notes are worded without present-tense verbs on purpose. The narrator tends to write in the tense it is addressed in, and a rule phrased as "a reply never leaves things where it found them" pulled a past-tense story into the present tense in 15 of 20 test replies.
@@ -107,6 +108,18 @@ Small models miss things in long replies. After the first reading, Loom Scribe a
 
 Each answer must come with a quote from the exchange, and only an answer that differs from the record counts. The follow-up is a second, much smaller call, and it runs on a minority of turns. If it fails, the first reading stands.
 
+### What was said aloud
+
+A character's secrets are never on the checklist: a model asked what her secrets are now copies them out of the prompt. One narrow question is asked in its place, on the turns where a character with a secret says a word that touches one: for each secret, *does she give it away in what she says aloud here?* The answer is a quote and one of three words: reveals, denies or neither. It is believed only when
+
+- the quote is found in that character's own speech in the reply. A paragraph whose narration names somebody else and not her is left out, since a narrator sometimes writes the player's line too, and the player saying it is not her owning up;
+- the quote is not made of questions alone ("Revenue men? At the landing stage?" gives nothing away);
+- the quote shares two words of substance with the secret, or one where it is the thing she says she did ("I put out the light"). One shared word anywhere was the first rule, and in play it took "I keep my log private" for an admission that she had torn a page out of it.
+
+A secret that passes moves to **Admitted**. From the next turn the narrator is shown it there, as something said aloud and not to be denied again, and no longer among the things to hide. The same question covers the secrets already admitted: an answer of "denies", in words that are hers and touch the secret, is a contradiction, and the reply is written again once with the admission restated.
+
+This is one more small call, made only on turns where it has something to ask about. It reads English, like the nudges. The figures, and where it goes wrong, are in [BENCH.md](../BENCH.md#what-a-character-has-admitted).
+
 ### The clock
 
 The day and the time of day live in one entry, *Now*, that the narrator is always shown. They are not on the checklist. The first version put them there, and in the one benchmark run made that way the rest of the reading came out slightly lower on every count. One run cannot tell that from chance, but there was no reason to risk it: who is where matters more than what hour it is.
@@ -142,7 +155,7 @@ Each surviving change is then applied or sent to review. It waits for review if 
 
 What happens to a contradiction depends on the field (see the tables in [Worlds](worlds.md#what-is-tracked-field-by-field)):
 
-- **Rewrite.** For a character's status, for who holds what, and for appearance when a plain text check confirms the slip, the reply is written again once, with the fact restated. The second version replaces the first on screen and is read again. The Debug tab keeps the version that was replaced.
+- **Rewrite.** For a character's status, for who holds what, for appearance when a plain text check confirms the slip, and for a character denying a secret they have already told, the reply is written again once, with the fact restated. The second version replaces the first on screen and is read again. The Debug tab keeps the version that was replaced.
 - **Remind.** For softer conflicts, such as a character in the wrong room, the reply stands and the fact is restated quietly at the top of the next turn's world state.
 - **Ignore.** For fields that are meant to drift, such as mood or outfit.
 

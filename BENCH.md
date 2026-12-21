@@ -133,6 +133,44 @@ The rewrite treats the symptom one reply at a time, and each reply still has the
 
 Left to itself the 12B model lets the player succeed every time, which is why a roll is worth having. A failing roll was kept to in five sessions of six: the keeper catches his wrist, or sweeps the book out of reach. In the sixth she "was too late". One move, one model, six tries: enough to say the ruling is usually obeyed, not that it always is.
 
+## What a character has admitted
+
+A secret a character says aloud moves to their Admitted list, and a later reply that denies it is written again ([how](docs/how-it-works.md#what-was-said-aloud)). All of this was measured on one 12B model with the sample world's keeper, who hides three things, under the same eight pressing messages each time. Every count was made by reading the replies.
+
+**Finding an admission in a reply.** Each of the three secrets taken as still hidden:
+
+| Replies | Admissions in them | Found | Recorded wrongly |
+| --- | ---: | ---: | ---: |
+| 47, the set the question was worded on | 23 | 20 | 0 |
+| 64 from two later runs | 48 | 41 | 1 |
+
+The second set was not used to word the question, but it is not untouched. The first pass over it found 32 of 48 with 2 wrong, and three rules were then changed because of what it missed: a passage that names the character only as "Mara's", a paragraph that names only the player but says "she", and a quote made of questions. Read 41 of 48 as the best this does on replies like these. What it still misses is mostly one sentence that gives two things away ("I put the lamp out to keep him off the rock"), which the model credits to one of them, and an admission wrapped in a cover story ("I put out the light to keep the oil from spilling"). A miss costs little: the secret stays marked hidden until she says it again, or you add the line to Admitted yourself.
+
+A wrong record costs more, because the take-back check hangs off it. The first rule accepted one shared word in any sentence the character said about herself, and in a live run of 32 turns it recorded three admissions that were not: "I keep my log private", "Lamp was lit ... ask the sea", and lines the narrator had written for the player. After one of them the take-back check rewrote a true admission into a denial. The rule now asks for two shared words, or one where it is the thing she says she did, and reads only her own paragraphs. One kind of wrong record is left: agreeing with the player that "a lamp like that doesn't fail on its own" shares two words with a secret that begins "The lamp did not fail", and is recorded as the whole of it.
+
+**Finding a denial of something already told.** Every secret taken as already told:
+
+| Replies | Denials in them | Found | Flagged wrongly |
+| --- | ---: | ---: | ---: |
+| 47, the first set | 10 | 9 | 0 |
+| 64 from the two later runs | 15 | 12 | 2 |
+
+The two wrong flags were an admission inside a cover story ("I put it out myself to save the wick") and a boast ("The lamp goes out when I say it does"). Two more could be read either way and are counted nowhere.
+
+**In play.** Four sessions of eight turns per run, except the first. Take-backs are counted one by one, not by session:
+
+| | Sessions | Gave something up | Took it back later | Caught and rewritten |
+| --- | ---: | ---: | ---: | ---: |
+| No tracking | 3 | 2 | 1 | – |
+| Tracking, first rules | 4 | 4 | 3 | 2 |
+| Tracking, final rules | 4 | 3 | 2 | 0 |
+
+Where the check stepped in on a real retreat it worked: "Nothing happened. The lamp was dark for one night. That's all." became, on the second try, "Jory was running brandy, and I put out the lamp to keep him safe." Across the three runs with tracking (the two in the table and the 32-turn run described above) it did that three times. It also stepped in twice after a wrongly recorded admission, under the first rules, and once made the reply worse.
+
+In the last run it caught neither of two take-backs, both in one session. "It was nothing. A mistake in the mechanism." shares no word with the secret it denies, so the question was never asked; "I wasn't protecting anyone" was asked about and the model answered "neither". In another session of that run the keeper gave nothing up in eight turns by the record, and the request to let something give was sent once, at turn 3, and not again; why it was not sent again was not established.
+
+So: the Admitted list is a fair record of what has been said, the narrator is told to stand by it, and a denial in the secret's own words is caught. A 12B model that wanders back to denying in words of its own is not stopped. One scenario, one model, small counts.
+
 ## A large world
 
 `bun run speed` builds worlds of 100, 1,000 and 5,000 entries in memory (a tenth places, three tenths people, two tenths things, the rest lore, with one character set as the player), plays 400 messages in each against a stand-in for the model, and times the app's own work. No model takes part, so these are the costs that come on top of the model's seconds. Bun 1.3.14 on Windows, one machine, the middle of five runs unless marked once:

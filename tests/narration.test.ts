@@ -501,7 +501,7 @@ describe("a player who keeps asking", () => {
     const t = await sampleApp();
     await play(t, q(7));
     expect([0, 1, 2, 3, 4, 5, 6].map((i) => lastUser(t, i).includes(ask))).toEqual([false, false, true, false, false, false, true]);
-    expect(lastUser(t, 2)).toContain("[Three questions in a row from Tom Arden. In this reply, make something give:");
+    expect(lastUser(t, 2)).toContain("[Three times in a row Tom Arden pressed for an answer. In this reply, make something give:");
     expect(lastUser(t, 2)).toContain("Keep to the past tense.");
 
     const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
@@ -512,9 +512,11 @@ describe("a player who keeps asking", () => {
 
   test("a message that does something else breaks the run", async () => {
     const t = await sampleApp();
-    await play(t, [...q(2), "I get up and try the lamp room door.", ...q(2)]);
+    // Questions about nothing anyone is hiding, so that only the run of questions is counted here.
+    const other = (n: number) => Array.from({ length: n }, (_, i) => `"How old is the tower, Miss Venn?" I ask, for time number ${i + 1}.`);
+    await play(t, [...other(2), "I get up and look out of the window at the gulls.", ...other(2)]);
     expect([0, 1, 2, 3, 4].some((i) => lastUser(t, i).includes(ask))).toBe(false);
-    await play(t, q(1));
+    await play(t, other(1));
     expect(lastUser(t, 5)).toContain(ask);
   });
 
@@ -533,7 +535,7 @@ describe("a player who keeps asking", () => {
   test("the request is cleaned out of a reply that copies it", () => {
     const { world, entities } = sampleWorld();
     const ctx = assembleContext({ world, template, entities, history: [{ role: "user", content: "I wait." }], corrections: [], nudge: true });
-    const echoed = `[Three questions in a row from Tom Arden. In this reply, make something give: have a character let go of part of what they were hiding.]\n\nMara put the mug down.`;
+    const echoed = `[Three times in a row Tom Arden pressed for an answer. In this reply, make something give: have a character let go of part of what they were hiding.]\n\nMara put the mug down.`;
     expect(stripEcho(echoed, ctx.rules)).toBe("Mara put the mug down.");
   });
 

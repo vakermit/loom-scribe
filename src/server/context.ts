@@ -1,5 +1,5 @@
 import { fitSummary, summaryCap } from "./summary.ts";
-import type { ContextSection, Entity, Template, TurnDebug, World } from "../shared/types.ts";
+import type { ContextSection, Entity, FieldDef, FieldValue, Template, TurnDebug, World } from "../shared/types.ts";
 import { type EntityMap, displayValue, isEmpty } from "./events.ts";
 import type { ChatMessage } from "./providers/types.ts";
 import { estimateTokens, norm } from "./util.ts";
@@ -58,22 +58,30 @@ export function mentionedIn(text: string, entities: EntityMap, exclude: Set<stri
 /** Example lines shown per character. More would crowd out the record without making the voice any clearer. */
 export const MAX_VOICE_LINES = 5;
 
+/** A field's value as the narrator and the reader are shown it: a list marked `less` goes without what the other list holds. */
+function shown(e: Entity, field: FieldDef, key: string): FieldValue | undefined {
+  const value = e.data[key];
+  if (!field.less || !Array.isArray(value)) return value;
+  const out = Array.isArray(e.data[field.less]) ? new Set(e.data[field.less] as string[]) : new Set<string>();
+  return value.filter((v) => !out.has(v));
+}
+
 export function renderEntity(e: Entity, template: Template, entities: EntityMap, mode: "full" | "brief", forReader = false): string {
   const def = template.types[e.type];
   if (!def) return "";
   const names = mode === "brief" ? def.brief : Object.keys(def.fields);
   const parts = names
-    .filter((f) => def.fields[f] && !def.fields[f]!.unseen && !isEmpty(e.data[f]) && !(forReader && def.fields[f]!.narratorOnly))
+    .filter((f) => def.fields[f] && !def.fields[f]!.unseen && !isEmpty(shown(e, def.fields[f]!, f)) && !(forReader && def.fields[f]!.narratorOnly))
     .map((f) => {
       const field = def.fields[f]!;
       const text = forReader ? (field.readerNote ?? field.narratorNote) : field.narratorNote;
       const note = text ? ` (${text})` : "";
-      const value = e.data[f];
+      const value = shown(e, field, f);
       if (field.lines && Array.isArray(value)) {
         const lines = value.filter((v) => v.trim()).slice(0, MAX_VOICE_LINES);
         return `${field.label.toLowerCase()}${note}:\n${lines.map((v) => `  "${v.trim().replace(/^["\u201c]+|["\u201d]+$/g, "")}"`).join("\n")}`;
       }
-      return `${field.label.toLowerCase()}${note}: ${displayValue(field, e.data[f], entities)}`;
+      return `${field.label.toLowerCase()}${note}: ${displayValue(field, value, entities)}`;
     });
   const head = `${e.name} (${def.label.toLowerCase()})`;
   return mode === "brief" ? `- ${head}: ${parts.join("; ")}` : `### ${head}\n${parts.join("\n")}`;
@@ -100,7 +108,7 @@ export function nudgeText(style: string, player?: string, kind: "press" | "lead"
   // The player held back: someone else has to move the scene, or it stands still with them.
   if (kind === "lead")
     return `[${player || "The player"} held back and left the next move to the others. In this reply, have one of them take it: do or say something of their own accord, for what they wanted. ${player || "The player"}'s own part stayed unwritten.${tense}]`;
-  return `[Three questions in a row from ${player || "the player"}. In this reply, make something give: have a character let go of part of what they were hiding, say what they had held back, or act on what they wanted.${tense}]`;
+  return `[Three times in a row ${player || "the player"} pressed for an answer. In this reply, make something give: have a character let go of part of what they were hiding, say what they had held back, or act on what they wanted.${tense}]`;
 }
 
 /**
@@ -280,7 +288,7 @@ export function assembleContext(input: {
   const systemTokens = estimateTokens(system);
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
-  const push = input.nudge ? nudgeText(world.style, who, input.nudge === "lead" ? "lead" : "press") : "";
+  const push = input.nudge ? nudgeText(world.style, who, input.nudge === true ? "press" : input.nudge) : "";
   // The player usually writes "I sit down…": first person, present tense. About one first reply in five followed that
   // into the present tense (16 of 80), whatever the style line at the head of the note said. Naming the tense again as
   // the very last words did nothing on its own; naming it with a verb in each form brought it down to 2 of 40.

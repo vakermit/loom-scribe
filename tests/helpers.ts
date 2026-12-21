@@ -41,6 +41,8 @@ export class ScriptedProvider implements Provider {
   embedCalls: string[][] = [];
   /** When set, every narration call fails with this message, as when the model server is down. */
   streamError?: string;
+  /** Answers to the question about which hidden things a character has just said aloud, by slot ("fact_1"). Empty means "none". */
+  admissions: Record<string, { quote: string; stance: "reveals" | "denies" | "neither" }>[] = [];
   /** Answers to a request to put an opening passage into the world's voice. Empty means the passage comes back unchanged. */
   voiced: string[] = [];
   streamCalls: ChatRequest[] = [];
@@ -66,6 +68,7 @@ export class ScriptedProvider implements Provider {
     }
     if (req.messages[0]?.content.startsWith("You check a story's record")) return this.secondLooks.shift() ?? "{}";
     if (req.messages[0]?.content.startsWith("You keep the clock")) return JSON.stringify(this.clock.shift() ?? {});
+    if (req.messages[0]?.content.startsWith("You check what a character in a story has said aloud")) return JSON.stringify(this.admissions.shift() ?? {});
     if (req.messages[0]?.content.startsWith("You put a passage of a story into a different grammatical voice")) return this.voiced.shift() ?? req.messages[1]!.content.split("\n\n").slice(1).join("\n\n");
     const next = this.extraction.shift() ?? {};
     return typeof next === "string" ? next : JSON.stringify(checklist(next as Script));
