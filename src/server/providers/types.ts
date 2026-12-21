@@ -15,11 +15,17 @@ export interface ChatRequest {
   top_k?: number;
   min_p?: number;
   repeat_penalty?: number;
+  /** Standard OpenAI. LM Studio was seen to act on both (BENCH.md, "Sampler settings"). */
+  presence_penalty?: number;
+  frequency_penalty?: number;
   max_tokens?: number;
   /** Up to four strings; generation ends before the first one the model would write. */
   stop?: string[];
   /** OpenAI structured-output request. Providers that reject it get a plain retry. */
   response_format?: unknown;
+  /** Standard OpenAI: send back how likely each token was, and the `top_logprobs` likeliest others. */
+  logprobs?: boolean;
+  top_logprobs?: number;
 }
 
 export interface Provider {
@@ -27,6 +33,11 @@ export interface Provider {
   listModels(): Promise<ModelInfo[]>;
   chat(req: ChatRequest, signal?: AbortSignal): Promise<string>;
   chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string>;
+  /**
+   * The words the model would write next, likeliest first, for a request whose last message is the start of a reply.
+   * Empty when the server does not say (it sends no log-probabilities) or the model thinks before it answers. Optional.
+   */
+  nextWords?(req: ChatRequest, signal?: AbortSignal): Promise<{ text: string; logprob: number }[]>;
   /**
    * Extra tokens this model is known to spend thinking before it answers, on top of any `max_tokens` asked for.
    * The provider adds it to requests itself; callers use it to leave room in the context. Optional.

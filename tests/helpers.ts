@@ -49,6 +49,9 @@ export class ScriptedProvider implements Provider {
   builder: { sketch: unknown[]; outline: unknown[]; entry: unknown[]; opening: string[] } = { sketch: [], outline: [], entry: [], opening: [] };
   /** When set, a request asking for structured output fails the way a server without it answers. */
   rejectSchema = false;
+  /** The model's next-word choices, one list per request for them. Empty means the server gave none. */
+  nextChoices: { text: string; logprob: number }[][] = [];
+  nextCalls: ChatRequest[] = [];
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
@@ -84,6 +87,11 @@ export class ScriptedProvider implements Provider {
     if (req.messages[0]?.content.startsWith("You put a passage of a story into a different grammatical voice")) return this.voiced.shift() ?? req.messages[1]!.content.split("\n\n").slice(1).join("\n\n");
     const next = this.extraction.shift() ?? {};
     return typeof next === "string" ? next : JSON.stringify(checklist(next as Script));
+  }
+
+  async nextWords(req: ChatRequest): Promise<{ text: string; logprob: number }[]> {
+    this.nextCalls.push(req);
+    return this.nextChoices.shift() ?? [];
   }
 
   async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {

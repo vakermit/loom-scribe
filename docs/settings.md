@@ -52,7 +52,7 @@ The Ollama module has been run against a real Ollama (model list, chat, streamin
 | World state budget | 2000 | The most tokens of record sent per turn. The real figure is lower when the context is small. |
 | Reply length | 500 | Tokens kept free for each reply, and the limit given to the model. |
 | Temperature | 0.8 | Higher is more varied. Applies to narration only; reading is always done at 0. |
-| Top P, Top K, Min P, Repeat penalty | empty | More control over how the narrator's model picks each word. An empty box is not sent at all, and the model server's own setting applies (in LM Studio, the model's preset). See *Sampling* below. |
+| Top P, Top K, Min P, Repeat penalty, Presence penalty, Frequency penalty | empty | More control over how the narrator's model picks each word. An empty box is not sent at all, and the model server's own setting applies (in LM Studio, the model's preset). See *Sampling* below. |
 | Auto-apply threshold | 0.6 | Changes the reader is less sure of than this wait for review. 0 applies everything except high-risk changes and the few cases the checks hold back as ambiguous. |
 | Extraction | Automatic after each reply | *Off* stops the second model call. You then keep the record by hand. |
 | Story summary | Automatic when needed | *Off* leaves older messages out once they no longer fit, with no summary in their place. |
@@ -60,13 +60,14 @@ The Ollama module has been run against a real Ollama (model list, chat, streamin
 | Rewrite a reply once when it contradicts an established fact | on | Off turns every contradiction into a quiet reminder on the next turn. |
 | End a reply where the narrator starts a paragraph with the player character's name | on | Stops the model as it begins to write your character's part: a paragraph that opens with their name, or a quoted line given to them. Turn it off if your story is told from very close to your character and replies end too early. |
 | Keep replies to the point | on | Holds a reply to the number of paragraphs the style line names ("two or three short paragraphs" means three). Past that number a paragraph stays only if somebody speaks in it, and at twice the number the reply ends. Closing paragraphs in which nobody speaks and the narrator sums up the mood or tells your character's thoughts are cut as well. Nothing a character says is cut. What came off is shown on the Debug tab under **Cut from the end**. To get longer replies, name a bigger number in the style line; a style line that names no number sets no limit. |
+| Break repeats | on | When the narrator starts to copy six words in a row that it has already written, in an earlier reply or earlier in the same one, the sixth word is swapped for the model's next choice and the reply carries on from there. Five words in a row are let through, so a fact said again ("the key at her belt") stands. A run never reaches across a line break or a quotation mark. Each swap costs one short extra request, and there are at most six in a reply. It needs a model server that reports its likeliest next words (LM Studio does) and a model that does not think before it answers; otherwise nothing happens. What was swapped is shown on the Debug tab. See [How it works](how-it-works.md#breaking-repeats). |
 | Keep the story moving | on | Two one-off requests ride along with a turn when the scene looks stuck. When each of your last three messages asked a question, or two of the three came back to something a character in the scene is hiding (a word of one of their secrets, names aside), the narrator is asked to let something give: a character lets go of part of what they are hiding, or acts on what they want. It is never sent twice within three replies. When your message holds back (a dozen words or fewer of waiting, watching, nodding or saying nothing, with nothing asked and nothing said aloud), the narrator is asked to have another character make the next move. That one is sent every other turn at most. Both read English only. Turn the setting off for slow scenes you want left alone. |
 
 The premise, narration style and player character are on the **World** tab under **World details**, not here.
 
 ### Sampling
 
-At each word the model has a list of candidates with a likelihood for each. Temperature flattens or sharpens that list; the four sampling settings cut it down before one is drawn.
+At each word the model has a list of candidates with a likelihood for each. Temperature flattens or sharpens that list; the sampling settings cut it down, or tilt it against words already used, before one is drawn.
 
 | Setting | Range | What it does | A usual value |
 | --- | --- | --- | --- |
@@ -74,12 +75,16 @@ At each word the model has a list of candidates with a likelihood for each. Temp
 | Top K | 1 to 1000 | Keeps this many of the likeliest words. 1 always picks the likeliest, which makes replies repeatable. | 40 |
 | Min P | 0 to 1 | Drops any word less likely than this fraction of the best one. Many roleplay model cards recommend it with a higher temperature. | 0.05 to 0.1 |
 | Repeat penalty | 0.5 to 2 | Makes words already used less likely. 1 is off. High values make prose strange, and names start to change. | 1.05 to 1.15 |
+| Presence penalty | -2 to 2 | Makes any word already used less likely, by the same amount however often it was used. 0 is off. | 0 to 0.4 |
+| Frequency penalty | -2 to 2 | Makes a word less likely the more often it has been used. 0 is off. | 0 to 0.4 |
 
 They apply to narration only. Reading the reply, summaries and drafts keep their own fixed settings.
 
 A model's card often lists the settings its author tested with; those are the place to start. Leave a box empty unless you have a reason to fill it.
 
-Top P is part of the OpenAI API and every server takes it. The other three are extensions that LM Studio, llama.cpp, KoboldCpp and Ollama accept. A hosted service that follows OpenAI's API strictly may refuse a request that carries them: the error it sends back is shown in the chat, and emptying the box fixes it.
+Top P and the presence and frequency penalties are part of the OpenAI API and every server takes them. Top K, Min P and Repeat penalty are extensions that LM Studio, llama.cpp, KoboldCpp and Ollama accept.
+
+The DRY and XTC samplers, which some roleplay guides recommend against repetition, are not settings here: LM Studio ignores them when they are sent (tried, BENCH.md). **Break repeats**, above, does the job DRY does, on words rather than inside the model server. A hosted service that follows OpenAI's API strictly may refuse a request that carries them: the error it sends back is shown in the chat, and emptying the box fixes it.
 
 ## How the context is divided
 

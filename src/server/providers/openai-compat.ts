@@ -117,6 +117,20 @@ export class OpenAICompatProvider implements Provider {
     return { content, thought, cut: choice?.finish_reason === "length", raised: this.learn(req.model, thought) };
   }
 
+  async nextWords(req: ChatRequest, signal?: AbortSignal): Promise<{ text: string; logprob: number }[]> {
+    // A model that thinks first would spend its one token on the thinking.
+    if (this.reasoningAllowance(req.model) > 0) return [];
+    try {
+      const res = await this.post({ ...req, max_tokens: 1, logprobs: true, top_logprobs: 10 }, false, signal);
+      const body = (await res.json()) as { choices?: { logprobs?: { content?: { top_logprobs?: { token?: string; logprob?: number }[] }[] } }[] };
+      const top = body.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs ?? [];
+      return top.filter((t) => typeof t.token === "string").map((t) => ({ text: t.token!, logprob: t.logprob ?? -99 })).sort((a, b) => b.logprob - a.logprob);
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      return [];
+    }
+  }
+
   async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {
     const first = yield* this.streamOnce(req, signal);
     // Nothing but thinking came back: the budget went on it. Now that the model's appetite is known, ask once more.

@@ -182,6 +182,10 @@ export interface Sampler {
   minP?: number;
   /** Make words already used less likely. 1 is off; above 1 discourages repeats. */
   repeatPenalty?: number;
+  /** Make any word already used less likely, once, however often it was used. 0 is off. OpenAI's own field. */
+  presencePenalty?: number;
+  /** Make a word less likely the more often it has been used. 0 is off. OpenAI's own field. */
+  frequencyPenalty?: number;
 }
 
 export interface WorldSettings {
@@ -202,6 +206,8 @@ export interface WorldSettings {
   stopAtPlayer: boolean;
   /** Hold a reply to the paragraph count the style line names, and cut closing paragraphs that only sum up the mood or tell the player's thoughts. */
   toThePoint: boolean;
+  /** Swap out the word that would carry on a run of six the narrator has already written (loops.ts). */
+  breakLoops: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
   /** Entity types this world adds to its template, by type id. Changed through the types routes only. */
@@ -309,6 +315,8 @@ export interface TurnDebug {
   nudged?: boolean;
   /** Why: three questions running ("press"), or a message that held back ("lead"). */
   nudgeKind?: "press" | "lead";
+  /** Repeats broken while the reply was written: the run it would have copied, and the word taken in place of its last. */
+  loops?: { run: string; took: string }[];
   /** Phrases the narrator had used in several of the replies before this one. Reported only: see worn.ts for why they are not sent back. */
   worn?: string[];
   /** Present when this turn folded older messages into the session summary. */

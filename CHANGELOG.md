@@ -6,6 +6,8 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ### Added
 
+- **Break repeats** (on by default). When the narrator starts to copy six words it has already written, the sixth is swapped for the model's next choice and the reply carries on from there. Speech is left alone. On a 12B model, copies of six words or more in the narration fell from 42 to 88 per 96 replies to 7. See BENCH.md.
+- **Presence and frequency penalties** in a world's sampler settings. LM Studio acts on both; it ignores DRY and XTC, which were tried.
 - **The adventure builder.** Write a few sentences and the model asks questions back, plans the story (premise, the hidden truth, characters, places, items, plot threads) and writes each entry, then an opening. Every entry says whether it came from your sketch or was invented; facts are kept only when your own words are behind them, and everyone you named gets an entry. Change any entry by hand or by asking; a rewrite keeps what you edited. Nothing goes into a world until you weave it in, as a new world or as a new adventure in one you have. **Keep secrets hidden from me** hides the truth and the secrets for an author who wants to be surprised. See docs/builder.md.
 
 ## 0.5.0 (2026-12-21)

@@ -15,6 +15,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   regenerateOnClash: true,
   stopAtPlayer: true,
   toThePoint: true,
+  breakLoops: true,
   summarize: "auto",
   nudge: true,
   recall: true,
@@ -79,6 +80,8 @@ export const SAMPLER_RANGES: Record<keyof Sampler, { min: number; max: number; w
   topK: { min: 1, max: 1000, whole: true },
   minP: { min: 0, max: 1 },
   repeatPenalty: { min: 0.5, max: 2 },
+  presencePenalty: { min: -2, max: 2 },
+  frequencyPenalty: { min: -2, max: 2 },
 };
 
 /** Keeps the sampler settings that are numbers in range. Anything else (blank, text, out of range) is left out, which means "not sent". */
@@ -95,8 +98,10 @@ export function cleanSampler(raw: unknown): Sampler {
 }
 
 /** The sampler settings as an OpenAI-style request carries them. Only what is set. */
-export function samplerParams(s: Sampler): { top_p?: number; top_k?: number; min_p?: number; repeat_penalty?: number } {
+export function samplerParams(s: Sampler): { top_p?: number; top_k?: number; min_p?: number; repeat_penalty?: number; presence_penalty?: number; frequency_penalty?: number } {
   return {
+    ...(s.presencePenalty === undefined ? {} : { presence_penalty: s.presencePenalty }),
+    ...(s.frequencyPenalty === undefined ? {} : { frequency_penalty: s.frequencyPenalty }),
     ...(s.topP === undefined ? {} : { top_p: s.topP }),
     ...(s.topK === undefined ? {} : { top_k: s.topK }),
     ...(s.minP === undefined ? {} : { min_p: s.minP }),

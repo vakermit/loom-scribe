@@ -325,6 +325,8 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 {sample("topK", "Top K", "How many of the likeliest words stay in play. 40 is a common choice.", 1, 1, 1000)}
                 {sample("minP", "Min P", "Drops words far less likely than the best one. 0.05 to 0.1 is usual; 0 is off.", 0.01, 0, 1)}
                 {sample("repeatPenalty", "Repeat penalty", "Above 1 makes repeated words less likely. 1 is off; 1.05 to 1.15 is usual.", 0.01, 0.5, 2)}
+                {sample("presencePenalty", "Presence penalty", "Above 0 makes any word already used less likely, once. 0 is off.", 0.05, -2, 2)}
+                {sample("frequencyPenalty", "Frequency penalty", "Above 0 makes a word less likely the more it has been used. 0 is off.", 0.05, -2, 2)}
                 {num("autoApplyThreshold", "Auto-apply threshold", "Changes the extractor is less sure of than this wait for review. 0 applies everything.", 0.05, 0, 1)}
                 <label className="field">
                   <span className="field-label">Extraction</span>
@@ -371,6 +373,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                   onChange={(e) => setWorldSettings({ ...worldSettings, toThePoint: e.target.checked })}
                 />
                 <span>Keep replies to the point: hold them to the number of paragraphs the style line names, and cut closing paragraphs that only sum up the mood or tell your character's thoughts</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={worldSettings.breakLoops}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, breakLoops: e.target.checked })}
+                />
+                <span>Break repeats: when the narrator starts copying six words it has already written, take its next choice of word instead</span>
               </label>
               <label className="check">
                 <input

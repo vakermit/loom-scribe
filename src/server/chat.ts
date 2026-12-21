@@ -25,6 +25,7 @@ import { restyleOpening } from "./opening.ts";
 import { cleanRoll, ruling } from "./dice.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { wornPhrases } from "./worn.ts";
+import { LOOP_WORDS, MAX_SWAPS, loopAt, pickOther, runsOf } from "./loops.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
 
@@ -515,27 +516,60 @@ async function* generateReply(
 
   async function* narrate(messages: ChatMessage[]): AsyncGenerator<TurnEvent, string> {
     let out = "";
+    lastLoops = [];
+    const request = {
+      model: config.chatModel,
+      temperature: world.settings.temperature,
+      ...samplerParams(world.settings.sampler),
+      stop: world.settings.stopAtPlayer ? playerStops(world.playerId ? entities.get(world.playerId)?.name : undefined, world.style) : undefined,
+    };
+    // Runs of words the narrator has written before, to keep it from copying them again (loops.ts).
+    let lettingRun = false;
+    let choicesSeen = false;
+    let written = world.settings.breakLoops && provider.nextWords ? runsOf(history.filter((m) => m.role === "assistant").map((m) => m.content)) : undefined;
     try {
-      const stream = provider.chatStream(
-        {
-          model: config.chatModel,
-          messages,
-          temperature: world.settings.temperature,
-          ...samplerParams(world.settings.sampler),
-          max_tokens: world.settings.replyReserve,
-          stop: world.settings.stopAtPlayer ? playerStops(world.playerId ? entities.get(world.playerId)?.name : undefined, world.style) : undefined,
-        },
-        signal,
-      );
-      for await (const token of stream) {
-        out += token;
-        yield { type: "token", text: token };
-        // A model server that keeps sending after a stop is not waited on.
-        if (signal?.aborted) break;
-        // Nor is a narrator that has begun to speak for the player: what follows would be cut anyway.
-        if (world.settings.stopAtPlayer && playerSpeaksAt(out, playerName, onlyPronoun(player, cast, inScene, out)) > 0) break;
-        // Nor one that has run on past where it will be cut.
-        if (world.settings.toThePoint && /\s$/.test(token) && tailBegun(out, shapeOf(out))) break;
+      // Each pass streams on from the reply so far; a repeat broken part-way starts another pass from the word taken.
+      for (;;) {
+        const begun = out;
+        const asked = begun ? [...messages, { role: "assistant" as const, content: begun }] : messages;
+        const stream = provider.chatStream({ ...request, messages: asked, max_tokens: Math.max(16, world.settings.replyReserve - Math.round(begun.length / 4)) }, signal);
+        let swap: string | undefined;
+        for await (const token of stream) {
+          out += token;
+          yield { type: "token", text: token };
+          // A model server that keeps sending after a stop is not waited on.
+          if (signal?.aborted) break;
+          // Nor is a narrator that has begun to speak for the player: what follows would be cut anyway.
+          if (world.settings.stopAtPlayer && playerSpeaksAt(out, playerName, onlyPronoun(player, cast, inScene, out)) > 0) break;
+          // Nor one that has run on past where it will be cut.
+          if (world.settings.toThePoint && /\s$/.test(token) && tailBegun(out, shapeOf(out))) break;
+          // Nor one that has started to copy itself: the word that finished the repeat is swapped for another.
+          // A token that holds anything but letters means the word before it is finished (tokens mostly start with the space).
+          if (written && lastLoops.length < MAX_SWAPS && /[^A-Za-z'\u2019]/.test(token)) {
+            const found = loopAt(out, written, LOOP_WORDS);
+            // A copy that could not be broken is let run to its end, and not asked about at every word of it.
+            if (!found) lettingRun = false;
+            else if (!lettingRun) {
+              const head = out.slice(0, found.cut);
+              const choices = await provider.nextWords!({ ...request, messages: [...messages, { role: "assistant", content: head }] }, signal);
+              choicesSeen ||= choices.length > 0;
+              const other = pickOther(choices, found.word, found.run, written);
+              lastLoops.push({ run: found.run, took: other?.trim() ?? "" });
+              if (other) {
+                swap = head + other;
+                break;
+              }
+              // No other word worth taking (none on offer, or every one carries the repeat on or is too unlikely): this
+              // copy goes on as it is being written. A server that offers no choices at all is not asked again this reply.
+              lettingRun = true;
+              if (!choicesSeen) written = undefined;
+            }
+          }
+        }
+        if (swap === undefined || signal?.aborted) break;
+        out = swap;
+        yield { type: "restart" };
+        yield { type: "token", text: out };
       }
     } catch (err) {
       // Stopping mid-reply keeps what was written so far.
@@ -556,6 +590,7 @@ async function* generateReply(
     return clean;
   }
   let lastCut = "";
+  let lastLoops: { run: string; took: string }[] = [];
   const limit = styleParagraphs(world.style);
   const shapeOf = (text: string): Shape => ({ limit, player: playerName, pronoun: onlyPronoun(player, cast, inScene, text), playerActs: rolled });
   let rolled = false;
@@ -739,6 +774,7 @@ async function* generateReply(
   }
 
   if (lastCut) debug.cut = lastCut;
+  if (lastLoops.length) debug.loops = lastLoops;
   updateMessage(db, message.id, { debug });
   yield { type: "changes", messageId: message.id, events, debug };
   yield { type: "done" };

@@ -196,6 +196,39 @@ The check found three things, each fixed before the table was taken:
 
 Not measured: how well a model reads a reply in a world this size. Past the first 4,000 characters of names the reader is not shown the rest, and whether it then takes a known thing for a new one has not been tried with a real model.
 
+## Sampler settings
+
+Roleplay guides often say a model server's defaults cause repetition, and suggest a temperature near 1, Min P 0.05, Top P 1, a repeat penalty of 1.08, a small presence penalty, and the DRY and XTC samplers. All of it was tried on MN Violet Lotus 12B in LM Studio, with the sample world and an eight-message script (set a bag down and ask about the lamp, ask for the log, ask who was on the water, look out of the window, threaten, pour tea, ask about Ilse, try the lamp room door), reading turned off so that only the narration varied.
+
+**What LM Studio acts on.** Each setting was sent at an extreme value against the same request at temperature 0. Top K, Min P, the repeat penalty, and the presence and frequency penalties all changed the output or held it to the likeliest word as they should. DRY (`dry_multiplier` and the rest) and XTC (`xtc_probability`, `xtc_threshold`) changed nothing: LM Studio takes them and ignores them. Its `logit_bias` takes only the model's own token numbers, which it has no way to look up.
+
+**What the settings did.** Twelve sessions of eight replies for each:
+
+| Temperature and sampling | Repeated four-word phrases per 1,000 words | Narration copies of six words or more, in 96 replies |
+| --- | ---: | ---: |
+| 0.8, nothing else sent (the defaults) | 13.2 | 46 |
+| 0.95, Min P 0.05, Top P 1, repeat penalty 1.08, presence penalty 0.3 | 11.4 | 41 |
+| 0.95, Min P 0.05 | 11.5 | 58 |
+| 0.95, Min P 0.05, repeat penalty 1.08 | 8.8 | 28 |
+| 0.95, Min P 0.05, presence penalty 0.3 | 13.5 | 40 |
+| 0.95, nothing else sent, three runs | 13.0, 12.2, 12.9 | 75, 42, 88 |
+
+The last row is the same setting three times, and its runs differ by more than the settings above do. None of the settings beat that noise, and the defaults are unchanged. They stay in Settings for anyone who wants them; the presence and frequency penalties were added there for this. A presence penalty brought one misspelt name ("Ile" for Ilse) in 96 replies; none of the others did.
+
+## Breaking repeats
+
+The narrator's copying is mostly of whole runs of its own words: "her voice steady but with an undercurrent of", "Mara Venn did not look up from her hands". **Break repeats** catches a run of six as it is written and swaps the sixth word for the model's next choice ([how](docs/how-it-works.md#breaking-repeats)). Same script, temperature 0.95, twelve sessions each:
+
+| | Narration copies of six words or more, in 96 replies | Repeated four-word phrases per 1,000 words | Seconds per eight-turn session |
+| --- | ---: | ---: | ---: |
+| Off, three runs | 75, 42, 88 | 13.0, 12.2, 12.9 | 140, 120, 145 |
+| On | 7 | 8.1 | 155 |
+| On, at temperature 0.8 | 22 | 13.4 | 184 |
+
+The first version checked only at punctuation, so most copies slipped past; it also swapped words in speech, which turned a keeper's "nineteen years" into "nineteen yours"; and it traded "did not look up" for "did not look away" and back, both having been written before. Each of those was fixed, with a test, before the "On" rows were taken. In the final run it was asked 21 times in 96 replies and swapped 12 words: a copy of "her voice was low and dangerous" came out "low and steady", and "she stood up from her chair" came out "from her seat". The other 9 times no word on offer was likely enough, and the copy stood. Six words was chosen by reading what was copied at five: "the key at her belt" is a fact said again.
+
+One model, one script, twelve sessions a row. The fall in copies is far outside the spread of the three runs without it; the four-word figure moves less, and whether the swapped words read better is for the reader.
+
 ## What the columns mean
 
 The corpus is 50 short exchanges set in the sample world, each with the changes a careful reader should record, followed by five long replies taken from real play and scored apart.
@@ -239,4 +272,4 @@ Load the model in your model server first. The run takes a few minutes for a 12B
 
 ---
 
-<sub>Last run: the main table on 20 December 2026 (Loom Scribe 0.1.0, with the Gemma and Qwen3 rows again on the code that became 0.2.0); the newest sections on 21 December 2026, on the code that became 0.4.0. Last reviewed: 21 December 2026, for Loom Scribe 0.5.0.</sub>
+<sub>Last run: the main table on 20 December 2026 (Loom Scribe 0.1.0, with the Gemma and Qwen3 rows again on the code that became 0.2.0); the newest sections on 21 December 2026, on the code that became 0.4.0, and *Sampler settings* and *Breaking repeats* the same day on the code after 0.5.0. Last reviewed: 21 December 2026, for Loom Scribe 0.5.0.</sub>
