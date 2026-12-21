@@ -21,6 +21,7 @@ import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
 import { type Shape, shapeReply, styleParagraphs, tailBegun } from "./shape.ts";
 import { restyleOpening } from "./opening.ts";
+import { cleanRoll, ruling } from "./dice.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { wornPhrases } from "./worn.ts";
 import { templateOf } from "./templates.ts";
@@ -279,6 +280,8 @@ export interface TurnOptions {
   direction?: string;
   /** The id of the character who should answer. Anything that is not a character other than the player is ignored. */
   speaker?: string;
+  /** `true` to roll a twenty-sided die for the player's move, or the number they rolled themselves. The reply is held to it. */
+  roll?: unknown;
 }
 
 /** A direction as it is sent: one line, no brackets of its own, and not long enough to crowd out the story. */
@@ -319,8 +322,10 @@ export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?
   const earlier: MessageVersion[] =
     last?.role === "assistant" ? (last.versions ?? [{ content: last.content, ...(last.debug?.direction ? { direction: last.debug.direction } : {}) }]) : [];
   const putBack = takeOutLastReply(deps.db, sessionId);
+  // The die is not rolled again: another telling of the same move has the same outcome.
+  const kept = options.roll === undefined && last?.role === "assistant" && last.debug?.roll ? { ...options, roll: last.debug.roll.value } : options;
   try {
-    yield* generateReply(deps, sessionId, signal, options, earlier);
+    yield* generateReply(deps, sessionId, signal, kept, earlier);
   } finally {
     // A model server that fails, or a stop before the first word, must not cost the player the reply they had.
     if (putBack && listMessages(deps.db, sessionId).at(-1)?.role !== "assistant") putBack();
@@ -528,7 +533,8 @@ async function* generateReply(
   }
   let lastCut = "";
   const limit = styleParagraphs(world.style);
-  const shapeOf = (text: string): Shape => ({ limit, player: playerName, pronoun: onlyPronoun(player, cast, inScene, text) });
+  const shapeOf = (text: string): Shape => ({ limit, player: playerName, pronoun: onlyPronoun(player, cast, inScene, text), playerActs: rolled });
+  let rolled = false;
 
   const entities = loadEntities(db, world.id);
   const player = world.playerId ? entities.get(world.playerId) : undefined;
@@ -541,6 +547,9 @@ async function* generateReply(
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
   const worn = world.settings.freshWords ? wornPhrases(history.filter((m) => m.role === "assistant").map((m) => m.content), [...entities.values()].map((e) => e.name)) : [];
   const direction = cleanDirection(options.direction);
+  // A roll is for a move the player made: with no message of theirs there is nothing to roll for.
+  const roll = carryOn ? undefined : cleanRoll(options.roll);
+  rolled = roll !== undefined;
   const wanted = typeof options.speaker === "string" ? entities.get(options.speaker) : undefined;
   const speaker = wanted?.type === "character" && wanted.id !== world.playerId ? { name: wanted.name, here: inScene.has(wanted.id) } : undefined;
   // Replies that follow one another are shown to the model as one: many chat templates refuse two turns running from
@@ -553,7 +562,7 @@ async function* generateReply(
     else turns.push({ ...m });
   }
   if (carryOn) turns.push({ role: "user", content: `(Nothing from ${playerName ?? "the player"} this time.)` });
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, worn };
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, worn, ruling: roll ? ruling(roll, playerName) : undefined };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -585,6 +594,7 @@ async function* generateReply(
   if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
   if (worn.length > 0) debug.worn = worn;
   if (direction) debug.direction = direction;
+  if (roll) debug.roll = roll;
   if (speaker) debug.speaker = speaker.name;
   let reply = yield* narrate(ctx.messages);
   // A small model now and then hands back a reply it has already given, word for word: most often the one before, and

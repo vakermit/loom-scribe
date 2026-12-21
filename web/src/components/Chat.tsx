@@ -108,6 +108,8 @@ function StorySoFar({ summary, count, disabled, onSave }: { summary: string; cou
  */
 const unread = (m: Message, all: Message[]) => Boolean(m.debug?.extraction?.error) || (!m.debug && all[all.indexOf(m) - 1]?.role === "user");
 
+const ROLL_LABEL = { disaster: "the worst outcome", failure: "a failure", partial: "a partial success", success: "a success", triumph: "the best outcome" } as const;
+
 export function Chat(props: Props) {
   const { messages, stream, debugOn, playerName, blocked } = props;
   const [draft, setDraft] = useState("");
@@ -127,13 +129,17 @@ export function Chat(props: Props) {
   const [directing, setDirecting] = useState(false);
   const [direction, setDirection] = useState("");
   const [speaker, setSpeaker] = useState("");
-  const takeOptions = (): TurnOptions | undefined => {
+  // A die for the next message only. Regenerate keeps the roll the reply already had, so it is not offered there.
+  const [rolling, setRolling] = useState(false);
+  const takeOptions = (withRoll = false): TurnOptions | undefined => {
     const text = direction.trim();
     const who = props.cast.some((c) => c.id === speaker) ? speaker : "";
+    const roll = withRoll && rolling;
     setDirection("");
     setSpeaker("");
     setDirecting(false);
-    return text || who ? { ...(text ? { direction: text } : {}), ...(who ? { speaker: who } : {}) } : undefined;
+    if (withRoll) setRolling(false);
+    return text || who || roll ? { ...(text ? { direction: text } : {}), ...(who ? { speaker: who } : {}), ...(roll ? { roll: true as const } : {}) } : undefined;
   };
   const steered = direction.trim() !== "" || speaker !== "";
   const [unfolded, setUnfolded] = useState<number | null>(null);
@@ -188,7 +194,7 @@ export function Chat(props: Props) {
     if (!text || busy || blocked) return;
     pinned.current = true;
     setDraft("");
-    props.onSend(text, takeOptions());
+    props.onSend(text, takeOptions(true));
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -292,6 +298,11 @@ export function Chat(props: Props) {
                     <button type="button" className="link-btn" onClick={() => props.onOpeningVersion(m.version === 1 ? 0 : 1)} disabled={busy}>
                       {m.version === 1 ? "Show it as written" : "Show it reworded"}
                     </button>
+                  </p>
+                )}
+                {m.role === "assistant" && m.debug?.roll && !revising && (
+                  <p className="msg-asked">
+                    The die came up {m.debug.roll.value} of {m.debug.roll.of}: {ROLL_LABEL[m.debug.roll.outcome]}.
                   </p>
                 )}
                 {m.role === "assistant" && (m.debug?.direction || m.debug?.speaker) && !revising && (
@@ -495,7 +506,10 @@ export function Chat(props: Props) {
             <button type="button" className="link-btn" onClick={() => setDirecting(true)}>
               Direct the next reply
             </button>
-          )}
+          )}{" "}
+          <button type="button" className="link-btn" aria-pressed={rolling} onClick={() => setRolling((r) => !r)} title="A twenty-sided die decides how your next move turns out, and the narrator is held to it">
+            {rolling ? "A die will be rolled for this move. Don't roll" : "Roll for it"}
+          </button>
         </p>
       </form>
     </section>

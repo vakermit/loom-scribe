@@ -606,7 +606,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ req, p, body }) => {
         const sent = await body();
         const text = String(sent.text ?? "");
-        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
+        return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker, roll: sent.roll }));
       },
     ],
     // Three ideas for the player's next move, from what the player has already read.

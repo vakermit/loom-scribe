@@ -87,6 +87,8 @@ The same panel has a list, **Who answers**. Pick a character and the next reply 
 
 **Suggest a move**, under the message box, asks the model for three things your character could do or say next. Pick one and it lands in the box for you to change or send; nothing reaches the story until you do. The model is shown only what you have already read, never the record, so a suggestion cannot give away what a character is hiding. Tried ten times in a row on the 12B model it gave three usable ideas every time, though they stay close to the obvious.
 
+**Roll for it**, beside it, throws a twenty-sided die for what your character is about to attempt. The narrator is told the result as a ruling, not a suggestion: a failure fails, a success succeeds, and the middle of the range succeeds at a cost. The number is shown on the reply, and Regenerate keeps it, so a bad roll cannot be thrown again by asking for another reply.
+
 **Regenerate** keeps what it replaces. Once the newest reply has been regenerated, arrows beside it step back and forward through its versions, up to eight. The one you leave showing is the one the story goes on from: its text is put in place and read for changes again, and what the other version had changed in the record is withdrawn. Once you send your next message the choice is made; older replies keep their versions in an export but can no longer be switched.
 
 **Edit**, which appears beside a message's name when you point at it, rewrites that message where it stands.

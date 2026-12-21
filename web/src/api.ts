@@ -33,6 +33,8 @@ export interface TurnOptions {
   direction?: string;
   /** The id of the character who should answer. */
   speaker?: string;
+  /** Roll a twenty-sided die for this move and hold the reply to it. */
+  roll?: true;
 }
 
 export interface SettingsPatch {

@@ -27,6 +27,8 @@ export interface Shape {
   player?: string;
   /** "he" or "she", when in this scene it can only mean the player. */
   pronoun?: string;
+  /** A die decided the player's move, so the narrator has to tell how it went: a paragraph about the player is the reply doing its job. */
+  playerActs?: boolean;
 }
 
 const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -79,7 +81,7 @@ function paragraphs(text: string): { parts: string[]; joiner: string } {
 function kept(parts: string[], shape: Shape): { parts: string[]; ended: boolean } {
   const out = [parts[0]!];
   for (let i = 1; i < parts.length; i++) {
-    if (opensOnPlayer(parts[i]!, shape)) return { parts: out, ended: true };
+    if (!shape.playerActs && opensOnPlayer(parts[i]!, shape)) return { parts: out, ended: true };
     if (shape.limit !== undefined && out.length >= shape.limit * 2) return { parts: out, ended: true };
     if (shape.limit === undefined || i < shape.limit || spoken(parts[i]!)) out.push(parts[i]!);
   }
@@ -113,5 +115,5 @@ export function tailBegun(text: string, shape: Shape): boolean {
   if (so.ended || (shape.limit !== undefined && so.parts.length >= shape.limit * 2 && done.length < parts.length)) return true;
   // The paragraph being written has opened on the player: no need to see how it ends. The word must be whole.
   const current = parts.at(-1)!;
-  return done.length < parts.length && /\s/.test(current) && opensOnPlayer(current.replace(/\S+$/, ""), shape);
+  return !shape.playerActs && done.length < parts.length && /\s/.test(current) && opensOnPlayer(current.replace(/\S+$/, ""), shape);
 }

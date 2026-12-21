@@ -15,6 +15,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Continue.** Under the newest reply: the narrator carries the scene on without a message from you, and is asked to have someone else make the next move. Replies that follow one another reach the model as one, so chat templates that insist on alternating turns still work.
 - **Suggest a move.** Under the message box: three things your character could do or say next, to pick, edit and send. The model sees only the story you have read, not the record, so it cannot give a secret away. Ideas that are instructions ("Ask her about…") or bring in a name the story never showed are passed over. On the 12B model: three usable ideas in 10 of 10 asks, against 4 of 6 before those two checks.
 - **Notes.** A tab beside the story for your own notes on a session. They save as you type, go along with an exported session or world, and are never sent to a model: the narrator cannot act on a guess you wrote down.
+- **Roll for it.** A link under the message box throws a twenty-sided die for what your character attempts, and the narrator is held to the result: a failure fails, a success succeeds, the middle succeeds at a cost. The number is shown on the reply and kept when you regenerate.
 
 ### Changed
 

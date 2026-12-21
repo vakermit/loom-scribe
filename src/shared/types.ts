@@ -267,6 +267,8 @@ export interface TurnDebug {
   cut?: string;
   /** Passages from earlier in the session that were put back in front of the narrator this turn. */
   recalled?: { text: string; score: number; by?: "words" | "meaning" | "both" }[];
+  /** The die rolled for the player's move, which the reply was held to. */
+  roll?: Roll;
   /** What the player asked of this one reply, from outside the story. */
   direction?: string;
   /** The character the player asked to hear from in this reply. */
@@ -330,6 +332,15 @@ export interface ModelInfo {
   loaded?: boolean;
   contextLength?: number;
   kind?: string;
+}
+
+export type RollOutcome = "disaster" | "failure" | "partial" | "success" | "triumph";
+
+/** A twenty-sided die rolled for one move. 1 is the worst outcome, 2 to 7 fail, 8 to 13 succeed in part, 14 to 19 succeed, 20 is the best. */
+export interface Roll {
+  value: number;
+  of: 20;
+  outcome: RollOutcome;
 }
 
 export type TurnEvent =

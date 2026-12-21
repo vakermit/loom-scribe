@@ -153,6 +153,8 @@ export function assembleContext(input: {
   recalled?: string[];
   /** Phrases the narrator has used in several recent replies, to be asked not to use again. */
   worn?: string[];
+  /** The outcome of a die rolled for the player's move, already worded for the narrator. */
+  ruling?: string;
   /** What the player asked of this one reply, from outside the story ("make her angrier"). Never kept. */
   direction?: string;
   /** The character the player wants to hear from in this one reply, and whether they are in the scene already. */
@@ -302,7 +304,8 @@ export function assembleContext(input: {
     : "";
   const requests = [answers, input.direction ?? ""].filter(Boolean).join(" ");
   const directed = requests ? `[A request for this one reply, from outside the story: ${requests}]` : "";
-  const note = [noted ? `[${noted}]` : "", push, directed].filter(Boolean).join("\n\n");
+  // A ruling goes last of all: it is the one thing in the note the narrator is not free to weigh.
+  const note = [noted ? `[${noted}]` : "", push, directed, input.ruling ?? ""].filter(Boolean).join("\n\n");
   const noteTokens = note ? estimateTokens(note) + 2 : 0;
   let room = settings.contextLength - settings.replyReserve - systemTokens - noteTokens;
   const kept: ChatMessage[] = [];
