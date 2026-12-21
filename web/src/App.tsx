@@ -11,6 +11,7 @@ import { Manage } from "./components/Manage.tsx";
 import { SettingsDialog } from "./components/SettingsDialog.tsx";
 import { FindPanel } from "./components/FindPanel.tsx";
 import { NotesPanel } from "./components/NotesPanel.tsx";
+import { TimelinePanel } from "./components/TimelinePanel.tsx";
 import { CheckpointsPanel, DebugPanel, LogPanel, ReviewPanel } from "./components/SidePanels.tsx";
 import { WorldPanel } from "./components/WorldPanel.tsx";
 
@@ -53,6 +54,8 @@ export function App() {
   const [findQuery, setFindQuery] = useState("");
   /** A message the story should scroll to, and an entry the World tab should open; the number makes a repeat count. */
   const [jump, setJump] = useState<{ id: string; n: number } | null>(null);
+  // The Log tab's two ways of listing: as it happened in real time, or by the story's own days.
+  const [byDay, setByDay] = useState(false);
   const [openEntry, setOpenEntry] = useState<{ id: string; n: number } | null>(null);
   const [acting, setActing] = useState(false);
   const [route, setRoute] = useState<Route>(readRoute);
@@ -681,7 +684,32 @@ export function App() {
                 disabled={busy || acting}
               />}
             {view && tab === "review" && <ReviewPanel pending={view.pending} onAction={eventAction} disabled={busy || acting} />}
-            {view && tab === "log" && <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />}
+            {view && tab === "log" && (
+              <>
+                <div className="switch pad" role="group" aria-label="How to list the changes">
+                  <button type="button" className="link-btn" aria-pressed={!byDay} onClick={() => setByDay(false)}>
+                    Newest first
+                  </button>
+                  <button type="button" className="link-btn" aria-pressed={byDay} onClick={() => setByDay(true)}>
+                    By story day
+                  </button>
+                </div>
+                {byDay ? (
+                  <TimelinePanel
+                    worldId={view.world.id}
+                    refreshKey={logKey}
+                    sessions={view.sessions}
+                    onMessage={(sid, mid) => {
+                      if (sid && sid !== sessionId) setSessionId(sid);
+                      setJump({ id: mid, n: Date.now() });
+                      setPanelOpen(false);
+                    }}
+                  />
+                ) : (
+                  <LogPanel worldId={view.world.id} refreshKey={logKey} onAction={eventAction} disabled={busy || acting} />
+                )}
+              </>
+            )}
             {view && tab === "debug" && <DebugPanel messages={messages} selectedId={selectedId} onSelect={setSelectedId} />}
           </div>
         </aside>

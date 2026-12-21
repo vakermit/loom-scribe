@@ -18,6 +18,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Roll for it.** A link under the message box throws a twenty-sided die for what your character attempts, and the narrator is held to the result: a failure fails, a success succeeds, the middle succeeds at a cost. The number is shown on the reply and kept when you regenerate.
 - **Keep in view.** A tick box on any entry pins it, so the narrator is shown it every turn wherever the scene is: the absent character everyone fears, the debt nobody mentions. Twelve to a world; pinned entries are marked in the list and travel with an exported world.
 - **Memory meter.** A thin bar under the message box shows how full the model's context was on the newest reply (record, story, room for the reply) and says when older messages have been summarised or left out. It turns amber from 85% and red when nothing is left.
+- **The story by its own days.** The Log tab has a second view, By story day: what the record says changed on Day 1, that night, the next morning, across every session of the world. A line opens the exchange it came from.
 
 ### Changed
 

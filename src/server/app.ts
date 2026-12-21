@@ -12,6 +12,7 @@ import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadC
 import type { Asset } from "../embedded.ts";
 import type { DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
+import { timeline } from "./timeline.ts";
 import { exportSession, importSession, overview, removeSession, resetSession, resetWorld, sessionStory } from "./manage.ts";
 import { createProvider, listProviders } from "./providers/index.ts";
 import type { Provider } from "./providers/types.ts";
@@ -371,6 +372,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         return { drafted: events.length, failed, ...worldView(world.id) };
       },
     ],
+    // The story's changes by its own days: see timeline.ts.
+    ["GET", /^\/api\/worlds\/([\w-]+)\/timeline$/, ({ p }) => timeline(db, p[0]!, templateOf(getWorld(db, p[0]!)))],
     [
       "GET",
       /^\/api\/worlds\/([\w-]+)\/events$/,

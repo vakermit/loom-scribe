@@ -99,6 +99,7 @@ Every change to the record is an entry in a log. Nothing is overwritten silently
 - **Chips** under a reply show what that reply changed. **Undo** takes a change back; **Redo** puts it back.
 - **Review** holds changes that were not applied by themselves: anything high-risk (a change of status, such as a death), anything the reader was unsure of, and a few cases where the text is ambiguous (an item that seems to have been put down by someone still carrying it). **Accept** applies one; **Reject** discards it.
 - **Log** lists the newest 200 changes with their source (you, the reader, or a seed such as the sample world or a character card) and status. The words a change was based on show when you hover over its chip, and beside it in Review.
+- **By story day**, at the top of the Log, lays the same changes out by the story's own clock: each day, each part of the day, and what changed then, across every session of the world. Click a line to go to the exchange it came from. Only what the story changed is shown, not the setting up of the world, and a world with no Clock entry has no days to show.
 
 Undo corrects the record, not the story. If the text still says a thing happened, a later reading may record it again. To take an event out of the story itself, use **Regenerate** or **Delete last message** while that reply is still the newest. Both also take back whatever the reply changed.
 

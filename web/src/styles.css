@@ -1881,3 +1881,39 @@ pre {
   max-width: 62ch;
   line-height: 1.5;
 }
+
+/* A two-way switch made of links: the pressed one is the view being shown. */
+.switch {
+  display: flex;
+  gap: 14px;
+  padding-bottom: 0;
+  font-size: 12px;
+}
+.switch .link-btn[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration: none;
+  cursor: default;
+}
+
+/* The log by story day. */
+.timeline section {
+  padding: 4px 14px 10px;
+}
+.timeline h3 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+.timeline h4 {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-faint);
+}
+.timeline ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}

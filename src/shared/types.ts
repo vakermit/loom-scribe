@@ -135,6 +135,31 @@ export interface WorldEvent {
   createdAt: string;
 }
 
+/** The record's changes laid out by the story's own clock. */
+export interface TimelineEntry {
+  sessionId: string | null;
+  messageId: string;
+  /** What that exchange changed, in the log's own wording. */
+  changes: string[];
+}
+
+export interface TimelinePart {
+  /** The time of day, or "" when the clock had none. */
+  time: string;
+  entries: TimelineEntry[];
+}
+
+export interface TimelineDay {
+  day: string;
+  parts: TimelinePart[];
+}
+
+export interface Timeline {
+  /** False when this world keeps no clock: there are no days to lay anything out by. */
+  kept: boolean;
+  days: TimelineDay[];
+}
+
 /** A first passage a session can start from: a card's greeting, or the sample world's first scene. */
 export interface Opening {
   /** Where it came from, usually the card's name. */
