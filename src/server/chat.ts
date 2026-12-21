@@ -107,6 +107,16 @@ export function narratedTense(text: string): "past" | "present" | undefined {
   return undefined;
 }
 
+/**
+ * Narration that speaks of the player character as "you", judged outside quoted speech. One stray "you" can be free
+ * indirect speech; two or more, or one at the head of a sentence, is the narrator addressing the player.
+ */
+export function narratesAsYou(text: string): boolean {
+  const prose = text.replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, " ");
+  const all = prose.match(/\b(you|your|yours|yourself)\b/gi) ?? [];
+  return all.length >= 2 || /(^|[.!?]\s+)You(r)?\b/.test(prose);
+}
+
 const TITLES = new Set("the a an sir lady lord dr mr mrs ms miss captain old young brother sister father mother".split(" "));
 
 /**
@@ -533,15 +543,28 @@ async function* generateReply(
     reply = (yield* narrate(again)) || reply;
   }
   // A reply in the wrong tense sets the tense of everything after it, so it is written once more before it is kept.
+  // The same goes for one that addresses the player as "you" when the style asks for the third person. The player
+  // writes "I set my bag down", an imported greeting often says "You step into the tavern", and a small model follows
+  // either: after a second-person opening a 12B wrote "you" in 24 of 24 replies. Both faults share the one retry.
   const asked = styleTense(world.style);
-  const got = reply ? narratedTense(reply) : undefined;
-  if (asked && got && got !== asked && !signal?.aborted) {
+  const third = !!playerName && /third person/i.test(world.style) && !/second person/i.test(world.style);
+  const faults = (text: string) => {
+    const got = narratedTense(text);
+    return { tense: asked && got && got !== asked ? got : undefined, you: third && narratesAsYou(text) };
+  };
+  const count = (f: ReturnType<typeof faults>) => (f.tense ? 1 : 0) + (f.you ? 1 : 0);
+  const first = reply ? faults(reply) : { tense: undefined, you: false };
+  if (count(first) > 0 && !signal?.aborted) {
     yield { type: "restart" };
-    const fix = `[That reply was in the ${got} tense. The same moment again, in the ${asked} tense throughout.]`;
+    const was = [first.tense ? `was in the ${first.tense} tense` : "", first.you ? `spoke of ${playerName} as "you"` : ""].filter(Boolean).join(" and ");
+    const want = [first.tense ? `in the ${asked} tense throughout` : "", first.you ? `in the third person, with ${playerName} by name and never "you"` : ""].filter(Boolean).join(", ");
+    const fix = `[That reply ${was}. The same moment again, ${want}.]`;
     const again = ctx.messages.map((m, i) => (i === ctx.messages.length - 1 ? { ...m, content: `${m.content}\n\n${fix}` } : m));
     const second = yield* narrate(again);
-    if (second) {
-      debug.regenerated = { reason: `The reply was written in the ${got} tense and the style asks for the ${asked} tense.`, previous: reply };
+    // A second try that still addresses the player as "you" is no gain; the first is kept and nothing is claimed.
+    if (second && (!first.you || count(faults(second)) < count(first))) {
+      const why = [first.tense ? `was written in the ${first.tense} tense and the style asks for the ${asked} tense` : "", first.you ? `spoke of ${playerName} as "you" and the style asks for the third person` : ""].filter(Boolean).join(", and ");
+      debug.regenerated = { reason: `The reply ${why}.`, previous: reply };
       reply = second;
     }
   }

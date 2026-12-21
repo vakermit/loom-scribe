@@ -19,6 +19,7 @@ What changed in each version, newest first. Dates are year-month-day.
 
 - Asking for another reply no longer loses the one you had when the model server fails or you stop before the first word.
 - The single-file program's `doctor` no longer reports on Bun, dependencies and the UI build, none of which it has.
+- A reply that addresses your character as "you" in a third-person world is written once more, as a reply in the wrong tense already was; one rewrite covers both. After a second-person opening passage the 12B model wrote "you" in 24 of 24 replies before and 9 of 24 after.
 
 ## 0.3.0 (2026-12-20)
 
