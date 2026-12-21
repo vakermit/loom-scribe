@@ -545,7 +545,8 @@ async function* generateReply(
   const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
-  const worn = world.settings.freshWords ? wornPhrases(history.filter((m) => m.role === "assistant").map((m) => m.content), [...entities.values()].map((e) => e.name)) : [];
+  // For the Debug tab only. Naming these to the narrator made it use them more, not less (BENCH.md).
+  const worn = wornPhrases(history.filter((m) => m.role === "assistant").map((m) => m.content), [...entities.values()].map((e) => e.name));
   const direction = cleanDirection(options.direction);
   // A roll is for a move the player made: with no message of theirs there is nothing to roll for.
   const roll = carryOn ? undefined : cleanRoll(options.roll);
@@ -562,7 +563,7 @@ async function* generateReply(
     else turns.push({ ...m });
   }
   if (carryOn) turns.push({ role: "user", content: `(Nothing from ${playerName ?? "the player"} this time.)` });
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, worn, ruling: roll ? ruling(roll, playerName) : undefined };
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, ruling: roll ? ruling(roll, playerName) : undefined };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {

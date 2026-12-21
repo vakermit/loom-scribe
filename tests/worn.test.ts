@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { assembleContext } from "../src/server/context.ts";
 import { wornPhrases } from "../src/server/worn.ts";
 import { sampleApp } from "./helpers.ts";
 
@@ -41,31 +40,19 @@ describe("finding the phrases a narrator keeps reusing", () => {
   });
 });
 
-describe("asking for other words", () => {
-  test("the phrases ride with the newest message, and nothing is added when there are none", async () => {
-    const t = await sampleApp();
-    const view = await t.json("GET", `/api/worlds/${t.worldId}`);
-    const { loadEntities } = await import("../src/server/events.ts");
-    const { templateOf } = await import("../src/server/templates.ts");
-    const base = { world: view.world, template: templateOf(view.world), entities: loadEntities(t.db, t.worldId), history: [{ role: "user" as const, content: "I wait." }], corrections: [] };
-    const withWorn = assembleContext({ ...base, worn: ["she said flatly", "took a step towards him"] });
-    expect(withWorn.messages.at(-1)!.content).toContain('find other words this time: "she said flatly", "took a step towards him".');
-    expect(assembleContext(base).messages.at(-1)!.content).not.toContain("find other words");
-  });
-
-  test("a turn passes them on once the narrator has repeated itself, unless the setting is off", async () => {
+describe("what is done with them", () => {
+  test("they are reported on the reply and never sent to the narrator", async () => {
     const t = await sampleApp();
     const reply = (n: number) => `Mara took a step towards him, the ${["first", "second", "third", "fourth"][n]} time. "No," she said.`;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       t.provider.narration = [reply(i)];
       await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: `I ask again, ${i}.` });
     }
-    t.provider.narration = [reply(3)];
-    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I ask once more." });
-    expect(t.provider.streamCalls.at(-1)!.messages.at(-1)!.content).toContain('"took a step towards him"');
-    await t.json("PATCH", `/api/worlds/${t.worldId}`, { settings: { freshWords: false } });
-    t.provider.narration = ["She shook her head."];
-    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "And again." });
-    expect(t.provider.streamCalls.at(-1)!.messages.at(-1)!.content).not.toContain("find other words");
+    const last = (await t.json("GET", `/api/sessions/${t.sessionId}`)).messages.at(-1);
+    expect(last.debug.worn).toContain("took a step towards him");
+    // Naming a phrase to the narrator brought it back more often than saying nothing, so nothing is said.
+    const note = t.provider.streamCalls.at(-1)!.messages.at(-1)!.content;
+    expect(note).not.toContain("find other words");
+    expect(note.slice(note.indexOf("["))).not.toContain("took a step towards him");
   });
 });

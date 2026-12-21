@@ -15,7 +15,6 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   regenerateOnClash: true,
   stopAtPlayer: true,
   toThePoint: true,
-  freshWords: true,
   summarize: "auto",
   nudge: true,
   recall: true,

@@ -3,7 +3,13 @@
  *
  * A small model writes each reply with its last few in view and copies their turns of phrase forward: "she said
  * flatly", "took a step towards him", "it was clear that". After a dozen replies the story reads as if on a loop.
- * This finds the phrases, without a model, so the narrator can be asked for other words.
+ * This finds the phrases, without a model.
+ *
+ * They are shown on the Debug tab and go no further. The first use made of them was a sentence in the note sent with
+ * the player's message: "Already used more than once in this story, so find other words this time", then the list.
+ * Measured on a 12B model over 24 replies each way, a phrase named like that came back in the very next reply 11
+ * times in 29; phrases that would have been named, in three runs where nothing was said, came back 15 times in 119.
+ * Putting the words in front of the model is what makes it write them. (BENCH.md, "How the narrator writes".)
  */
 
 const STOP = new Set(

@@ -433,8 +433,10 @@ export function DebugPanel({
 
       {debug.worn && debug.worn.length > 0 && (
         <>
-          <h3>Asked for other words</h3>
-          <p className="card-meta">Used in several recent replies: {debug.worn.map((p) => `“${p}”`).join(", ")}</p>
+          <h3>Phrases the narrator leans on</h3>
+          <p className="card-meta">
+            In several of the replies before this one: {debug.worn.map((p) => `“${p}”`).join(", ")}. They are listed for you and not sent to the narrator: naming them made it use them more.
+          </p>
         </>
       )}
 

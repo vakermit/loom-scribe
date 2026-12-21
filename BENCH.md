@@ -94,7 +94,32 @@ The shaping keeps anything a character says. Of the 53 paragraphs the model wrot
 
 The fresh run is shorter than the shaped one because the story it builds on is itself shaped: the model sees shorter replies behind it and writes shorter ones. It is also faster, since generation stops once the rest is certain to be cut.
 
-One run of each, one model, one script: the direction is clear, the exact figures would move on another run. Whether the shorter replies read better is a judgement the numbers do not make; turn the setting off under Settings to compare.
+One run of each, one model, one script: the direction is clear, the exact figures would move on another run. A second run with the setting on, nothing else changed, gave 50 repeated phrases a session where this one gave 32. Whether the shorter replies read better is a judgement the numbers do not make; turn the setting off under Settings to compare.
+
+### Asking for other words: tried, and taken out
+
+The repeated phrases are easy to find without a model ("she took a step", "her voice was low", "barely above a whisper"), so the next thing tried was to name them. From the fourth reply on, the note sent with the player's message carried one more sentence: *Already used more than once in this story, so find other words this time*, and up to five phrases.
+
+| | Replies with phrases to name | Phrases named | Used again in that very reply |
+| --- | --- | --- | --- |
+| Phrases named to the narrator | 10 | 29 | 11 (38%) |
+| Same script, nothing said | 12 | 40 | 7 (18%) |
+| An earlier run, nothing said | 10 | 25 | 2 (8%) |
+| A different script, nothing said | 15 | 54 | 6 (11%) |
+
+For the rows where nothing was said, the phrases are the ones that would have been named. A phrase put in front of the model came back about three times as often as one left alone: 11 in 29 against 15 in 119. The count of repeated phrases per session did not move outside what two runs of the same settings give (36 with the sentence, 32 and 50 without). So the sentence is gone. The phrases are still found, and the Debug tab lists them for your own interest. The other lever is a repeat penalty, under the sampler settings, which acts on the model's choice of words and not on what it reads. It has not been measured here.
+
+### Speaking of the player as "you"
+
+A world told in the third person can be started from an opening passage written to the reader: "You step off the supply boat…". Character cards are usually written that way. The 12B model then stays in that voice, in the present tense, whatever the style line says.
+
+| Second-person opening, 3 sessions of 8 turns | Replies that narrate "you" | Replies rewritten | Words, median |
+| --- | --- | --- | --- |
+| No guard for it | 24 of 24 | 24 (for tense alone) | |
+| One rewrite when a reply says "you" | 9 of 24 | 15 | |
+| The opening itself reworded on the first turn | 1 of 24 | 0 | 102 |
+
+The rewrite treats the symptom one reply at a time, and each reply still has the second-person opening above it. Rewording the opening once, into the world's own voice, removes the cause: the three openings came back in the third person and the past tense with every spoken line intact, and after that the model needed no correcting. The reworded opening is checked before it is kept (no "you" outside speech, the asked-for tense, a length within 0.7 to 1.4 of the original, every spoken line still there), and the passage as written is kept beside it and can be shown again from the note under the first message.
 
 ## What the columns mean
 

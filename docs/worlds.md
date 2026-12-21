@@ -224,4 +224,6 @@ A world keeps a list of openings: first passages a story can start from. Importi
 
 So a second session with the same card can begin from another greeting, which is what alternate greetings are for. Nothing is read into the record from an opening: it sets the scene, and the record is what you or the card set up.
 
+Card greetings are usually written to the reader, in the present tense: "You push the door open…". In a world whose style asks for the third person, the narrator would follow that voice for the rest of the story. So when you send your first message, an opening like that is reworded once into the world's voice, with every spoken line kept as it was. A note under the first message says so, and **Show it as written** brings the original back.
+
 A greeting's `{{user}}` is filled in with the player character's name as it was when the card was imported. Import the card after choosing the player character, or edit the passage once the session has started (**Edit** beside the message). The list holds up to 24 passages and travels with an exported world.

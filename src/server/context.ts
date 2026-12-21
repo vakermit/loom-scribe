@@ -151,8 +151,6 @@ export function assembleContext(input: {
   nudge?: boolean | "press" | "lead";
   /** Passages from earlier in the session, already chosen, to show word for word. */
   recalled?: string[];
-  /** Phrases the narrator has used in several recent replies, to be asked not to use again. */
-  worn?: string[];
   /** The outcome of a die rolled for the player's move, already worded for the narrator. */
   ruling?: string;
   /** What the player asked of this one reply, from outside the story ("make her angrier"). Never kept. */
@@ -291,8 +289,7 @@ export function assembleContext(input: {
       : asked === "present"
         ? "Present tense throughout (she says, she looks), never the past (she said, she looked)."
         : "";
-  const fresh = input.worn?.length ? `Already used more than once in this story, so find other words this time: ${input.worn.map((p) => `"${p}"`).join(", ")}.` : "";
-  const noted = [rules.replace(/\n/g, " "), tenseLast, fresh].filter(Boolean).join(" ");
+  const noted = [rules.replace(/\n/g, " "), tenseLast].filter(Boolean).join(" ");
   // A direction is the player speaking to the narrator, not their character acting. It is the last thing read:
   // measured on a 12B model, 16 of 18 were followed there against 12 of 18 ahead of the rules, and in neither place
   // did an order given in the present tense pull the narration into it (0 of 36).
