@@ -7,9 +7,15 @@ import type { Provider, ProviderModule, ProviderOptions } from "./types.ts";
 
 const modules = new Map<string, ProviderModule>();
 
-/** Add a backend. A module is one file exporting a ProviderModule; see lmstudio.ts for the smallest example. */
-export function registerProvider(module: ProviderModule): void {
+/**
+ * Add a backend. A module is one file exporting a ProviderModule; see lmstudio.ts for the smallest example.
+ * Returns a function that takes it away again.
+ */
+export function registerProvider(module: ProviderModule): () => void {
   modules.set(module.id, module);
+  return () => {
+    if (modules.get(module.id) === module) modules.delete(module.id);
+  };
 }
 
 registerProvider(lmstudio);

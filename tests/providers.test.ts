@@ -103,7 +103,8 @@ describe("providers", () => {
 
   test("a provider module added with registerProvider can be created by id", async () => {
     const made: string[] = [];
-    registerProvider({
+    // Taken away at the end, so the list other test files see is the built-in one whatever order they run in.
+    const remove = registerProvider({
       id: "test-only-backend",
       label: "Test backend",
       defaultBaseUrl: "http://127.0.0.1:1/v1",
@@ -124,6 +125,8 @@ describe("providers", () => {
     expect(made).toEqual(["http://127.0.0.1:2/v1"]);
     expect(listProviders().some((x) => x.id === "test-only-backend")).toBe(true);
     expect(() => createProvider("no-such-backend", { baseUrl: "", apiKey: "" })).toThrow("Unknown provider: no-such-backend");
+    remove();
+    expect(listProviders().some((x) => x.id === "test-only-backend")).toBe(false);
   });
 });
 
