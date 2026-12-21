@@ -4,6 +4,8 @@
 
 Loom Scribe is a local roleplay engine for people who run language models on their own machine. It sits between you and your model server and keeps a database of the story world: who the characters are, what they look like, where they are, who holds what, and which plot threads are open. Every reply is read for changes, the record is updated, and the relevant parts of the record go back into the model's context on the next turn.
 
+![The story on the left with chips for the changes a reply caused, and the world's record on the right](docs/images/story.png)
+
 Chat frontends usually treat consistency as prompt text you maintain by hand. Loom Scribe treats it as data: every change is an entry in a log you can inspect, undo, or approve.
 
 Status: early (v0.2). It runs, it is tested, and it is still changing. The [changelog](CHANGELOG.md) says what each version added.

@@ -75,12 +75,17 @@ Last, open **Settings** and set the world's **Context length** to the context le
 
 ## The screen
 
+![The story on the left, the World tab on the right](images/story.png)
+
 - **Chat**, on the left. Enter sends; Shift+Enter starts a new line. Under each reply are chips for the changes it caused, each with **Undo**.
 - **World**: the record. Every field is editable.
 - **Review**: changes waiting for your yes or no. A number on the tab shows how many.
 - **Log**: the changes made to this world, newest first, each with its status.
+- **Find**: searches this world's sessions, record and log at once.
 - **Saves**: checkpoints.
 - **Debug**: what was sent to the model for the selected turn and what the reader made of the reply. The **Debug on / Debug off** button in the header shows or hides it.
+
+![The Log tab: every change with where it came from and an Undo](images/log.png)
 
 ## Command line
 

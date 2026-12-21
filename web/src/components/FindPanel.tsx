@@ -13,7 +13,8 @@ function Marked({ text, terms }: { text: string; terms: string[] }) {
   );
 }
 
-const day = (iso: string) => iso.slice(0, 10);
+// The day as the player's own clock has it, as the Manage page shows it; the stored time is UTC.
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 const cut = (flag: boolean) => (flag ? <p className="field-hint">Only the newest are shown. Add a word to narrow it down.</p> : null);
 
 export function FindPanel({

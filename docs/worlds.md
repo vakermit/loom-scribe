@@ -109,6 +109,8 @@ A world can have several sessions, chosen from the menu in the header. Each sess
 
 **Manage worlds…** at the foot of the World menu lists every world with what it tracks, how many sessions and messages it holds and when it was last played. **Manage sessions…** at the foot of the Session menu lists the sessions of the open world. The number in a world's **Sessions** column opens that world's sessions, whichever world is open.
 
+![The Manage worlds page, with two branches listed under the world they came from](images/manage.png)
+
 On the worlds page:
 
 - **Open** returns to the story in that world.
@@ -131,6 +133,8 @@ Before a reset, or before a session is deleted, the world is saved as an automat
 When a session no longer fits the model's context, its oldest messages are folded into a summary that is sent in their place. It appears as **Story so far** above the chat, and you can correct it there. See [How it works](how-it-works.md#6-the-running-summary) for the details and [Settings](settings.md) to turn it off.
 
 ## Finding things
+
+![The Find tab with a search for "key": two passages of story, one entry and one log line](images/find.png)
 
 The **Find** tab looks through the world you are in: every session's story, the record, and the log of changes. Type a name, a word or two, or a `"phrase in quotes"`. Every word has to be there, in any order; capitals do not matter.
 

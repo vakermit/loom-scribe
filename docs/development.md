@@ -66,6 +66,7 @@ src/bench/               the benchmark runner, its corpus and its own frozen cop
 web/src/                 the React UI
 tests/                   bun test
 scripts/                 dev runner, single-file build, private-info check, first-token timing
+scripts/shots/           sets up the sample story and takes the pictures in docs/images
 ```
 
 [How it works](how-it-works.md) follows a turn through these files.
