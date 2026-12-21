@@ -8,7 +8,7 @@ Loom Scribe is a local roleplay engine for people who run language models on the
 
 Chat frontends usually treat consistency as prompt text you maintain by hand. Loom Scribe treats it as data: every change is an entry in a log you can inspect, undo, or approve.
 
-Status: early (v0.2). It runs, it is tested, and it is still changing. The [changelog](CHANGELOG.md) says what each version added.
+Status: early (v0.3). It runs, it is tested, and it is still changing. The [changelog](CHANGELOG.md) says what each version added.
 
 Free for noncommercial use; commercial use needs permission. See [Licence](#licence).
 
