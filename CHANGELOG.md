@@ -24,11 +24,16 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Import a SillyTavern chat.** On a world's sessions page, the import button now also takes a SillyTavern chat file (`.jsonl`) and makes a session of it: messages in order, the other swipes of a reply as its other versions, system notes left out. Only the words come across; the record is not changed by them.
 - **Share a template.** **Template** on the Manage worlds page downloads a world's setup without its story: its kinds of entry, writing style and settings, and no entries, premise, messages or log. Importing that file makes a new, empty world set up the same way.
 - **A light theme.** **Settings → Appearance** switches between dark (still the default), light, and following the device. The choice is kept in the browser.
+- `SECURITY.md`: what the app protects (it listens on this computer only, checks where a request comes from, and sends nothing out except your turns to the model server you chose), what it does not, and how to report a fault.
+- A GitHub Actions workflow that runs the private-details check, the type check, the tests and the build on Linux, Windows and macOS. It has never run: there is no remote repository yet.
+- `bun run speed`: times the app's own work in worlds of 100, 1,000 and 5,000 entries, with no model involved. Figures and findings are in BENCH.md under "A large world".
 
 ### Changed
 
 - **A limit on how long a reading may take** (Settings, 120 seconds unless you change it). A model that thinks for minutes and answers nothing no longer holds the turn; the reading is given up and the story goes on.
 - **Narrow screens.** On a phone the top bar is two rows (name and buttons, then the world and session menus side by side), the story uses the full width, and the links in a section's heading move under it as a row and no longer break in two. The links under the message box have space between them.
+- Very large worlds: the reader's list of known names stops at 4,000 characters (it had no limit, and at 2,000 entries was larger than a small model's context), and a follow-up question offers at most 40 names to choose from.
+- The Debug record keeps the title and size of a section left out of the prompt, not its text. Stored turns and exports are smaller in large worlds.
 
 ### Fixed
 

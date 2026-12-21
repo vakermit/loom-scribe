@@ -258,6 +258,7 @@ export interface ContextSection {
   title: string;
   tokens: number;
   included: "full" | "brief" | "dropped";
+  /** What was sent. Empty for a section that was dropped. */
   text: string;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { buildChecklist, parseExtraction, resolveExtraction, runExtraction, sameFact } from "../src/server/extract.ts";
+import { buildChecklist, buildExtractionRequest, buildSecondLook, parseExtraction, resolveExtraction, runExtraction, sameFact } from "../src/server/extract.ts";
 import type { Provider } from "../src/server/providers/types.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { applyChange } from "../src/server/events.ts";
@@ -446,5 +446,60 @@ describe("a reading that takes too long", () => {
     setTimeout(() => stop.abort(), 30);
     const reading = runExtraction({ provider: stuck(), model: "m", world, template, entities, userText: "I wait.", replyText: "Mara said nothing.", limitMs: 5000, signal: stop.signal });
     await expect(reading).rejects.toThrow();
+  });
+});
+
+describe("a very large world", () => {
+  const big = (count: number) => {
+    const { world, entities } = sampleWorld();
+    for (let i = 0; i < count; i++) {
+      const type = i % 3 === 0 ? "location" : i % 3 === 1 ? "character" : "lore";
+      const id = `big-${i}`;
+      entities.set(id, { id, worldId: world.id, type, name: type === "location" ? `Warehouse ${i}` : type === "character" ? `Porter Number${i}` : `Custom ${i}`, data: type === "lore" ? { text: "x" } : {} } as any);
+    }
+    return { world, entities };
+  };
+  const ask = (w: ReturnType<typeof big>, replyText: string) => buildExtractionRequest({ model: "m", world: w.world, template, entities: w.entities, userText: "I look around.", replyText });
+
+  test("a world of ordinary size lists every other name, as before", () => {
+    const w = big(30);
+    const prompt = ask(w, "Mara nodded.").request.messages[1]!.content;
+    expect(prompt).toContain("Also on record: ");
+    expect(prompt).not.toContain("more not listed here");
+    for (let i = 0; i < 30; i += 3) expect(prompt).toContain(`Warehouse ${i} (location)`);
+  });
+
+  test("past a thousand tokens of names the list is cut, people first, and says how many it left out", () => {
+    const w = big(3000);
+    const prompt = ask(w, "Mara nodded.").request.messages[1]!.content;
+    const list = prompt.match(/Also on record: .*/)![0];
+    expect(list.length).toBeLessThan(4200);
+    expect(list).toMatch(/, and \d+ more not listed here$/);
+    // The newest people are in it; lore, which the reader never writes to, gave way first.
+    expect(list).toContain("Porter Number2998 (character)");
+    expect(list).not.toContain("(lore)");
+    // The whole prompt stays the size of a small world's.
+    expect(prompt.length).toBeLessThan(ask(big(30), "Mara nodded.").request.messages[1]!.content.length + 4500);
+  });
+
+  test("what the exchange names is still given in full, however big the world", () => {
+    const w = big(3000);
+    const prompt = ask(w, "Porter Number7 came in from Warehouse 2400 with a crate.").request.messages[1]!.content;
+    expect(prompt).toContain("### Porter Number7 (character)");
+    expect(prompt).toContain("### Warehouse 2400 (location)");
+  });
+
+  test("a follow-up question offers the places the exchange names, not a thousand of them", () => {
+    const w = big(3000);
+    const look = buildSecondLook({ model: "m", world: w.world, template, entities: w.entities, userText: "I walk over to Warehouse 2400.", replyText: "Tom crossed the yard to Warehouse 2400 and tried the door." }, { summary: "", changes: [], creates: [], conflicts: [] } as any)!;
+    const q = look.questions.find((x) => x.key.startsWith("where is Tom"))!;
+    expect(q.options).toContain("Warehouse 2400");
+    expect(q.options).toContain(q.recorded);
+    expect(q.options.length).toBeLessThanOrEqual(40);
+    // In a small world every place is offered, as before.
+    const small = sampleWorld();
+    const all = [...small.entities.values()].filter((e) => e.type === "location").map((e) => e.name);
+    const look2 = buildSecondLook({ model: "m", world: small.world, template, entities: small.entities, userText: "I climb to the Lamp Room.", replyText: "Tom climbed the stair to the Lamp Room." }, { summary: "", changes: [], creates: [], conflicts: [] } as any)!;
+    expect(look2.questions[0]!.options).toEqual(all);
   });
 });

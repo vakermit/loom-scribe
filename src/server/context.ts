@@ -242,7 +242,9 @@ export function assembleContext(input: {
     const fullTokens = estimateTokens(c.full);
     if (c.required) return { title: c.title, tokens: fullTokens, included: "full", text: c.full };
     const tokens = c.brief ? estimateTokens(c.brief) : fullTokens;
-    if (tokens > budget) return { title: c.title, tokens: fullTokens, included: "dropped", text: c.full };
+    // What was left out is kept by name and size only. Its text was not sent, and in a world of thousands of entries
+    // keeping it with every turn made each stored turn hundreds of kilobytes.
+    if (tokens > budget) return { title: c.title, tokens: fullTokens, included: "dropped", text: "" };
     budget -= tokens;
     return { title: c.title, tokens, included: c.brief ? "brief" : "full", text: c.brief ?? c.full };
   });

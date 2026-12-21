@@ -12,6 +12,8 @@ For anything larger than a fix, open an issue first and say what you want to cha
 
 - `bun test` passes.
 - `bun run typecheck` passes.
+- `bun run build` passes.
+- The same four checks run in CI on Linux, Windows and macOS (`.github/workflows/ci.yml`).
 - Behaviour changes come with a test that would have failed before.
 - A change to what the reader is asked comes with benchmark numbers from before and after, on at least one model.
 - The pre-commit hook is on (`git config core.hooksPath .githooks`) and passes. It blocks home-directory paths, email addresses, keys and local data files.
@@ -21,6 +23,8 @@ For anything larger than a fix, open an issue first and say what you want to cha
 ## Reporting a fault
 
 Say which model and model server you used, the world's context length, and what you expected. If a reply was read wrongly, the **Debug** tab for that turn has what was sent and the reader's raw answer; paste the relevant part. Remove anything from your story you would not want public.
+
+For anything that could expose other people's stories, do not open a public issue: see [SECURITY.md](SECURITY.md).
 
 ## Licence of contributions
 

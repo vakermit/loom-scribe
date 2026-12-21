@@ -61,6 +61,7 @@ For development, `bun run dev` runs the API server and the Vite dev server toget
 | [Development](docs/development.md) | Code layout, tests, adding a model server or a template |
 | [BENCH.md](BENCH.md) | Measured results for several local models |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [SECURITY.md](SECURITY.md) | What the app protects, what it does not, and how to report a fault |
 
 ## See it remember
 

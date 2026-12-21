@@ -133,6 +133,26 @@ The rewrite treats the symptom one reply at a time, and each reply still has the
 
 Left to itself the 12B model lets the player succeed every time, which is why a roll is worth having. A failing roll was kept to in five sessions of six: the keeper catches his wrist, or sweeps the book out of reach. In the sixth she "was too late". One move, one model, six tries: enough to say the ruling is usually obeyed, not that it always is.
 
+## A large world
+
+`bun run speed` builds worlds of 100, 1,000 and 5,000 entries in memory (a tenth places, three tenths people, two tenths things, the rest lore, with one character set as the player), plays 400 messages in each against a stand-in for the model, and times the app's own work. No model takes part, so these are the costs that come on top of the model's seconds. Bun 1.3.14 on Windows, one machine, the middle of five runs unless marked once:
+
+| Entries | One turn, model aside | Open the world | Open the session | Find | Log by story day | Save a checkpoint (once) | Export (once) | Export size |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 9.1 ms | 0.3 ms | 11 ms | 1.3 ms | 0.6 ms | 14 ms | 11 ms | 3.4 MB |
+| 1,000 | 42 ms | 1.7 ms | 25 ms | 4.2 ms | 3.3 ms | 42 ms | 35 ms | 11.8 MB |
+| 5,000 | 653 ms | 8.8 ms | 82 ms | 17 ms | 16 ms | 152 ms | 151 ms | 45.1 MB |
+
+Nothing here is slow beside a model turn, which takes seconds. A turn's own cost grows faster than the entry count (fifteen times the work for five times the entries between the last two rows); that was not chased further.
+
+The check found three things, each fixed before the table was taken:
+
+- **The reader's list of names.** The reader is told every name on record, so that it can tell a known name from a new one. Nothing limited the list: at 2,000 entries it ran to 25,000 characters, more than an 8k context holds beside the reply being read. It now stops at 4,000 characters, people first, then places, then things, the newest of each first, and says how many are left out. At 5,000 entries the whole reader prompt is under 10,000 characters.
+- **The follow-up question's choices.** "Where is this character?" offered every place on record as a choice. It now offers at most 40: the place on record, the player, then the names the exchange uses.
+- **The Debug record.** Each turn kept the full text of every section that did not fit in the prompt, which in a large world is most of the world, every turn. It now keeps their titles and sizes. In a 5,000-entry world with nobody set as the player, the export went from 139 MB to 77 MB.
+
+Not measured: how well a model reads a reply in a world this size. Past the first 4,000 characters of names the reader is not shown the rest, and whether it then takes a known thing for a new one has not been tried with a real model.
+
 ## What the columns mean
 
 The corpus is 50 short exchanges set in the sample world, each with the changes a careful reader should record, followed by five long replies taken from real play and scored apart.

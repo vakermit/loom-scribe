@@ -174,6 +174,37 @@ export function buildChecklist(template: Template, entities: EntityMap): { slots
   };
 }
 
+/** Characters given to the names of entries the exchange does not touch: about a thousand tokens. */
+const NAMES_ROOM = 4000;
+
+/**
+ * The names of everything else on record, so that the reader spells what it knows the way the record does and does
+ * not take it for new. In a world of thousands of entries the whole list would crowd the exchange out of a small
+ * model's context (measured: 25,000 characters at 2,000 entries), so past a thousand tokens it is cut: people, then
+ * places, then things, the newest of each first, and a count of the rest. Anything the exchange names is not in
+ * this list at all; it is given in full above it.
+ */
+function alsoOnRecord(others: Entity[]): string {
+  if (others.length === 0) return "";
+  const label = (e: Entity) => `${e.name} (${e.type})`;
+  const whole = others.map(label).join(", ");
+  if (whole.length <= NAMES_ROOM) return `Also on record: ${whole}`;
+  const rank = (e: Entity) => (e.type === "character" ? 0 : e.type === "location" ? 1 : e.type === "item" ? 2 : 3);
+  const ordered = others.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || b.i - a.i);
+  const kept: string[] = [];
+  let used = 0;
+  for (const { e } of ordered) {
+    const l = label(e);
+    if (used + l.length + 2 > NAMES_ROOM) break;
+    kept.push(l);
+    used += l.length + 2;
+  }
+  return `Also on record: ${kept.join(", ")}, and ${others.length - kept.length} more not listed here`;
+}
+
+/** The most names a follow-up question offers to choose from. */
+const MOST_CHOICES = 40;
+
 export function buildExtractionRequest(input: {
   model: string;
   world: World;
@@ -193,7 +224,7 @@ export function buildExtractionRequest(input: {
   const others = [...entities.values()].filter((e) => !detailed.has(e.id) && !UNREAD.has(e.type));
   const record = [
     ...[...detailed.values()].filter((e) => !UNREAD.has(e.type)).map((e) => renderEntity(e, template, entities, "full", true)),
-    others.length > 0 ? `Also on record: ${others.map((e) => `${e.name} (${e.type})`).join(", ")}` : "",
+    alsoOnRecord(others),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -342,6 +373,16 @@ export function buildSecondLook(
   const said = [...first.changes, ...first.conflicts.filter((c) => !NOTHING.has(norm(c.stated ?? "")))];
   const reported = (e: Entity, field: string) => said.some((c) => splitField(c.field ?? "", "").field === field && findEntity(entities, c.entity, e.type)?.id === e.id);
   const questions: Question[] = [];
+  // In a world with hundreds of places or people the choices are the ones the exchange names, with the one on record.
+  // A short list is offered whole, as it always was.
+  const last = (n: string) => norm(n).split(" ").at(-1) ?? "";
+  const choices = (names: string[], recorded: string) => {
+    if (names.length <= MOST_CHOICES) return names;
+    // Named in full first; then those known by a first name or a last word ("the kitchen"), which many may share.
+    const exact = names.filter((n) => n === recorded || n === player?.name || says(n));
+    const loose = names.filter((n) => !exact.includes(n) && (says(n.split(/\s+/)[0] ?? "") || (last(n).length >= 5 && says(last(n)))));
+    return [...exact, ...loose].slice(0, MOST_CHOICES);
+  };
 
   const where = template.types.character?.fields.location;
   let playerEnds = "";
@@ -366,7 +407,7 @@ export function buildSecondLook(
         entity: player,
         field: "location",
         def: where,
-        options: places,
+        options: choices(places, playerEnds),
         ask: `the place ${player.name} is in when the exchange ends`,
         recorded: playerEnds || "none",
       });
@@ -380,7 +421,7 @@ export function buildSecondLook(
         entity: c,
         field: "location",
         def: where,
-        options: places,
+        options: choices(places, valueAt(entities, c.id, "location", where)),
         ask: `the place ${c.name} is in when the exchange ends`,
         recorded: valueAt(entities, c.id, "location", where) || "none",
       });
@@ -401,7 +442,7 @@ export function buildSecondLook(
         entity: item,
         field: "holder",
         def: holder,
-        options: people,
+        options: choices(people, valueAt(entities, item.id, "holder", holder)),
         ask: `the character who has ${item.name} when the exchange ends, or "none" if nobody is holding it`,
         recorded: valueAt(entities, item.id, "holder", holder) || "none",
       });
