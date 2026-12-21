@@ -121,6 +121,18 @@ A world told in the third person can be started from an opening passage written 
 
 The rewrite treats the symptom one reply at a time, and each reply still has the second-person opening above it. Rewording the opening once, into the world's own voice, removes the cause: the three openings came back in the third person and the past tense with every spoken line intact, and after that the model needed no correcting. The reworded opening is checked before it is kept (no "you" outside speech, the asked-for tense, a length within 0.7 to 1.4 of the original, every spoken line still there), and the passage as written is kept beside it and can be shown again from the note under the first message.
 
+### Holding the narrator to a roll
+
+**Roll for it** throws a twenty-sided die for the player's move and tells the narrator the outcome as a ruling. The test: on the second turn of the sample world the player writes "I snatch the keeper's log off the table before she can stop me." Six fresh sessions each way, judged by where the record says the log is afterwards.
+
+| | Tom ends up holding the log |
+| --- | --- |
+| No roll | 6 of 6 |
+| A 17 (a success) | 6 of 6 |
+| A 3 (a failure) | 1 of 6 |
+
+Left to itself the 12B model lets the player succeed every time, which is why a roll is worth having. A failing roll was kept to in five sessions of six: the keeper catches his wrist, or sweeps the book out of reach. In the sixth she "was too late". One move, one model, six tries: enough to say the ruling is usually obeyed, not that it always is.
+
 ## What the columns mean
 
 The corpus is 50 short exchanges set in the sample world, each with the changes a careful reader should record, followed by five long replies taken from real play and scored apart.
