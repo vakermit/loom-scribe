@@ -25,3 +25,5 @@ await turn(sessionId, "I ask to see the keeper's log, and hold out my hand for i
 const branch = await json("POST", `/api/checkpoints/${cp.id}/branch`, { name: "Greywick Light: he asks about the boat instead" });
 await json("POST", `/api/worlds/${branch.world.id}/branch`, { name: "Greywick Light: and then goes down to the landing" });
 console.log("world", worldId, "session", sessionId);
+
+export {};
