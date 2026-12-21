@@ -6,7 +6,7 @@ import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
-import { cleanDirection, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showVersion } from "./chat.ts";
+import { cleanDirection, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showOpening, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
 import type { DB } from "./db.ts";
@@ -570,6 +570,15 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       async ({ req, p, body }) => {
         const sessionId = await editMessage(deps(), p[0]!, (await body()).content, req.signal);
         return { session: getSession(db, sessionId), messages: listMessages(db, sessionId) };
+      },
+    ],
+    [
+      // The opening as written, or as reworded for the world's voice.
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/opening\/version$/,
+      async ({ p, body }) => {
+        showOpening(db, p[0]!, Number((await body()).index));
+        return { session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) };
       },
     ],
     [

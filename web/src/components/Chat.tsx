@@ -34,6 +34,7 @@ interface Props {
   onEdit: (id: string, content: string, isReply: boolean) => Promise<boolean>;
   /** Show another version of the newest reply, counted from 0. */
   onVersion: (index: number) => void;
+  onOpeningVersion: (index: number) => void;
   onReadAgain: () => void;
   onEventAction: OnEventAction;
   /** The session's running summary of messages the model no longer sees in full. */
@@ -270,6 +271,14 @@ export function Chat(props: Props) {
                   )}
                 </header>
                 {revising && <p className="msg-note">Revising: conflicted with the record</p>}
+                {m.id === messages[0]?.id && !isLast && m.role === "assistant" && m.versions?.length === 2 && (
+                  <p className="msg-note">
+                    {m.version === 1 ? "Reworded to match this world's style, so the narrator follows it." : "Shown as it was written."}{" "}
+                    <button type="button" className="link-btn" onClick={() => props.onOpeningVersion(m.version === 1 ? 0 : 1)} disabled={busy}>
+                      {m.version === 1 ? "Show it as written" : "Show it reworded"}
+                    </button>
+                  </p>
+                )}
                 {m.role === "assistant" && (m.debug?.direction || m.debug?.speaker) && !revising && (
                   <p className="msg-asked">You asked: {[m.debug.speaker ? `${m.debug.speaker} to answer.` : "", m.debug.direction ?? ""].filter(Boolean).join(" ")}</p>
                 )}

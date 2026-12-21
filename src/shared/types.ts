@@ -175,6 +175,8 @@ export interface WorldSettings {
   stopAtPlayer: boolean;
   /** Hold a reply to the paragraph count the style line names, and cut closing paragraphs that only sum up the mood or tell the player's thoughts. */
   toThePoint: boolean;
+  /** Name the phrases the narrator has reused in recent replies and ask for other words. */
+  freshWords: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
   /** Entity types this world adds to its template, by type id. Changed through the types routes only. */
@@ -273,6 +275,8 @@ export interface TurnDebug {
   nudged?: boolean;
   /** Why: three questions running ("press"), or a message that held back ("lead"). */
   nudgeKind?: "press" | "lead";
+  /** Phrases the narrator was asked not to use again in this reply. */
+  worn?: string[];
   /** Present when this turn folded older messages into the session summary. */
   summarized?: { messages: number; ms: number; error?: string };
 }
@@ -334,6 +338,8 @@ export type TurnEvent =
   | { type: "revise"; clashes: Clash[] }
   /** The reply so far is being thrown away and written again from the start. */
   | { type: "restart" }
+  /** The session's opening passage was reworded into the world's voice before the first reply. */
+  | { type: "opening"; message: Message }
   | { type: "changes"; messageId: string; events: WorldEvent[]; debug: TurnDebug }
   | { type: "error"; message: string }
   | { type: "done" };

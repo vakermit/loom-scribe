@@ -202,6 +202,7 @@ export const api = {
   removeOpening: (worldId: string, index: number) => request<WorldView>("DELETE", `/api/worlds/${worldId}/openings/${index}`),
   readAgain: (id: string) => request<SessionView>("POST", `/api/sessions/${id}/read`),
   showVersion: (id: string, index: number) => request<SessionView>("POST", `/api/sessions/${id}/version`, { index }),
+  showOpening: (id: string, index: number) => request<SessionView>("POST", `/api/sessions/${id}/opening/version`, { index }),
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
     stream(`/api/sessions/${id}/turn`, { text, ...options }, onEvent, signal),
   regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>

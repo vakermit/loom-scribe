@@ -345,6 +345,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={worldSettings.freshWords}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, freshWords: e.target.checked })}
+                />
+                <span>Ask for other words when the narrator has used the same phrase in several recent replies</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={worldSettings.recall}
                   onChange={(e) => setWorldSettings({ ...worldSettings, recall: e.target.checked })}
                 />

@@ -431,6 +431,13 @@ export function DebugPanel({
         </>
       )}
 
+      {debug.worn && debug.worn.length > 0 && (
+        <>
+          <h3>Asked for other words</h3>
+          <p className="card-meta">Used in several recent replies: {debug.worn.map((p) => `“${p}”`).join(", ")}</p>
+        </>
+      )}
+
       {debug.cut && (
         <>
           <h3>Cut from the end</h3>

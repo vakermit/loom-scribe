@@ -20,7 +20,9 @@ import {
 import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
 import { type Shape, shapeReply, styleParagraphs, tailBegun } from "./shape.ts";
+import { restyleOpening } from "./opening.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
+import { wornPhrases } from "./worn.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
 
@@ -396,6 +398,16 @@ export async function showVersion(deps: TurnDeps, sessionId: string, index: numb
   await readAgain(deps, session, { id: last.id, content: chosen.content }, false, signal);
 }
 
+/** Shows the opening passage as it was written (0) or as it was reworded for the world's voice (1). Nothing is read from either. */
+export function showOpening(db: DB, sessionId: string, index: number): void {
+  const first = listMessages(db, sessionId)[0];
+  if (first?.role !== "assistant" || !first.versions) throw new HttpError(400, "This session's opening has only the one wording");
+  const chosen = Number.isInteger(index) ? first.versions[index] : undefined;
+  if (!chosen) throw new HttpError(400, "No such version");
+  updateMessage(db, first.id, { content: chosen.content });
+  setVersions(db, first.id, first.versions, index);
+}
+
 /**
  * Takes the newest reply out, with whatever it changed, and hands back a way to put both back exactly as they were:
  * the same message in the same place, and each of its changes in the state it was in (applied, waiting, undone).
@@ -437,7 +449,24 @@ async function* generateReply(
   const session = getSession(db, sessionId);
   const world = getWorld(db, session.worldId);
   const template = templateOf(world);
-  const stored = listMessages(db, sessionId);
+  let stored = listMessages(db, sessionId);
+  // The first reply takes its voice from the opening passage. One written to the reader ("You step off the boat")
+  // in a world told in the third person is put into the world's voice first; the passage as written is kept beside it.
+  const opening = stored.length === 2 && stored[0]!.role === "assistant" && stored[1]!.role === "user" && !stored[0]!.versions ? stored[0]! : undefined;
+  const openingPlayer = world.playerId ? loadEntities(db, world.id).get(world.playerId)?.name : undefined;
+  if (opening && openingPlayer && config.chatModel) {
+    try {
+      const voiced = await restyleOpening({ provider, model: config.chatModel, style: world.style, player: openingPlayer, text: opening.content, signal });
+      if (voiced) {
+        updateMessage(db, opening.id, { content: voiced });
+        setVersions(db, opening.id, [{ content: opening.content }, { content: voiced }], 1);
+        yield { type: "opening", message: getMessage(db, opening.id) };
+        stored = listMessages(db, sessionId);
+      }
+    } catch {
+      // The opening stays as written; the turn goes on, and a model server that is down says so below.
+    }
+  }
   const history = unsummarized(session, stored).map((m) => ({ role: m.role, content: m.content }));
   const userText = history.findLast((m) => m.role === "user")?.content ?? "";
 
@@ -496,10 +525,11 @@ async function* generateReply(
   const nudge = !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
+  const worn = world.settings.freshWords ? wornPhrases(history.filter((m) => m.role === "assistant").map((m) => m.content), [...entities.values()].map((e) => e.name)) : [];
   const direction = cleanDirection(options.direction);
   const wanted = typeof options.speaker === "string" ? entities.get(options.speaker) : undefined;
   const speaker = wanted?.type === "character" && wanted.id !== world.playerId ? { name: wanted.name, here: inScene.has(wanted.id) } : undefined;
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction, speaker };
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction, speaker, worn };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -529,6 +559,7 @@ async function* generateReply(
   }
   const debug = ctx.debug;
   if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
+  if (worn.length > 0) debug.worn = worn;
   if (direction) debug.direction = direction;
   if (speaker) debug.speaker = speaker.name;
   let reply = yield* narrate(ctx.messages);

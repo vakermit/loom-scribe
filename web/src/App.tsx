@@ -167,6 +167,9 @@ export function App() {
       case "restart":
         setStream((s) => s && { ...s, text: "" });
         break;
+      case "opening":
+        setMessages((m) => m.map((x) => (x.id === event.message.id ? { ...x, ...event.message } : x)));
+        break;
       case "revise":
         setStream((s) => s && { text: "", status: "", revisingId: lastReplyId.current });
         break;
@@ -231,6 +234,16 @@ export function App() {
     } finally {
       await refresh();
       setStream(null);
+    }
+  };
+
+  /** The opening passage as written, or as reworded for the world's voice. */
+  const showOpening = async (index: number) => {
+    setError("");
+    try {
+      setMessages((await api.showOpening(sessionId, index)).messages);
+    } catch (err) {
+      setError(errorText(err));
     }
   };
 
@@ -592,6 +605,7 @@ export function App() {
           onRegenerate={regenerate}
           onDeleteLast={deleteLast}
           onVersion={(index) => void showVersion(index)}
+          onOpeningVersion={(index) => void showOpening(index)}
           onReadAgain={() => void readAgain()}
           onEdit={editMessage}
           onEventAction={eventAction}
