@@ -8,6 +8,8 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ### Changed
 
+- **A limit on how long a reading may take** (Settings, 120 seconds unless you change it). A model that thinks for minutes and answers nothing no longer holds the turn; the reading is given up and the story goes on.
+
 ### Fixed
 
 - Asking for another reply no longer loses the one you had when the model server fails or you stop before the first word.

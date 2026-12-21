@@ -303,6 +303,8 @@ export interface AppSettings {
   extractModel: string;
   /** An embedding model for recall by meaning. Empty means recall matches words only. */
   embedModel: string;
+  /** Seconds the reader may spend on one reply before the reading is given up. 0 means no limit. */
+  readLimit: number;
 }
 
 export interface ModelInfo {

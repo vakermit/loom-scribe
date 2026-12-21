@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { sampleWorld } from "../src/bench/run.ts";
-import { buildChecklist, parseExtraction, resolveExtraction, sameFact } from "../src/server/extract.ts";
+import { buildChecklist, parseExtraction, resolveExtraction, runExtraction, sameFact } from "../src/server/extract.ts";
+import type { Provider } from "../src/server/providers/types.ts";
 import { getTemplate } from "../src/server/templates.ts";
 import { applyChange } from "../src/server/events.ts";
 import { change } from "./helpers.ts";
@@ -418,5 +419,32 @@ describe("a reported contradiction has to name what the text has instead", () =>
   test("a description is still judged as a description", () => {
     const r = resolve("Her green eyes narrowed.", [], [conflict("Mara Venn", "appearance", "green eyes", "Her green eyes narrowed")]);
     expect(r.clashes.map((c) => [c.entityName, c.stated])).toEqual([["Mara Venn", "green"]]);
+  });
+});
+
+describe("a reading that takes too long", () => {
+  /** A model server that never answers until it is hung up on. */
+  const stuck = (): Provider =>
+    ({
+      id: "stuck",
+      listModels: async () => [],
+      chat: (_req: unknown, signal?: AbortSignal) => new Promise<string>((_, reject) => signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+      chatStream: async function* () {},
+    }) as unknown as Provider;
+
+  test("is given up at the limit, and the turn is told why", async () => {
+    const { world, entities } = sampleWorld();
+    const result = await runExtraction({ provider: stuck(), model: "m", world, template, entities, userText: "I wait.", replyText: "Mara said nothing.", limitMs: 60 });
+    expect(result.error).toMatch(/given up after/);
+    expect(result.events).toEqual([]);
+    expect(result.ms).toBeLessThan(2000);
+  });
+
+  test("the player's own stop still ends it as a stop", async () => {
+    const { world, entities } = sampleWorld();
+    const stop = new AbortController();
+    setTimeout(() => stop.abort(), 30);
+    const reading = runExtraction({ provider: stuck(), model: "m", world, template, entities, userText: "I wait.", replyText: "Mara said nothing.", limitMs: 5000, signal: stop.signal });
+    await expect(reading).rejects.toThrow();
   });
 });

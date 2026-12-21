@@ -63,7 +63,7 @@ function satisfied(exp: NonNullable<BenchCase["expect"]>[number], events: NewEve
  * `clock` puts the Time entry in the record for every exchange, to see what the two extra questions cost the rest of
  * the reading. `timeOnly` reads just the exchanges written for it.
  */
-export async function runBench(options: { provider: Provider; model: string; verbose?: boolean; clock?: boolean; timeOnly?: boolean }): Promise<boolean> {
+export async function runBench(options: { provider: Provider; model: string; verbose?: boolean; clock?: boolean; timeOnly?: boolean; only?: string; limitMs?: number }): Promise<boolean> {
   if (!options.model) {
     console.error("No model chosen. Pick one in Settings, or pass --model <id>.");
     return false;
@@ -82,6 +82,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let quietClean = 0;
   let needlessRewrites = 0;
   let totalMs = 0;
+  let corpusRead = 0;
   let longWanted = 0;
   let longFound = 0;
   let untunedWanted = 0;
@@ -94,7 +95,8 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let timeMoved = 0;
   let timeExtra = 0;
 
-  for (const c of options.timeOnly ? TIME : [...CORPUS, ...LONG, ...UNTUNED, ...TIME]) {
+  const wantedCase = (c: BenchCase) => !options.only || c.name.toLowerCase().includes(options.only.toLowerCase());
+  for (const c of (options.timeOnly ? TIME : [...CORPUS, ...LONG, ...UNTUNED, ...TIME]).filter(wantedCase)) {
     const timed = TIME.includes(c);
     const untuned = UNTUNED.includes(c);
     const long = timed || untuned || LONG.includes(c);
@@ -103,7 +105,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
     if (c === UNTUNED[0]) console.log("\nLong replies the reader was never tuned on");
     const { world, entities } = prepare(c, timed || options.clock === true);
     const result = await runExtraction({ ...options, world, template, entities, userText: c.user, replyText: c.reply });
-    if (!long) totalMs += result.ms;
+    if (!long) (totalMs += result.ms), corpusRead++;
     if (result.error) failed++;
 
     const hits = (c.expect ?? []).filter((exp) => satisfied(exp, result.events, entities));
@@ -189,7 +191,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`  false conflicts:        ${falseConflicts}`);
   console.log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
   console.log(`Needless rewrites:        ${needlessRewrites}`);
-  console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);
+  console.log(`Average time per reading: ${Math.round(totalMs / Math.max(1, corpusRead))} ms`);
   console.log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
   console.log(`In untuned long replies:  ${untunedFound}/${untunedWanted} expected changes found (${pct(untunedFound, untunedWanted)}), ${untunedWrong} wrong moves or handovers saved, ${Math.round(untunedMs / UNTUNED.length)} ms a reading`);
   console.log(clockLine);

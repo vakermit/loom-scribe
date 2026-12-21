@@ -322,7 +322,7 @@ async function readAgain(deps: TurnDeps, session: Session, message: { id: string
   const at = messages.findIndex((m) => m.id === message.id);
   const userText = messages.slice(0, Math.max(at, 0)).findLast((m) => m.role === "user")?.content ?? "";
   const model = config.extractModel || config.chatModel;
-  const result = await runExtraction({ provider, model, world, template, entities: loadEntities(db, world.id), userText, replyText: message.content, signal });
+  const result = await runExtraction({ provider, model, world, template, entities: loadEntities(db, world.id), userText, replyText: message.content, signal, limitMs: config.readLimit * 1000 });
   recordEvents(
     db,
     world.id,
@@ -529,7 +529,7 @@ async function* generateReply(
 
   let events: WorldEvent[] = [];
   if (world.settings.extraction === "auto" && !signal?.aborted) {
-    const extractor = { provider, model: config.extractModel || config.chatModel, world, template, entities, userText, signal };
+    const extractor = { provider, model: config.extractModel || config.chatModel, world, template, entities, userText, signal, limitMs: config.readLimit * 1000 };
     yield { type: "status", text: "Reading the reply for changes" };
     let result = await runExtraction({ ...extractor, replyText: reply });
 

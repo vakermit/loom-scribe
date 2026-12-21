@@ -42,6 +42,7 @@ export interface SettingsPatch {
   chatModel?: string;
   extractModel?: string;
   embedModel?: string;
+  readLimit?: number;
   proxyWorldId?: string;
 }
 

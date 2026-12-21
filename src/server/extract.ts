@@ -835,8 +835,18 @@ export async function runExtraction(input: {
   userText: string;
   replyText: string;
   signal?: AbortSignal;
+  /** Milliseconds the whole reading may take, every question included. Nothing, or 0, means no limit. */
+  limitMs?: number;
 }): Promise<ExtractionResult & { raw: string; error?: string; ms: number }> {
   const started = performance.now();
+  // A model that thinks before it answers can spend minutes on one reply and still come back with nothing. Past the
+  // limit the reading is given up, so the player waits a known time at most. The player's own stop is `outer`.
+  const outer = input.signal;
+  // A timer of our own and not AbortSignal.timeout: this runtime does not count that one as work still to do.
+  const clock = input.limitMs ? new AbortController() : undefined;
+  const timer = clock ? setTimeout(() => clock.abort(), input.limitMs) : undefined;
+  const late = clock?.signal;
+  input = { ...input, signal: late ? (outer ? AbortSignal.any([outer, late]) : late) : outer };
   const { request, slots } = buildExtractionRequest(input);
   let raw = "";
   try {
@@ -859,8 +869,8 @@ export async function runExtraction(input: {
         reading.changes.push(...more.changes);
         reading.conflicts.push(...more.conflicts);
       } catch (err) {
-        // The first reading stands on its own.
-        if (input.signal?.aborted) throw err;
+        // The first reading stands on its own, also when the time for reading ran out here.
+        if (outer?.aborted) throw err;
       }
     }
     const resolved = resolveExtraction({ ...input, raw: reading });
@@ -873,19 +883,21 @@ export async function runExtraction(input: {
         resolved.events.push(...parseClockLook(answer, clockLook.clock, clockLook.options, input.userText, input.replyText));
       } catch (err) {
         // The story can go on without knowing the hour.
-        if (input.signal?.aborted) throw err;
+        if (outer?.aborted) throw err;
       }
     }
     return { ...resolved, raw, ms: Math.round(performance.now() - started) };
   } catch (err) {
-    if (input.signal?.aborted) throw err;
+    if (outer?.aborted) throw err;
     return {
       events: [],
       clashes: [],
       dropped: [],
       raw,
-      error: err instanceof Error ? err.message : String(err),
+      error: late?.aborted ? `The reading was given up after ${Math.round(input.limitMs! / 1000)} seconds` : err instanceof Error ? err.message : String(err),
       ms: Math.round(performance.now() - started),
     };
+  } finally {
+    clearTimeout(timer);
   }
 }

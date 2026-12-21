@@ -129,6 +129,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     chatModel: config.chatModel,
     extractModel: config.extractModel,
     embedModel: config.embedModel,
+    readLimit: config.readLimit,
     proxyWorldId: config.proxyWorldId,
     providers: listProviders(),
   });
@@ -166,6 +167,7 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "embedModel", "proxyWorldId"] as const) {
           if (typeof b[k] === "string") patch[k] = b[k].trim();
         }
+        if (typeof b.readLimit === "number" && Number.isFinite(b.readLimit)) patch.readLimit = Math.min(3600, Math.max(0, Math.round(b.readLimit)));
         if (patch.provider) createProvider(patch.provider, { baseUrl: "", apiKey: "" });
         return settings(setProviderConfig(db, patch));
       },

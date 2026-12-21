@@ -327,6 +327,8 @@ export interface ProviderConfig {
   embedModel: string;
   /** World whose state is injected into requests arriving on the proxy endpoint. */
   proxyWorldId: string;
+  /** Seconds the reader may spend on one reply before the reading is given up. 0 means no limit. */
+  readLimit: number;
 }
 
 const DEFAULT_PROVIDER: ProviderConfig = {
@@ -337,6 +339,7 @@ const DEFAULT_PROVIDER: ProviderConfig = {
   extractModel: "",
   embedModel: "",
   proxyWorldId: "",
+  readLimit: 120,
 };
 
 export function getProviderConfig(db: DB): ProviderConfig {

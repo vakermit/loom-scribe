@@ -28,6 +28,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [chatModel, setChatModel] = useState(settings.chatModel);
   const [extractModel, setExtractModel] = useState(settings.extractModel);
   const [embedModel, setEmbedModel] = useState(settings.embedModel);
+  const [readLimit, setReadLimit] = useState(String(settings.readLimit));
   const [proxyWorldId, setProxyWorldId] = useState(settings.proxyWorldId);
   const [models, setModels] = useState<ModelInfo[] | null>(null);
   const [modelError, setModelError] = useState("");
@@ -74,7 +75,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
 
   const saveConnection = (reload: boolean) =>
     act(async () => {
-      const patch: SettingsPatch = { provider, baseUrl: baseUrl.trim(), chatModel, extractModel, embedModel, proxyWorldId };
+      const patch: SettingsPatch = { provider, baseUrl: baseUrl.trim(), chatModel, extractModel, embedModel, proxyWorldId, readLimit: Math.max(0, Number(readLimit) || 0) };
       if (apiKey) patch.apiKey = apiKey;
       onSettings(await api.saveSettings(patch));
       setApiKey("");
@@ -236,6 +237,15 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 {modelSelect("extract-model", extractModel, setExtractModel, "(same as chat model)")}
                 <span className="field-hint">Reads each reply for changes. A small fast model keeps turns quick.</span>
               </div>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="read-limit">
+                Longest reading, in seconds
+              </label>
+              <input id="read-limit" type="number" min={0} max={3600} step={10} value={readLimit} onChange={(e) => setReadLimit(e.target.value)} />
+              <span className="field-hint">
+                A reading that takes longer is given up and the story goes on without it. Matters with models that think before they answer. 0 means wait as long as it takes.
+              </span>
             </div>
             <div className="field">
               <label className="field-label" htmlFor="embed-model">
