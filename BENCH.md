@@ -236,3 +236,7 @@ bun run bench --model <model-id> --verbose
 ```
 
 Load the model in your model server first. The run takes a few minutes for a 12B model. If you add a row here, give the model's name and size, and say if anything about your setup differs from the above.
+
+---
+
+<sub>Last run: the main table on 20 December 2026 (Loom Scribe 0.1.0, with the Gemma and Qwen3 rows again on the code that became 0.2.0); the newest sections on 21 December 2026, on the code that became 0.4.0. Last reviewed: 21 December 2026, for Loom Scribe 0.5.0.</sub>

@@ -105,3 +105,7 @@ lms get mradermacher/MN-Violet-Lotus-12B-GGUF
 Then choose it as the chat model in Loom Scribe's Settings, or run `loom-scribe setup`. Set the world's **Context length** to the context you loaded it with.
 
 For finding earlier passages in other words (**Recall model** in Settings), [nomic-embed-text v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF) at Q4_K_M is about 80 MB and fits beside anything.
+
+---
+
+<sub>Last reviewed: 21 December 2026, for Loom Scribe 0.5.0. Links, file sizes and memory figures checked against Hugging Face that day. Scores are from [BENCH.md](../BENCH.md), last run 21 December 2026. Newer models and files will have appeared since; run `bun run bench` on any you try.</sub>
