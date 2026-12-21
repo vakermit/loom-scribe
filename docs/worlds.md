@@ -124,7 +124,7 @@ On the worlds page:
 On a world's sessions page:
 
 - **Open** and **Rename** do what they say. **New session** adds an empty one.
-- **Export** downloads one session's text as a `.session.loomscribe.json` file: its messages, name and running summary. **Import a session file** adds such a file to this world as a new session. Only the text comes across. What that story changed in its own world's record is not replayed, because the two worlds need not hold the same characters and places.
+- **Export** downloads one session's text as a `.session.loomscribe.json` file: its messages, name and running summary. **Import a session or chat** adds such a file to this world as a new session. Only the text comes across. What that story changed in its own world's record is not replayed, because the two worlds need not hold the same characters and places.
 - **Save as story** downloads the session as a Markdown file (`.md`) to read or pass on: a title, the world's name and the dates, then the story, with your turns set apart as quotations under your character's name and the narration as prose. It holds the text as it stands, with the version of each reply that is showing. Nothing of the record, the secrets, the prompts or the settings is in it. It cannot be imported back; use **Export** for that.
 - **Reset** empties the session and takes back what it changed in the record. Other sessions are left alone.
 - **Delete** removes the session and takes back what it changed in the record.
@@ -193,6 +193,15 @@ What does not, and is reported after the import:
 - Entries whose names the world already has.
 
 After importing into a new world, add a character for yourself and choose it as the player character.
+
+### Importing a SillyTavern chat
+
+A story begun in SillyTavern can go on here. On a world's sessions page (**Manage sessions…**), **Import a session or chat** also takes a SillyTavern chat file: the `.jsonl` file under `data/default-user/chats/<character>/` in a SillyTavern folder. It becomes a new session in that world.
+
+- Your messages and the character's come across in order. `{{user}}` and `{{char}}` are filled in, with this world's player character where there is one.
+- The other swipes of a reply are kept as its other versions, up to eight, with the one you had chosen showing.
+- System notes and hidden messages are left out. Two messages running from the same side, as in a group chat, are joined into one.
+- **Only the words are imported.** Nothing is read out of them into the record, so the world's entries stay as they were. Import the character's card first, then bring the World tab up to where the story stands; the last reply shows as not read, and **Read again** under it reads that one.
 
 ### Exporting a card
 

@@ -55,13 +55,13 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
   }, [worldId]);
 
   /** Runs one action, then reloads the list and tells the app. */
-  const act = async (done: string, fn: () => Promise<unknown>) => {
+  const act = async (done: string | (() => string), fn: () => Promise<unknown>) => {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await fn();
-      setNotice(done);
+      setNotice(typeof done === "string" ? done : done());
       await Promise.all([load(), onChanged()]);
     } catch (err) {
       setError(errorText(err));
@@ -70,12 +70,12 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
     }
   };
 
-  const picker = (label: string, onFile: (file: File) => void) => (
+  const picker = (label: string, onFile: (file: File) => void, accept = ".json,application/json") => (
     <>
       <input
         ref={fileInput}
         type="file"
-        accept=".json,application/json"
+        accept={accept}
         hidden
         onChange={(e) => {
           const file = e.target.files?.[0];
@@ -309,10 +309,20 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
       <header className="manage-head">
         <h2 id="manage-title">Sessions in {world.name}</h2>
         <div className="manage-actions">
-          {picker("Import a session file", (file) =>
-            void act(`Imported "${file.name}" as a new session.`, async () => {
-              await api.importSession(world.id, await readJson<SessionBundle>(file));
-            }),
+          {picker(
+            "Import a session or chat",
+            (file) => {
+              // A SillyTavern chat is a .jsonl file: one message to a line. Anything else is a session file from here.
+              let notes: string[] = [];
+              void act(
+                () => [`Imported "${file.name}" as a new session.`, ...notes].join(" "),
+                async () => {
+                  if (/\.jsonl$/i.test(file.name)) notes = (await api.importChat(world.id, file)).notes;
+                  else await api.importSession(world.id, await readJson<SessionBundle>(file));
+                },
+              );
+            },
+            ".json,.jsonl,application/json",
           )}
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void act("A new session was added.", () => api.createSession(world.id))}>
             New session

@@ -4,6 +4,7 @@ import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from 
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { cardFile } from "./cardout.ts";
+import { importChat, parseChat } from "./stchat.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
@@ -550,6 +551,17 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions$/, async ({ p, body }) => createSession(db, p[0]!, (await body()).title)],
+    [
+      // The request body is a SillyTavern chat file (.jsonl) as text. It becomes a new session.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/sessions\/chat$/,
+      async ({ req, p }) => {
+        const world = getWorld(db, p[0]!);
+        const player = world.playerId ? loadEntities(db, world.id).get(world.playerId)?.name : undefined;
+        const chat = parseChat(await req.text(), { playerName: player });
+        return { session: importChat(db, world.id, chat), notes: chat.notes };
+      },
+    ],
     ["POST", /^\/api\/worlds\/([\w-]+)\/sessions\/import$/, async ({ p, body }) => importSession(db, p[0]!, (await body()) as SessionBundle)],
     [
       "GET",

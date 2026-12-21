@@ -111,6 +111,7 @@ Reference fields take the id of the entity they point to. The types are in `src/
 | `GET /api/sessions/:id/export` | | The session's text as a `.session.loomscribe.json` download |
 | `GET /api/worlds/:id/search?q=` | | What the text was found in: `{ query, terms, messages, events, entries, more }`. See below. |
 | `GET /api/sessions/:id/story` | | The session as a Markdown file to read: narration as prose, the player's turns as quotations under their character's name |
+| `POST /api/worlds/:id/sessions/chat` | A SillyTavern chat file (`.jsonl`) as the raw request body | `{ session, notes }`: the new session, and what was skipped, joined or cut. The record is not changed. 400 when no line of the file is a message. |
 | `POST /api/worlds/:id/sessions/import` | An exported session | The new session. Only messages, title and summary are imported. |
 | `PATCH /api/messages/:id` | `{ content }` | `{ session, messages }`. Rewrites a message in place. A player's line only changes. The newest reply is read for changes again and the new reading replaces the old; an older reply keeps its changes and anything newly read is left pending. Reading takes a few seconds. |
 | `DELETE /api/sessions/:id/last` | | `{ session, messages }`. Removes the newest message and whatever it changed. |
