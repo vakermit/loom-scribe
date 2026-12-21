@@ -23,7 +23,12 @@ import { setCustomTypes,
   addMessage,
   createSession,
   createWorld,
+  BIN_DAYS,
   deleteWorld,
+  emptyOldBin,
+  listBin,
+  purgeWorld,
+  restoreWorld,
   getProviderConfig,
   getSession,
   getWorld,
@@ -119,12 +124,15 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
   const { db } = options;
   const staticDir = options.staticDir && existsSync(options.staticDir) ? resolve(options.staticDir) : undefined;
   const { dataDir } = options;
+  // What has waited in the bin past its time goes when the app starts, and hourly below.
+  emptyOldBin(db);
   if (dataDir) {
     // A copy when the app starts if the newest is over a day old, and a look every hour while it runs. A failure here
     // must never keep the app from starting.
     const copy = () => {
       try {
         backupIfDue(db, dataDir);
+        emptyOldBin(db);
       } catch (err) {
         console.error("[loom-scribe] the automatic backup failed:", err);
       }
@@ -251,9 +259,20 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
     [
       "DELETE",
       /^\/api\/worlds\/([\w-]+)$/,
-      ({ p }) => {
-        deleteWorld(db, p[0]!);
+      ({ p, url }) => {
+        // Deleting puts a world in the bin. `?forever=1` removes it for good, from the bin or straight away.
+        if (url.searchParams.get("forever") === "1") purgeWorld(db, p[0]!);
+        else deleteWorld(db, p[0]!);
         return { ok: true };
+      },
+    ],
+    ["GET", /^\/api\/bin$/, () => ({ worlds: listBin(db), days: BIN_DAYS })],
+    [
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/restore$/,
+      ({ p }) => {
+        restoreWorld(db, p[0]!);
+        return worldView(p[0]!);
       },
     ],
     [

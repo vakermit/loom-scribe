@@ -59,7 +59,9 @@ What the proxy does not do, because the client owns the chat: trim history to fi
 | `POST /api/worlds` | `{ sample: true, opening?: true }` | The sample world. `opening` starts its session with a written scene. |
 | `GET /api/worlds/:id` | | A world view |
 | `PATCH /api/worlds/:id` | Any of `name`, `premise`, `style`, `playerId`, `settings` | A world view. `settings` is merged, so send only what changes. |
-| `DELETE /api/worlds/:id` | | `{ ok: true }` |
+| `DELETE /api/worlds/:id` | | `{ ok }`. Puts the world in the bin: it leaves every list and keeps everything in it for 30 days. With `?forever=1` it is removed for good, from the bin or straight away. |
+| `GET /api/bin` | | `{ worlds, days }`: deleted worlds, newest first, each with `world`, `deletedAt`, `sessions`, `messages` and `daysLeft` |
+| `POST /api/worlds/:id/restore` | | The world view. Takes a world out of the bin. |
 | `GET /api/worlds/:id/export` | | The world as a `.loomscribe.json` download |
 | `POST /api/worlds/import` | An exported bundle | A world view of the new world |
 | `POST /api/worlds/:id/reset` | `{}` | A world view. Every session is removed, the record returns to how it was set up, and one session is left. An automatic checkpoint is saved first. |

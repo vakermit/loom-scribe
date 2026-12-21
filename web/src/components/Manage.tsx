@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SessionBundle, Template, WorldBundle, WorldOverview } from "../../../src/shared/types.ts";
+import type { BinnedWorld, SessionBundle, Template, WorldBundle, WorldOverview } from "../../../src/shared/types.ts";
 import { originLine, worldTree } from "../../../src/shared/tree.ts";
 import { api, errorText } from "../api.ts";
 
@@ -32,6 +32,7 @@ async function readJson<T>(file: File): Promise<T> {
 /** The pages behind "Manage" in the World and Session menus: every world, and every session of one world. */
 export function Manage({ worldId, templates, currentWorldId, currentSessionId, onChanged, onOpen, onNewWorld }: Props) {
   const [worlds, setWorlds] = useState<WorldOverview[] | null>(null);
+  const [bin, setBin] = useState<{ worlds: BinnedWorld[]; days: number }>({ worlds: [], days: 30 });
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,7 +40,9 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
 
   const load = useCallback(async () => {
     try {
-      setWorlds(await api.overview());
+      const [list, binned] = await Promise.all([api.overview(), api.bin()]);
+      setWorlds(list);
+      setBin(binned);
     } catch (err) {
       setError(errorText(err));
     }
@@ -209,8 +212,8 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
                         className="link-btn danger"
                         disabled={busy}
                         onClick={() => {
-                          if (!window.confirm(`Delete "${world.name}" with all its sessions, saves and history?\n\nThis cannot be undone. Export it first if you may want it back.`)) return;
-                          void act(`"${world.name}" was deleted.`, () => api.deleteWorld(world.id));
+                          if (!window.confirm(`Delete "${world.name}" with all its sessions, saves and history?\n\nIt goes to the bin at the foot of this page and can be put back from there for ${bin.days} days.`)) return;
+                          void act(`"${world.name}" is in the bin. It can be put back from there for ${bin.days} days.`, () => api.deleteWorld(world.id));
                         }}
                       >
                         Delete
@@ -226,6 +229,55 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
           The number under Sessions opens that world's sessions. Reset starts a world's story over and keeps the world itself: its characters, places and settings as you set them up. An export contains the
           whole story, so keep it somewhere private.
         </p>
+        {bin.worlds.length > 0 && (
+          <section className="bin" aria-labelledby="bin-title">
+            <h3 id="bin-title">Bin</h3>
+            <p className="field-hint">Deleted worlds wait here for {bin.days} days with everything in them, then they are removed for good.</p>
+            <div className="manage-scroll">
+              <table className="manage-table">
+                <thead>
+                  <tr>
+                    <th scope="col">World</th>
+                    <th scope="col">Sessions</th>
+                    <th scope="col">Messages</th>
+                    <th scope="col">Deleted</th>
+                    <th scope="col">Removed for good in</th>
+                    <th scope="col">
+                      <span className="visually-hidden">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bin.worlds.map((b) => (
+                    <tr key={b.world.id}>
+                      <th scope="row">{b.world.name}</th>
+                      <td>{b.sessions}</td>
+                      <td>{b.messages}</td>
+                      <td>{day(b.deletedAt)}</td>
+                      <td>{count(b.daysLeft, "day")}</td>
+                      <td className="row-actions">
+                        <button type="button" className="link-btn" disabled={busy} onClick={() => void act(`"${b.world.name}" is back.`, () => api.restoreWorld(b.world.id))}>
+                          Put back
+                        </button>
+                        <button
+                          type="button"
+                          className="link-btn danger"
+                          disabled={busy}
+                          onClick={() => {
+                            if (!window.confirm(`Remove "${b.world.name}" for good, with ${count(b.sessions, "session")} and ${count(b.messages, "message")}?\n\nThis cannot be undone.`)) return;
+                            void act(`"${b.world.name}" was removed for good.`, () => api.purgeWorld(b.world.id));
+                          }}
+                        >
+                          Remove for good
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
       </section>
     );
   }

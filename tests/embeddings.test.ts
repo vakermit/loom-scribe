@@ -4,7 +4,7 @@ import { embeddingCount, similarities } from "../src/server/embeddings.ts";
 import { diagnose } from "../src/launcher.ts";
 import { OpenAICompatProvider } from "../src/server/providers/openai-compat.ts";
 import { MIN_FOR_MEANING, allPieces, recall } from "../src/server/recall.ts";
-import { deleteWorld } from "../src/server/store.ts";
+import { purgeWorld } from "../src/server/store.ts";
 import { ScriptedProvider, sampleApp } from "./helpers.ts";
 
 /**
@@ -97,12 +97,12 @@ describe("the embedding cache", () => {
     expect(again[0]).toBeGreaterThan(0.7);
   });
 
-  test("a failing model server is the caller's to handle, and deleting a world removes its vectors", async () => {
+  test("a failing model server is the caller's to handle, and removing a world for good removes its vectors", async () => {
     const { db, provider } = setup();
     await similarities({ db, provider, model: "m", worldId: "w", pieces: [cot], query: "a bed" });
     provider.embedError = "nothing loaded";
     expect(similarities({ db, provider, model: "m", worldId: "w", pieces: [hive], query: "bees" })).rejects.toThrow("nothing loaded");
-    deleteWorld(db, "w");
+    purgeWorld(db, "w");
     expect(embeddingCount(db, "w")).toBe(0);
   });
 });

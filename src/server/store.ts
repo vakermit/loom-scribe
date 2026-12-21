@@ -1,4 +1,4 @@
-import type { Message, MessageVersion, Origin, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
+import type { BinnedWorld, Message, MessageVersion, Origin, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -34,6 +34,7 @@ interface WorldRow {
   settings: string;
   created_at: string;
   origin: string | null;
+  deleted_at: string | null;
 }
 
 const toWorld = (r: WorldRow): World => ({
@@ -149,7 +150,7 @@ export function getWorld(db: DB, id: string): World {
 }
 
 export function listWorlds(db: DB): World[] {
-  return db.query<WorldRow, []>("SELECT * FROM worlds ORDER BY created_at").all().map(toWorld);
+  return db.query<WorldRow, []>("SELECT * FROM worlds WHERE deleted_at IS NULL ORDER BY created_at").all().map(toWorld);
 }
 
 export function updateWorld(
@@ -179,8 +180,44 @@ export function setCustomTypes(db: DB, id: string, customTypes: WorldSettings["c
   return getWorld(db, id);
 }
 
-export function deleteWorld(db: DB, id: string): void {
+/** Days a deleted world waits in the bin before it is cleared away for good. */
+export const BIN_DAYS = 30;
+
+/**
+ * Deleting a world puts it in the bin: out of every list, with everything in it untouched, for thirty days. A world
+ * is hours of someone's story and one misplaced click should not be able to end it.
+ */
+export function deleteWorld(db: DB, id: string, at = now()): void {
+  getWorld(db, id);
+  db.query("UPDATE worlds SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ?").run(at, id);
+}
+
+export function restoreWorld(db: DB, id: string): World {
+  getWorld(db, id);
+  db.query("UPDATE worlds SET deleted_at = NULL WHERE id = ?").run(id);
+  return getWorld(db, id);
+}
+
+/** Removes a world for good, with its sessions, log and saves. */
+export function purgeWorld(db: DB, id: string): void {
   db.query("DELETE FROM worlds WHERE id = ?").run(id);
+}
+
+export function listBin(db: DB, at = new Date()): BinnedWorld[] {
+  const rows = db.query<WorldRow, []>("SELECT * FROM worlds WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all();
+  return rows.map((r) => {
+    const n = db.query<{ sessions: number; messages: number }, [string]>("SELECT COUNT(DISTINCT s.id) AS sessions, COUNT(m.id) AS messages FROM sessions s LEFT JOIN messages m ON m.session_id = s.id WHERE s.world_id = ?").get(r.id)!;
+    const gone = new Date(r.deleted_at!).getTime() + BIN_DAYS * 86_400_000;
+    return { world: toWorld(r), deletedAt: r.deleted_at!, sessions: n.sessions, messages: n.messages, daysLeft: Math.max(0, Math.ceil((gone - at.getTime()) / 86_400_000)) };
+  });
+}
+
+/** Clears away what has been in the bin longer than it is kept. Returns how many worlds went. */
+export function emptyOldBin(db: DB, at = new Date()): number {
+  const before = new Date(at.getTime() - BIN_DAYS * 86_400_000).toISOString();
+  const due = db.query<{ id: string }, [string]>("SELECT id FROM worlds WHERE deleted_at IS NOT NULL AND deleted_at < ?").all(before);
+  for (const w of due) purgeWorld(db, w.id);
+  return due.length;
 }
 
 interface SessionRow {

@@ -366,7 +366,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                   className="btn btn-danger"
                   disabled={busy}
                   onClick={() => {
-                    if (!window.confirm(`Delete "${view.world.name}" with all its sessions and history? This cannot be undone.`)) return;
+                    if (!window.confirm(`Delete "${view.world.name}" with all its sessions and history?\n\nIt goes to the bin on the Manage worlds page and can be put back from there for 30 days.`)) return;
                     void act(async () => {
                       await api.deleteWorld(view.world.id);
                       onDeleted(view.world.id);

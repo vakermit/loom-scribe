@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS worlds (
   settings TEXT NOT NULL,
   created_at TEXT NOT NULL,
   -- Where a branched world came from, as JSON. NULL for a world that was not branched.
-  origin TEXT
+  origin TEXT,
+  -- When the player deleted it. It stays in the bin, out of every list, until it is restored or cleared away.
+  deleted_at TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
   id TEXT PRIMARY KEY,
@@ -117,5 +119,6 @@ export function openDb(path: string): DB {
   // Columns added since the first release. A database made by an older version gains them here, losing nothing.
   ensureColumn(db, "messages", "versions", "TEXT");
   ensureColumn(db, "worlds", "origin", "TEXT");
+  ensureColumn(db, "worlds", "deleted_at", "TEXT");
   return db;
 }

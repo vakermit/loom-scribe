@@ -502,6 +502,16 @@ pre {
   color: var(--warn);
 }
 
+.bin {
+  margin-top: 28px;
+}
+
+.bin h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--text-strong);
+}
+
 .backup-list {
   margin: 6px 0 10px;
   padding-left: 18px;

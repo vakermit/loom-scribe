@@ -345,6 +345,16 @@ export interface SessionBundle {
 }
 
 /** A world with its sessions and how much has been written in each. */
+/** A deleted world waiting in the bin. */
+export interface BinnedWorld {
+  world: World;
+  deletedAt: string;
+  sessions: number;
+  messages: number;
+  /** Whole days until it is cleared away for good. */
+  daysLeft: number;
+}
+
 export interface WorldOverview {
   world: World;
   sessions: { session: Session; messages: number; lastAt: string | null }[];

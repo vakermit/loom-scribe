@@ -102,7 +102,7 @@ describe("characters' pictures", () => {
   test("deleting a world takes its pictures with it", async () => {
     const t = await sampleApp();
     await t.send("PUT", `/api/worlds/${t.worldId}/portraits/${t.id("Mara Venn")}`, jpeg);
-    await t.json("DELETE", `/api/worlds/${t.worldId}`);
+    await t.json("DELETE", `/api/worlds/${t.worldId}?forever=1`);
     expect(t.db.query("SELECT COUNT(*) AS n FROM portraits").get()).toEqual({ n: 0 });
   });
 });

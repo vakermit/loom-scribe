@@ -116,7 +116,7 @@ On the worlds page:
 - **Open** returns to the story in that world.
 - **Export** downloads the world as a `.loomscribe.json` file. **Import a world file** loads one as a new world.
 - **Reset** starts the world's story over. Every session and message goes, and the record returns to how the world was set up: what you entered by hand, what a character card brought and what the world started with all stay. One session is left, with the opening passage if the story began with one.
-- **Delete** removes the world with its sessions, saves and history. This is the one action here that cannot be taken back, so export first if in doubt.
+- **Delete** puts the world in the **Bin** at the foot of the page, with its sessions, saves and history untouched. From there **Put back** returns it as it was. After 30 days in the bin a world is removed for good; **Remove for good** does that at once, and is the one action here that cannot be taken back.
 
 On a world's sessions page:
 
