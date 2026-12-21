@@ -38,6 +38,8 @@ import { setCustomTypes,
   listWorlds,
   renameSession,
   setNotes,
+  setPins,
+  MAX_PINS,
   setProviderConfig,
   setSummary,
   updateWorld,
@@ -502,6 +504,20 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         if (listMessages(db, session.id).length > 0) throw new HttpError(409, "This session has already started. An opening can only begin an empty one.");
         addMessage(db, session.id, "assistant", opening.text);
         return { session: getSession(db, session.id), messages: listMessages(db, session.id) };
+      },
+    ],
+    [
+      // Pins or unpins one entry: a pinned entry is shown to the narrator every turn.
+      "PUT",
+      /^\/api\/worlds\/([\w-]+)\/pins\/([\w-]+)$/,
+      async ({ p, body }) => {
+        const world = getWorld(db, p[0]!);
+        const on = (await body()).pinned !== false;
+        if (on && !loadEntities(db, world.id).has(p[1]!)) throw new HttpError(404, "That entry is no longer in this world.");
+        const rest = world.settings.pinned.filter((id) => id !== p[1]);
+        if (on && rest.length >= MAX_PINS) throw new HttpError(400, `A world can pin ${MAX_PINS} entries. Unpin one first.`);
+        setPins(db, world.id, on ? [...rest, p[1]!] : rest);
+        return worldView(world.id);
       },
     ],
     [

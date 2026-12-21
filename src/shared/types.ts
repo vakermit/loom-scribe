@@ -187,6 +187,8 @@ export interface WorldSettings {
   recall: boolean;
   /** Ask the narrator, for one turn, to move the story: when the player has asked a question three messages running, or holds back. */
   nudge: boolean;
+  /** Ids of entries the narrator is shown every turn, wherever the scene is and whoever is in it. Changed through the pins route only. */
+  pinned: string[];
 }
 
 export interface World {

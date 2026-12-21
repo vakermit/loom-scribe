@@ -60,12 +60,14 @@ interface Props {
   isPlayer: boolean;
   /** For characters: the picture's address when there is one, and how to change it (null removes it). */
   portrait?: { url?: string; set: (file: File | null) => Promise<void> };
+  /** Whether the narrator is shown this entry every turn, and how to change that. Absent for entries that are always shown anyway. */
+  pin?: { on: boolean; set: (on: boolean) => Promise<void> };
   onBack: () => void;
   onSave: (changes: Change[]) => Promise<void>;
   onDelete: () => Promise<void>;
 }
 
-export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, onBack, onSave, onDelete }: Props) {
+export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, pin, onBack, onSave, onDelete }: Props) {
   const pictureInput = useRef<HTMLInputElement>(null);
   const [pictureError, setPictureError] = useState("");
   const choosePicture = async (file: File | null) => {
@@ -145,6 +147,13 @@ export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, on
         <span className="field-label">Name</span>
         <input type="text" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
+
+      {pin && (
+        <label className="check">
+          <input type="checkbox" checked={pin.on} onChange={(e) => void pin.set(e.target.checked)} />
+          <span>Keep in view: show this entry to the narrator every turn, wherever the scene is. Without it an entry is shown when it is in the scene or the story names it.</span>
+        </label>
+      )}
 
       {Object.entries(typeDef.fields).map(([field, def]) => (
         <FieldEditor key={field} field={field} def={def} value={draft[field]!} onChange={(v) => set(field, v)} options={ofType} />

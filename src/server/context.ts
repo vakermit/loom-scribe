@@ -202,6 +202,11 @@ export function assembleContext(input: {
       full: `### Items here\n${scene.items.map((i) => renderEntity(i, template, entities, "brief")).join("\n")}`,
     });
   }
+  // What the player pinned comes straight after the scene itself: they asked for it to be in view whatever else is.
+  for (const id of settings.pinned ?? []) {
+    const e = entities.get(id);
+    if (e && !used.has(e.id)) addEntity(`Pinned: ${e.name}`, e);
+  }
   const threads = [...entities.values()].filter((e) => e.type === "plot_thread");
   for (const t of threads.filter((t) => t.data.status === "active" || t.data.status === undefined)) {
     addEntity(`Thread: ${t.name}`, t);

@@ -1,7 +1,7 @@
 import type { World, WorldBundle } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents, rebuild } from "./events.ts";
-import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, setNotes, updateWorld } from "./store.ts";
+import { setCustomTypes, createWorld, getWorld, listMessages, listSessions, setNotes, setPins, updateWorld } from "./store.ts";
 import { cleanCustomTypes, getTemplate, templateOf } from "./templates.ts";
 import { exportPortraits, importPortraits } from "./portraits.ts";
 import { HttpError, newId } from "./util.ts";
@@ -114,6 +114,7 @@ export function restoreWorld(db: DB, worldId: string, input: WorldBundle): World
     });
     // The world's own types go back to what they were as well; a settings patch alone never changes them.
     setCustomTypes(db, worldId, cleanCustomTypes(bundle.world.settings?.customTypes, bundle.world.templateId));
+    setPins(db, worldId, bundle.world.settings?.pinned);
     return writeContents(db, worldId, bundle, (old) => old);
   })();
 }

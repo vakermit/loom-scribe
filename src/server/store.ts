@@ -21,6 +21,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   recall: true,
   customTypes: {},
   openings: [],
+  pinned: [],
 };
 
 export const DEFAULT_STYLE =
@@ -70,7 +71,7 @@ export function setOrigin(db: DB, id: string, origin: Origin): World {
 
 /** Custom types can arrive in an imported file, so they are rebuilt from their checked parts every time a world is read. */
 function withCleanTypes(settings: WorldSettings, templateId: string): WorldSettings {
-  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId), openings: cleanOpenings(settings.openings), sampler: cleanSampler(settings.sampler) };
+  return { ...settings, customTypes: cleanCustomTypes(settings.customTypes, templateId), openings: cleanOpenings(settings.openings), sampler: cleanSampler(settings.sampler), pinned: cleanPins(settings.pinned) };
 }
 
 /** The range each sampler setting is kept to, and whether it is a whole number. */
@@ -116,6 +117,20 @@ export function cleanOpenings(raw: unknown): Opening[] {
     out.push({ from: typeof o.from === "string" ? o.from.replace(/\s+/g, " ").trim().slice(0, 80) : "", text });
   }
   return out;
+}
+
+/** Each pinned entry costs context every turn, so there is a ceiling: past it the oldest pins would only push each other out. */
+export const MAX_PINS = 12;
+
+function cleanPins(raw: unknown): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter((id): id is string => typeof id === "string" && id !== ""))].slice(0, MAX_PINS) : [];
+}
+
+/** Replaces the list of pinned entries. The caller checks that the ids are entries of this world. */
+export function setPins(db: DB, id: string, pinned: unknown): World {
+  const w = getWorld(db, id);
+  db.query("UPDATE worlds SET settings = ? WHERE id = ?").run(JSON.stringify({ ...w.settings, pinned: cleanPins(pinned) }), id);
+  return getWorld(db, id);
 }
 
 export function setOpenings(db: DB, id: string, openings: Opening[]): World {
@@ -165,6 +180,8 @@ export function updateWorld(
   if (patch.settings && "customTypes" in patch.settings) patch = { ...patch, settings: { ...patch.settings, customTypes: w.settings.customTypes } };
   // Openings likewise have routes of their own, so a settings form saved from an old copy cannot bring back one that was removed.
   if (patch.settings && "openings" in patch.settings) patch = { ...patch, settings: { ...patch.settings, openings: w.settings.openings } };
+  // Pins too: a pin made while the settings form was open is not undone by saving the form.
+  if (patch.settings && "pinned" in patch.settings) patch = { ...patch, settings: { ...patch.settings, pinned: w.settings.pinned } };
   db.query("UPDATE worlds SET name = ?, premise = ?, style = ?, player_id = ?, settings = ? WHERE id = ?").run(
     patch.name?.trim() || w.name,
     patch.premise ?? w.premise,

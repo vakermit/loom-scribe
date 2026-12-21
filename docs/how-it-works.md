@@ -40,9 +40,10 @@ The system prompt has three parts.
 2. The location the player is in.
 3. The characters present.
 4. The items in the scene, with who holds each.
-5. Active plot threads.
-6. Foreshadowed threads, with an instruction to give a sign or a hint and not yet the whole of it.
-7. Anything else the last few messages mention by name, and lore entries whose keywords appear.
+5. Entries you pinned with **Keep in view**.
+6. Active plot threads.
+7. Foreshadowed threads, with an instruction to give a sign or a hint and not yet the whole of it.
+8. Anything else the last few messages mention by name, and lore entries whose keywords appear.
 
 Each entry has a full form and, for most, a short form. When the budget cannot hold everything, every entry gets its short form first and the remainder buys full forms in the order above. What did not fit is marked *dropped* in the Debug tab.
 
