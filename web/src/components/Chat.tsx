@@ -25,6 +25,7 @@ interface Props {
   onSend: (text: string, options?: TurnOptions) => void;
   onStop: () => void;
   onRegenerate: (options?: TurnOptions) => void;
+  onContinue: (options?: TurnOptions) => void;
   onDeleteLast: () => void;
   /** First passages this world offers an empty session. */
   openings: Opening[];
@@ -328,6 +329,11 @@ export function Chat(props: Props) {
                 )}
                 {isLast && !busy && (
                   <footer className="msg-actions">
+                    {m.role === "assistant" && (
+                      <button type="button" className="link-btn" onClick={() => props.onContinue(takeOptions())} disabled={blocked !== null} title="The narrator carries the scene on without a message from you">
+                        {steered ? "Continue as directed" : "Continue"}
+                      </button>
+                    )}
                     <button type="button" className="link-btn" onClick={() => props.onRegenerate(takeOptions())} disabled={blocked !== null}>
                       {m.role !== "assistant" ? "Generate reply" : steered ? "Regenerate as directed" : "Regenerate"}
                     </button>

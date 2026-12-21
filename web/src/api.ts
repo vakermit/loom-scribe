@@ -205,6 +205,8 @@ export const api = {
   showOpening: (id: string, index: number) => request<SessionView>("POST", `/api/sessions/${id}/opening/version`, { index }),
   turn: (id: string, text: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
     stream(`/api/sessions/${id}/turn`, { text, ...options }, onEvent, signal),
+  carryOn: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
+    stream(`/api/sessions/${id}/continue`, { ...options }, onEvent, signal),
   regenerate: (id: string, onEvent: (event: TurnEvent) => void, signal: AbortSignal, options: TurnOptions = {}) =>
     stream(`/api/sessions/${id}/regenerate`, { ...options }, onEvent, signal),
 };

@@ -298,11 +298,22 @@ export async function* runTurn(deps: TurnDeps, sessionId: string, userText: stri
   yield* generateReply(deps, sessionId, signal, options);
 }
 
+/** What the reader is shown as the player's part of an exchange when the player sent nothing and asked the narrator to go on. */
+export const WAITED = "(nothing this time: the scene went on)";
+
+/** The narrator carries the scene on from its own last reply. Nothing is added on the player's side. */
+export async function* continueTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
+  if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
+  if (listMessages(deps.db, sessionId).at(-1)?.role !== "assistant") throw new HttpError(400, "There is no reply to carry on from");
+  yield* generateReply(deps, sessionId, signal, options);
+}
+
 /** Replaces the latest reply with a fresh one, withdrawing whatever the old reply changed. */
 export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?: AbortSignal, options: TurnOptions = {}): AsyncGenerator<TurnEvent> {
   if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
   // An opening passage is not a reply to anything: asking for another must not cost the player the one they have.
-  if (!listMessages(deps.db, sessionId).some((m) => m.role === "user")) throw new HttpError(400, "Nothing to regenerate");
+  const before = listMessages(deps.db, sessionId);
+  if (before.length === 0 || (before.length === 1 && before[0]!.role === "assistant")) throw new HttpError(400, "Nothing to regenerate");
   // What was there is kept beside the new reply, so the player can go back to it.
   const last = listMessages(deps.db, sessionId).at(-1);
   const earlier: MessageVersion[] =
@@ -335,7 +346,8 @@ async function readAgain(deps: TurnDeps, session: Session, message: { id: string
   if (world.settings.extraction !== "auto" || !config.chatModel) return;
   const messages = listMessages(db, session.id);
   const at = messages.findIndex((m) => m.id === message.id);
-  const userText = messages.slice(0, Math.max(at, 0)).findLast((m) => m.role === "user")?.content ?? "";
+  // A reply the narrator carried on with has no message of the player's before it.
+  const userText = at > 0 && messages[at - 1]!.role === "user" ? messages[at - 1]!.content : at > 0 ? WAITED : "";
   const model = config.extractModel || config.chatModel;
   const result = await runExtraction({ provider, model, world, template, entities: loadEntities(db, world.id), userText, replyText: message.content, signal, limitMs: config.readLimit * 1000 });
   recordEvents(
@@ -452,7 +464,7 @@ async function* generateReply(
   let stored = listMessages(db, sessionId);
   // The first reply takes its voice from the opening passage. One written to the reader ("You step off the boat")
   // in a world told in the third person is put into the world's voice first; the passage as written is kept beside it.
-  const opening = stored.length === 2 && stored[0]!.role === "assistant" && stored[1]!.role === "user" && !stored[0]!.versions ? stored[0]! : undefined;
+  const opening = stored[0]?.role === "assistant" && !stored[0].versions && (stored.length === 1 || (stored.length === 2 && stored[1]!.role === "user")) ? stored[0] : undefined;
   const openingPlayer = world.playerId ? loadEntities(db, world.id).get(world.playerId)?.name : undefined;
   if (opening && openingPlayer && config.chatModel) {
     try {
@@ -468,7 +480,9 @@ async function* generateReply(
     }
   }
   const history = unsummarized(session, stored).map((m) => ({ role: m.role, content: m.content }));
-  const userText = history.findLast((m) => m.role === "user")?.content ?? "";
+  // No message from the player since the last reply: they asked the narrator to carry on.
+  const carryOn = stored.at(-1)?.role === "assistant";
+  const userText = carryOn ? "" : (history.findLast((m) => m.role === "user")?.content ?? "");
 
   async function* narrate(messages: ChatMessage[]): AsyncGenerator<TurnEvent, string> {
     let out = "";
@@ -522,14 +536,24 @@ async function* generateReply(
   // Whoever could be meant by a bare "he" or "she": the characters in the scene, and any other the reply names.
   const cast = [...entities.values()].filter((e) => e.type === "character");
   const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
-  const nudge = !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
+  const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
   const worn = world.settings.freshWords ? wornPhrases(history.filter((m) => m.role === "assistant").map((m) => m.content), [...entities.values()].map((e) => e.name)) : [];
   const direction = cleanDirection(options.direction);
   const wanted = typeof options.speaker === "string" ? entities.get(options.speaker) : undefined;
   const speaker = wanted?.type === "character" && wanted.id !== world.playerId ? { name: wanted.name, here: inScene.has(wanted.id) } : undefined;
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history, summary: session.summary, nudge, corrections: [], direction, speaker, worn };
+  // Replies that follow one another are shown to the model as one: many chat templates refuse two turns running from
+  // the same side. A reply asked for without a message gets a stand-in for the player's turn, with no verb in it to
+  // set the tense; the note that rides with it says the next move is the others'.
+  const turns: typeof history = [];
+  for (const m of history) {
+    const prev = turns.at(-1);
+    if (prev && prev.role === "assistant" && m.role === "assistant") prev.content = `${prev.content}\n\n${m.content}`;
+    else turns.push({ ...m });
+  }
+  if (carryOn) turns.push({ role: "user", content: `(Nothing from ${playerName ?? "the player"} this time.)` });
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, worn };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -617,7 +641,7 @@ async function* generateReply(
 
   let events: WorldEvent[] = [];
   if (world.settings.extraction === "auto" && !signal?.aborted) {
-    const extractor = { provider, model: config.extractModel || config.chatModel, world, template, entities, userText, signal, limitMs: config.readLimit * 1000 };
+    const extractor = { provider, model: config.extractModel || config.chatModel, world, template, entities, userText: carryOn ? WAITED : userText, signal, limitMs: config.readLimit * 1000 };
     yield { type: "status", text: "Reading the reply for changes" };
     let result = await runExtraction({ ...extractor, replyText: reply });
 

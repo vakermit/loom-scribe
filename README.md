@@ -83,6 +83,8 @@ Under the message box, **Direct the next reply** opens a one-line field for a wo
 
 The same panel has a list, **Who answers**. Pick a character and the next reply opens with them; pick one who is somewhere else and they come in first. Without it, a narrator with two characters in the room tends to let the same one do the talking: in nine undirected replies with both women in the kitchen, the keeper was named first every time and the pilot appeared twice. Chosen, the pilot led all nine.
 
+**Continue**, under the newest reply, has the narrator carry the scene on without a message from you: someone else in the scene makes the next move. Nothing is added on your side, and a direction or a chosen speaker goes with it as it would with a message.
+
 **Regenerate** keeps what it replaces. Once the newest reply has been regenerated, arrows beside it step back and forward through its versions, up to eight. The one you leave showing is the one the story goes on from: its text is put in place and read for changes again, and what the other version had changed in the record is withdrawn. Once you send your next message the choice is made; older replies keep their versions in an export but can no longer be switched.
 
 **Edit**, which appears beside a message's name when you point at it, rewrites that message where it stands.

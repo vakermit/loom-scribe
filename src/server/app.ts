@@ -6,7 +6,7 @@ import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
-import { cleanDirection, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showOpening, showVersion } from "./chat.ts";
+import { cleanDirection, continueTurn, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showOpening, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
 import type { DB } from "./db.ts";
@@ -604,6 +604,14 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         const sent = await body();
         const text = String(sent.text ?? "");
         return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/continue$/,
+      async ({ req, p, body }) => {
+        const sent = await body().catch(() => ({}) as Record<string, unknown>);
+        return sse(req, (signal) => continueTurn(deps(), p[0]!, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
       },
     ],
     [

@@ -205,6 +205,9 @@ export function App() {
 
   const send = (text: string, options?: TurnOptions) => void runTurn((on, signal) => api.turn(sessionId, text, on, signal, options));
 
+  /** The narrator goes on from its own last reply; nothing is sent on the player's side. */
+  const carryOn = (options?: TurnOptions) => void runTurn((on, signal) => api.carryOn(sessionId, on, signal, options));
+
   const regenerate = (options?: TurnOptions) => {
     setMessages((m) => (m.at(-1)?.role === "assistant" ? m.slice(0, -1) : m));
     void runTurn((on, signal) => api.regenerate(sessionId, on, signal, options));
@@ -603,6 +606,7 @@ export function App() {
           onSend={send}
           onStop={() => abort.current?.abort()}
           onRegenerate={regenerate}
+          onContinue={carryOn}
           onDeleteLast={deleteLast}
           onVersion={(index) => void showVersion(index)}
           onOpeningVersion={(index) => void showOpening(index)}

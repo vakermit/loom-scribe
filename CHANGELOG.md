@@ -12,6 +12,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Keep replies to the point**, a world setting, on by default. A reply is held to the number of paragraphs the style line names; past it only paragraphs in which somebody speaks stay. Closing paragraphs in which the narrator sums up the mood or tells your character's thoughts are cut. What came off is on the Debug tab. On the 12B model: median reply 213 words to 85, replies closing on the narrator's summing-up 7 of 24 to none, repeated four-word phrases per session 127 to 32 ([BENCH.md](BENCH.md#how-the-narrator-writes)).
 - **Openings in the world's voice.** An opening passage written to the reader ("You step into the tavern…"), in a world told in the third person, is reworded once, on the first turn, into the world's person and tense. A rewording is only taken if every spoken line survives word for word and the length holds; the passage as written is kept, and a link under the opening switches between the two.
 - **Other words.** A world setting, on by default: phrases the narrator has used in several recent replies are named in the note sent with your message, with a request for other words. The Debug tab lists them.
+- **Continue.** Under the newest reply: the narrator carries the scene on without a message from you, and is asked to have someone else make the next move. Replies that follow one another reach the model as one, so chat templates that insist on alternating turns still work.
 
 ### Changed
 
