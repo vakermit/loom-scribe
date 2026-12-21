@@ -252,16 +252,17 @@ export function pronounOf(e: Entity | undefined): "he" | "she" | undefined {
  * is known to go by the other one. One unknown, or one character sharing it, and "he said" is left alone.
  * `others` is every other character in the world; `presentIds` says which of them are in the scene.
  */
+/** Whether a text in lower case names a character: by their full name, or by its first word unless that is a title or an article ("The Pilot"). */
+function namedIn(lower: string, c: Entity): boolean {
+  const first = (c.name.split(/\s+/)[0] ?? "").toLowerCase();
+  return lower.includes(c.name.toLowerCase()) || (first.length > 2 && !TITLES.has(first) && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(lower));
+}
+
 export function onlyPronoun(player: Entity | undefined, others: Entity[], presentIds: Set<string>, text: string): string | undefined {
   const mine = pronounOf(player);
   if (!mine) return undefined;
   const lower = text.toLowerCase();
-  // A character is named by their full name, or by its first word unless that is a title or an article ("The Pilot").
-  const named = (c: Entity) => {
-    const first = (c.name.split(/\s+/)[0] ?? "").toLowerCase();
-    return lower.includes(c.name.toLowerCase()) || (first.length > 2 && !TITLES.has(first) && new RegExp(`\\b${first.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(lower));
-  };
-  const around = others.filter((c) => c.id !== player!.id && (presentIds.has(c.id) || named(c)));
+  const around = others.filter((c) => c.id !== player!.id && (presentIds.has(c.id) || namedIn(lower, c)));
   const clear = around.every((c) => {
     const theirs = pronounOf(c);
     return theirs !== undefined && theirs !== mine;
@@ -566,7 +567,12 @@ async function* generateReply(
   const cast = [...entities.values()].filter((e) => e.type === "character");
   const inScene = new Set(sceneOf(world, template, entities).present.map((c) => c.id));
   const others = [...inScene].filter((id) => id !== world.playerId).map((id) => entities.get(id)).filter((e): e is Entity => e !== undefined);
-  const stuck = () => circling(stored, others.flatMap(hiddenOf), [...others.map((e) => e.name), entities.get(world.playerId ?? "")?.name ?? ""]);
+  // Whoever the newest reply's narration names is there for this purpose, whatever the record says. The reader sometimes
+  // moves the player to the next room and leaves behind the person they are talking to, and the scene is no less stuck
+  // for that. A name inside someone's speech does not count: being talked about is not being there.
+  const newest = (stored.findLast((m) => m.role === "assistant")?.content ?? "").replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, " ").toLowerCase();
+  const talking = [...others, ...cast.filter((c) => c.id !== world.playerId && !inScene.has(c.id) && namedIn(newest, c))];
+  const stuck = () => circling(stored, talking.flatMap(hiddenOf), [...talking.map((e) => e.name), entities.get(world.playerId ?? "")?.name ?? ""]);
   const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) || stuck() ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);

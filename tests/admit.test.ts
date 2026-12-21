@@ -259,6 +259,38 @@ describe("pressed and getting nowhere", () => {
     expect((await t.json("GET", `/api/sessions/${t.sessionId}`)).messages.at(-1).debug.nudgeKind).toBe("press");
   });
 
+  test("it is still sent when the record has lost track of where the person talking is", async () => {
+    const t = await sampleApp();
+    // The reader moved her to another room and left the player where he was; the replies go on being hers.
+    await t.json("POST", `/api/worlds/${t.worldId}/changes`, { changes: [{ op: "set", entityId: t.id("Mara Venn"), field: "location", value: t.id("Lamp Room") }] });
+    const turns = [
+      ["I tell her a lamp like that does not fail on its own.", denial],
+      ["I open the log and point at the stub where the page was torn out.", 'Mara shook her head. "Ask the sea," she said.'],
+      ["I tell her the revenue men were seen at the landing stage.", 'Mara said nothing for a while. "Tea?" she said.'],
+    ] as const;
+    for (const [text, reply] of turns) {
+      t.provider.narration = [reply];
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text });
+    }
+    expect((await t.json("GET", `/api/sessions/${t.sessionId}`)).messages.at(-1).debug.nudgeKind).toBe("press");
+  });
+
+  test("someone only talked about is not counted as there", async () => {
+    const t = await sampleApp();
+    // The keeper has told everything; the pilot, who is elsewhere and has a secret about the boat, is only mentioned.
+    await t.json("POST", `/api/worlds/${t.worldId}/changes`, { changes: [{ op: "set", entityId: t.id("Mara Venn"), field: "secrets", value: [] }] });
+    const turns = [
+      ["I tell her a boat was seen on Tuesday night.", 'Mara did not look round. "Ask Ilse Brandt," she said.'],
+      ["I say the boat on Tuesday had no lights.", 'Mara shook her head. "Ilse Brandt knows the water," she said.'],
+      ["I tell her the boat was her friend's brother's.", 'Mara said nothing for a while. "Ilse Brandt will tell you," she said.'],
+    ] as const;
+    for (const [text, reply] of turns) {
+      t.provider.narration = [reply];
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text });
+    }
+    expect((await t.json("GET", `/api/sessions/${t.sessionId}`)).messages.at(-1).debug.nudgeKind).toBeUndefined();
+  });
+
   test("ordinary talk with someone who has a secret is left alone", async () => {
     const t = await sampleApp();
     for (const text of ["I thank her for the tea.", "I say the crossing was rough.", "I tell her about the harbour board's new offices."]) {
