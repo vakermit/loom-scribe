@@ -34,6 +34,7 @@ interface Props {
   onEdit: (id: string, content: string, isReply: boolean) => Promise<boolean>;
   /** Show another version of the newest reply, counted from 0. */
   onVersion: (index: number) => void;
+  onReadAgain: () => void;
   onEventAction: OnEventAction;
   /** The session's running summary of messages the model no longer sees in full. */
   summary: string;
@@ -96,6 +97,12 @@ function StorySoFar({ summary, count, disabled, onSave }: { summary: string; cou
     </details>
   );
 }
+
+/**
+ * A reply whose reading failed or was given up, or one the server never got to read: it answers a message of the
+ * player's and yet has no record of its turn.
+ */
+const unread = (m: Message, all: Message[]) => Boolean(m.debug?.extraction?.error) || (!m.debug && all[all.indexOf(m) - 1]?.role === "user");
 
 export function Chat(props: Props) {
   const { messages, stream, debugOn, playerName, blocked } = props;
@@ -302,6 +309,14 @@ export function Chat(props: Props) {
                   <EventChips events={m.events} showRejected={debugOn} onAction={props.onEventAction} disabled={busy} />
                 )}
                 {isLast && busy && stream.status && !showStreamBubble && <p className="msg-status">{stream.status}</p>}
+                {isLast && !busy && m.role === "assistant" && unread(m, messages) && (
+                  <p className="msg-unread">
+                    {m.debug?.extraction?.error ? `This reply was not read for changes: ${m.debug.extraction.error.replace(/\.$/, "")}.` : "This reply was not read for changes."}{" "}
+                    <button type="button" className="link-btn" onClick={props.onReadAgain}>
+                      Read it again
+                    </button>
+                  </p>
+                )}
                 {isLast && !busy && (
                   <footer className="msg-actions">
                     <button type="button" className="link-btn" onClick={() => props.onRegenerate(takeOptions())} disabled={blocked !== null}>

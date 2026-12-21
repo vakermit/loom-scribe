@@ -355,6 +355,20 @@ export async function editMessage(deps: TurnDeps, messageId: string, raw: unknow
   return session.id;
 }
 
+/**
+ * Reads the newest reply for changes once more: for a reading that failed or was given up, and for a reply the server
+ * stopped before it got to read. Whatever an earlier reading saved is set aside first.
+ */
+export async function readLastAgain(deps: TurnDeps, sessionId: string, signal?: AbortSignal): Promise<void> {
+  const session = getSession(deps.db, sessionId);
+  const last = listMessages(deps.db, sessionId).at(-1);
+  if (last?.role !== "assistant") throw new HttpError(400, "The newest message is not a reply");
+  if (!deps.config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first");
+  // A reply that was never finished off has no record of its turn; it gets an empty one, for the reading to be noted in.
+  if (!last.debug) updateMessage(deps.db, last.id, { debug: { system: "", sections: [], systemTokens: 0, historyTokens: 0, historySent: 0, historyDropped: 0 } });
+  await readAgain(deps, session, { id: last.id, content: last.content }, false, signal);
+}
+
 /** Puts another version of the newest reply back in its place, and reads it for changes as if it had just been written. */
 export async function showVersion(deps: TurnDeps, sessionId: string, index: number, signal?: AbortSignal): Promise<void> {
   const session = getSession(deps.db, sessionId);

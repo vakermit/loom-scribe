@@ -220,6 +220,20 @@ export function App() {
     }
   };
 
+  /** Reads the newest reply for changes once more, after a reading that failed or never ran. */
+  const readAgain = async () => {
+    setError("");
+    setStream({ text: "", status: "Reading the reply for changes", revisingId: null });
+    try {
+      setMessages((await api.readAgain(sessionId)).messages);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      await refresh();
+      setStream(null);
+    }
+  };
+
   /** Goes back (or forward) to another version of the newest reply. The server reads it for changes again, which takes a moment. */
   const showVersion = async (index: number) => {
     setError("");
@@ -578,6 +592,7 @@ export function App() {
           onRegenerate={regenerate}
           onDeleteLast={deleteLast}
           onVersion={(index) => void showVersion(index)}
+          onReadAgain={() => void readAgain()}
           onEdit={editMessage}
           onEventAction={eventAction}
           summary={session?.summary ?? ""}

@@ -502,6 +502,12 @@ pre {
   color: var(--warn);
 }
 
+.msg-unread {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--warn);
+}
+
 .msg-status {
   min-height: 18px;
   margin-top: 6px;

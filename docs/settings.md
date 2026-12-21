@@ -12,6 +12,7 @@ Settings has two halves. **Model server** applies to the whole app. **This world
 | Chat model | none | Writes the story. |
 | Recall model | none | An embedding model, such as `nomic-embed-text` (about 80 MB). With one chosen, an earlier scene is brought back when you speak of it in other words, not only when you repeat its words. See [How it works](how-it-works.md#recall). With LM Studio, `loom-scribe start` loads it and `loom-scribe doctor` checks it. Leave it empty and recall matches words only, with no model involved. |
 | Extraction model | same as chat model | Reads each reply for changes and writes the running summary. A model that is good at following a JSON schema matters more here than one that writes well. Measure candidates with `bun run bench --model <id>`. |
+| Longest reading, in seconds | 120 | How long the reading of one reply may take before it is given up and the story goes on without it. It matters with models that think before they answer, which can spend minutes on a reply and return nothing. A reply that was not read says so underneath, with **Read it again**. 0 means no limit. |
 | World for the proxy endpoint | automatic | Which world other frontends get when they use the `/v1` address. Automatic works while there is only one world. See [API and proxy](api.md#the-openai-compatible-endpoint). |
 
 Using a different extraction model means your model server must be able to serve both. In LM Studio that means having both loaded, or letting it load models on demand, which adds a wait when it swaps.

@@ -6,6 +6,8 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ### Added
 
+- **Read it again.** A reply whose reading failed, was given up or never ran (the server stopped first) says so underneath, and one click reads it.
+
 ### Changed
 
 - **A limit on how long a reading may take** (Settings, 120 seconds unless you change it). A model that thinks for minutes and answers nothing no longer holds the turn; the reading is given up and the story goes on.

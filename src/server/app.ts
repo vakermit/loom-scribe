@@ -5,7 +5,7 @@ import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
-import { cleanDirection, deleteLastMessage, editMessage, regenerateTurn, runTurn, showVersion } from "./chat.ts";
+import { cleanDirection, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
 import type { DB } from "./db.ts";
@@ -531,6 +531,14 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       /^\/api\/sessions\/([\w-]+)\/version$/,
       async ({ req, p, body }) => {
         await showVersion(deps(), p[0]!, Number((await body()).index), req.signal);
+        return { session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/sessions\/([\w-]+)\/read$/,
+      async ({ req, p }) => {
+        await readLastAgain(deps(), p[0]!, req.signal);
         return { session: getSession(db, p[0]!), messages: listMessages(db, p[0]!) };
       },
     ],
