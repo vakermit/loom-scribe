@@ -74,6 +74,9 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let clashWanted = 0;
   let clashFound = 0;
   let extra = 0;
+  let extraNewcomer = 0;
+  let extraKnown = 0;
+  let falseConflicts = 0;
   let failed = 0;
   let quiet = 0;
   let quietClean = 0;
@@ -108,6 +111,10 @@ export async function runBench(options: { provider: Provider; model: string; ver
       result.clashes.some((got) => norm(got.entityName) === norm(want.entity) && got.field === template.types[byName(entities, want.entity)!.type]!.fields[want.field]!.label.toLowerCase()),
     );
     const surplus = Math.max(0, result.events.length - hits.length);
+    // What nobody asked for is of two kinds. Details of someone or something the reply introduced are mostly fair
+    // additions. A change to an entry already on record that was not expected is the kind worth reading.
+    const unexpected = result.events.filter((ev) => !(c.expect ?? []).some((exp) => satisfied(exp, [ev], entities)));
+    const newcomers = new Set(result.events.filter((ev) => ev.change.op === "create").map((ev) => ev.change.entityId));
     const falseClashes = Math.max(0, result.clashes.length - clashHits.length);
     if (timed) {
       // Only the clock is scored here. A quiet exchange that moves it is the mistake that matters: the narrator would be told the wrong hour.
@@ -131,6 +138,9 @@ export async function runBench(options: { provider: Provider; model: string; ver
       clashWanted += c.clash?.length ?? 0;
       clashFound += clashHits.length;
       extra += surplus + falseClashes;
+      extraNewcomer += unexpected.filter((ev) => newcomers.has(ev.change.entityId)).length;
+      extraKnown += unexpected.filter((ev) => !newcomers.has(ev.change.entityId)).length;
+      falseConflicts += falseClashes;
     }
     // The two mistakes that cost the player most: a quiet turn that moves someone or something, and a reply rewritten for nothing.
     const structural = result.events.filter(({ change, status }) => {
@@ -158,7 +168,7 @@ export async function runBench(options: { provider: Provider; model: string; ver
     ].filter(Boolean);
     console.log(`${ok ? "PASS" : "MISS"}  ${c.name.padEnd(36)} ${String(result.ms).padStart(6)} ms  ${notes.join(", ")}`);
     if (options.verbose || !ok) {
-      for (const e of result.events) console.log(`        ${e.status === "pending" ? "held " : "saved"} ${JSON.stringify(e.change)}`);
+      for (const e of result.events) console.log(`        ${e.status === "pending" ? "held " : unexpected.includes(e) ? "extra" : "saved"} ${JSON.stringify(e.change)}`);
       for (const k of result.clashes) console.log(`        clash ${k.entityName} ${k.field}: record "${k.known}", text "${k.stated}"`);
       for (const d of result.dropped) console.log(`        drop  ${d.reason}: ${JSON.stringify(d.item)}`);
     }
@@ -174,6 +184,9 @@ export async function runBench(options: { provider: Provider; model: string; ver
   console.log(`\nExpected changes found:   ${found}/${wanted} (${pct(found, wanted)})`);
   console.log(`Conflicts caught:         ${clashFound}/${clashWanted} (${pct(clashFound, clashWanted)})`);
   console.log(`Unasked-for proposals:    ${extra} across ${CORPUS.length} exchanges`);
+  console.log(`  about a newcomer:       ${extraNewcomer} (someone or something the reply introduced, and its details)`);
+  console.log(`  about a known entry:    ${extraKnown}`);
+  console.log(`  false conflicts:        ${falseConflicts}`);
   console.log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
   console.log(`Needless rewrites:        ${needlessRewrites}`);
   console.log(`Average time per reading: ${Math.round(totalMs / CORPUS.length)} ms`);

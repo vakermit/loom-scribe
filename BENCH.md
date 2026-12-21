@@ -2,7 +2,7 @@
 
 How well different local models keep the record. These numbers are about **reading** a story for changes, not about how well a model writes one.
 
-Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in LM Studio at an 8,192-token context, one run per model:
+Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in LM Studio at an 8,192-token context, one run per model. The two Gemma rows and the Qwen3 row were measured again later the same day, on the code as it stood after 0.2.0:
 
 ```sh
 bun run bench --model <model-id> --verbose
@@ -15,15 +15,23 @@ bun run bench --model <model-id> --verbose
 | WeirdCompound v1.7 | 24B | **32/32** | **9/9** | 1 | 81 | 10/11 | 1 | 6/8 | 14.4 |
 | MN Violet Lotus | 12B | 30/32 | 8/9 | **0** | 46 | **11/11** | **0** | **8/8** | 4.0 |
 | Violet Twilight v0.2 | 12B | 29/32 | 7/9 | **0** | 63 | 10/11 | **0** | 7/8 | 6.1 |
-| Qwen3 30B-A3B (abliterated finetune) | 30B | 27/32 | **9/9** | 4 | 65 | 9/11 | 3 | **8/8** | 19.1 |
-| Gemma 4 12B (obliterated) | 12B | 19/32 | 4/9 | 1 | 26 | 10/11 | **0** | 0/8 | 28.9 |
-| Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 4/9 | 5 | 33 | **11/11** | **0** | 5/8 | 4.0 |
+| Gemma 4 12B (obliterated) | 12B | 29/32 | 7/9 | 4 | 54 | **11/11** | **0** | **8/8** | 62.7 |
+| Qwen3 30B-A3B (abliterated finetune) | 30B | 27/32 | **9/9** | 3 | 63 | 10/11 | 1 | **8/8** | 20.6 |
+| Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 5/9 | 2 | 31 | **11/11** | **0** | 5/8 | 4.9 |
 | Dolphin 2.9 Llama 3 | 8B | 11/32 | 7/9 | 2 | 100 | 8/11 | 1 | 2/8 | 4.6 |
 | Nous Hermes 2 Mistral DPO | 7B | 10/32 | 7/9 | 6 | 22 | **11/11** | 5 | 3/8 | 1.2 |
 
-Two models had readings that failed outright because the answer was not usable JSON: Gemma 4 12B on 22 of 55 exchanges and Gemma 4 E4B on 2. A failed reading counts as a miss, so their scores above include those failures. Both reason before they answer.
+## Models that reason before they answer
 
-The cause was confirmed on the third model that reasons, Qwen3 30B-A3B: the thinking used up the room allowed for the answer. It first scored 25/32 and 8/9 with 4 failed readings. Loom Scribe now notes how much a model spends thinking and allows that much more, and asks once more when an answer was cut off by it. Measured again, twice, no reading failed, and it found 27/32 and 28/32 with 9/9 conflicts both times. The row above is the second of those two runs, the one whose full output was kept. The two Gemma models have not been measured again since, so their rows still show the old behaviour and are a floor.
+Three of these models think before they answer, and at first that cost them readings: the thinking used up the room allowed for the answer, and what came back was not usable JSON. A failed reading counts as a miss. In the first sweep Gemma 4 12B lost 22 of 55 readings that way and scored 19/32, 4/9 and 0/8 in the long replies. Gemma 4 E4B lost 2, and Qwen3 lost 4.
+
+Loom Scribe now notes how much a model spends thinking and allows that much more, and asks once more when an answer was cut off by it. All three were measured again with that in place, and their rows above are the new ones.
+
+- **Gemma 4 12B** went to 29/32, 7/9 and 8/8, level with the Mistral Nemo 12B models on changes found. It pays for it in time: over a minute a reading. Four of 80 readings still failed, each after nearly three minutes of thinking.
+- **Gemma 4 E4B** lost no readings and scored the same as before (17/32, then 5/9 against 4/9). Room to think was not what held it back.
+- **Qwen3 30B-A3B** lost no readings in three runs and found 27/32 or 28/32 with 9/9 conflicts each time.
+
+**False conflicts from a reasoning reader.** Qwen3 reports more contradictions than the others, and many say nothing usable: that "none" holds the log when the log was only lying on the table, or a whole sentence about the lamp given as a character's status. The reader now drops a reported contradiction on a link, a choice or a yes/no unless it names what the text has instead: a person or place on record, one of the options, yes or no. In the Qwen3 run above that rule dropped 12 reports in the 50 exchanges and none of the nine planted conflicts. Against its run before the rule, false conflicts went from 4 to 3, needless rewrites from 3 to 1 and quiet turns left alone from 9/11 to 10/11. That is one run each, and the earlier run was on older code, so read it as a direction and not a rate. The three false conflicts left are judgement calls, such as a collapse reported as a contradiction of "alive".
 
 ## Long replies the reader was not tuned on
 
@@ -31,9 +39,12 @@ The five long replies in the table were tuned on, as the caveats say. A second s
 
 | Model | Changes found | Wrong moves or handovers saved | Seconds per reading |
 | --- | --- | --- | --- |
+| Qwen3 30B-A3B (abliterated finetune) | 15/16 | 1 | 52.8 |
 | MN Violet Lotus 12B | 14/16 | 2 | 8.3 |
+| Gemma 4 12B (obliterated) | 12/16 | 5 | 167.8 |
+| Gemma 4 E4B (obliterated) | 7/16 | 3 | 8.2 |
 
-Both wrong ones came from a single reply, in which the keeper goes upstairs and comes back down within a paragraph and the reader left her upstairs. The other models have not been run on this set.
+Both wrong ones for MN Violet Lotus came from a single reply, in which the keeper goes upstairs and comes back down within a paragraph and the reader left her upstairs. One of Gemma 4 12B's ten readings failed. The other models have not been run on this set.
 
 **Reading a long reply in pieces does not help.** It seemed likely that a small model would miss less if a long reply were split at a paragraph break and each part read by itself. Tried on these ten replies: read whole, 14 of 16 found and 6 structural changes saved that were not on the list (a count that includes fair additions, such as a character the reply introduces); in two halves, 13 of 16 and 9; in three parts, 13 of 16 and 9, at twice the time. A part read without what came before it loses who is where, and the reader guesses. Replies are read whole.
 
@@ -44,6 +55,9 @@ Both wrong ones came from a single reply, in which the keeper goes upstairs and 
 | Model | Changes found | Wrong changes to the clock | Clock moved when time was only spoken of |
 | --- | --- | --- | --- |
 | `mn-violet-lotus-12b` (Q4_K_M) | 10/10 | 0 | 0/7 |
+| Qwen3 30B-A3B (abliterated finetune) | 10/10 | 0 | 0/7 |
+| Gemma 4 12B (obliterated) | 9/10 | 0 | 0/7 |
+| Gemma 4 E4B (obliterated) | 9/10 | 0 | 0/7 |
 
 These exchanges are tuned on. They were written before the first run, which found 7 of 10 with the clock on the checklist, and three things were then changed with them in view: the clock got a question of its own, the question asks for the quoted words before the hour, and the day moves on in code when a night passes. Read the row as "it works on plain cases", not as a rate to expect in play. One real miss turned up outside them: in the main corpus a reply says a key had been in a pocket "all morning", and the clock went to morning. That is now refused in code and is the seventh still exchange here.
 
@@ -69,7 +83,7 @@ The corpus is 50 short exchanges set in the sample world, each with the changes 
 - **Changes found.** Of 32 changes the corpus expects (a move, a handover, a new character, a change of mood), how many the model proposed.
 - **Conflicts caught.** Of 9 planted contradictions (the wrong eye colour, a dead character walking in, a key in the wrong hands), how many were flagged.
 - **False conflicts.** Contradictions reported where the reply did not contradict anything.
-- **Unasked-for proposals.** Changes proposed beyond what the corpus lists, across all 50 exchanges. These are not all wrong. Many are reasonable (a mood the corpus did not bother to list); some are noise. Read them with `--verbose`. A high number means a busier chip strip and more to undo.
+- **Unasked-for proposals.** Changes proposed beyond what the corpus lists, across all 50 exchanges. These are not all wrong. Many are reasonable (a mood the corpus did not bother to list); some are noise. Read them with `--verbose`. A high number means a busier chip strip and more to undo. The benchmark splits the count three ways under the total: details of someone or something the reply itself introduced (mostly fair), changes to an entry already on record (the ones worth reading), and false conflicts.
 - **Quiet turns left alone.** Eleven exchanges in which nothing structural happens. A model passes one when it records no move, handover or new arrival.
 - **Needless rewrites.** Times a reply would have been thrown away and rewritten for a contradiction that was not there. This is the mistake a player notices most.
 - **Long replies.** Of 8 changes buried in five long, busy replies, how many were found. The benchmark also prints a line for the ten untuned long replies described above.
@@ -81,9 +95,9 @@ The corpus is 50 short exchanges set in the sample world, each with the changes 
 
 **The 24B model reads best and costs most.** WeirdCompound found every expected change and every planted conflict, but took over 14 seconds a reading, proposed nearly twice as many extra changes, and rewrote one reply needlessly. It is a good extraction model if you do not mind the wait.
 
-**Models of 7B to 8B are not good enough readers.** They find about a third of the changes. A small, fast extraction model is tempting, and Nous Hermes reads in a second, but it misses most of what happens and rewrites replies for no reason.
+**Models of 7B to 8B are not good enough readers.** They find a third to a half of the changes. A small, fast extraction model is tempting, and Nous Hermes reads in a second, but it misses most of what happens and rewrites replies for no reason.
 
-**Models that reason before answering read well and slowly.** Given room to finish thinking, Qwen3 caught every planted conflict and all the long-reply changes, with no failed readings. It also took 19 seconds a reading, proposed more extra changes than the 12B models, raised 4 false conflicts and rewrote 3 replies for nothing. The two Gemma rows predate the fix and are a floor.
+**Models that reason before answering read well and slowly.** Given room to finish thinking, Qwen3 caught every planted conflict and all the long-reply changes, and did best of all on the long replies nobody tuned on. It also took 20 seconds a reading and proposed more extra changes than the Nemo 12B models. Gemma 4 12B reads as well as they do at a minute a reading, which is too slow to play with.
 
 **Bigger is not automatically better.** The 30B model scored below both 12B models on changes found.
 

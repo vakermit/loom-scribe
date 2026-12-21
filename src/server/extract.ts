@@ -486,6 +486,18 @@ export function parseSecondLook(raw: string, questions: Question[], userText: st
   return out;
 }
 
+/** What a claim about a link, a choice or a yes/no comes to in that field's own terms, or nothing when it names none. */
+function namedValue(entities: EntityMap, def: FieldDef, stated: string): string | undefined {
+  const said = norm(stated);
+  if (!said || NOTHING.has(said)) return undefined;
+  if (def.kind === "ref") return findEntity(entities, stated, def.refType)?.name;
+  if (def.kind === "flag") return ["yes", "true"].includes(said) ? "yes" : ["no", "false"].includes(said) ? "no" : undefined;
+  // A short claim that holds exactly one of the options ("she is alive") is taken as that option.
+  const words = said.split(" ");
+  const held = (def.options ?? []).filter((o) => o === said || (words.length <= 4 && words.includes(norm(o))));
+  return held.length === 1 ? held[0] : undefined;
+}
+
 function findEntity(entities: EntityMap, name: string | undefined, type?: string): Entity | undefined {
   const want = norm(name ?? "");
   if (!want) return undefined;
@@ -779,8 +791,20 @@ export function resolveExtraction(input: {
       drop(c, "conflict names an unknown field");
       continue;
     }
-    const stated = String(c.stated ?? "").trim();
+    let stated = String(c.stated ?? "").trim();
     const evidence = clip(String(c.evidence ?? ""), 240);
+    // A contradiction on a link, a choice or a yes/no has to say what the text has instead, in the field's own terms:
+    // a person or place on record, one of the options, yes or no. "Nobody" for who holds the key is an emptying, which
+    // is a change and not a conflict, and a sentence about the lamp is not a status. Readers that think aloud offer
+    // these; they would otherwise rewrite a good reply. The checks that need no model are trusted as they are.
+    if (!slips.includes(c) && (def.kind === "ref" || def.kind === "enum" || def.kind === "flag")) {
+      const named = namedValue(work, def, stated);
+      if (!named) {
+        drop(c, "does not say what the text has instead");
+        continue;
+      }
+      stated = named;
+    }
     let rawKey = split.key;
     if (def.kind === "map" && !rawKey && !def.keyRefType) {
       // "green eyes" against a map of details: find which recorded detail the claim is about.

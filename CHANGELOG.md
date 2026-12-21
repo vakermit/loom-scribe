@@ -32,6 +32,8 @@ What changed in each version, newest first. Dates are year-month-day.
 
 - A recalled passage is shown to the narrator as settled fact, not as a quotation to continue.
 - The reader was tested on long replies it was never tuned on, and still reads them whole.
+- The reader drops a reported contradiction that does not name what the text has instead. This cuts needless rewrites with models that reason before they answer.
+- Benchmark: the Gemma 4 and Qwen3 rows were measured again with the thinking allowance in place, and the benchmark now says how many unasked-for proposals were about a newcomer, a known entry or a false conflict.
 
 ## 0.2.0 (2026-12-20)
 

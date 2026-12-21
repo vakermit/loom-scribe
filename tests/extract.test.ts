@@ -386,3 +386,37 @@ describe("how sure a contradiction has to be", () => {
     expect(r.clashes.map((c) => [c.known, c.stated, c.policy])).toEqual([["Mara Venn", "Ilse Brandt", "regenerate"]]);
   });
 });
+
+describe("a reported contradiction has to name what the text has instead", () => {
+  const conflict = (entity: string, field: string, stated: string, evidence = "the text") => ({ entity, field, key: "", stated, evidence });
+
+  test("a sentence offered as a status, or as who holds something, is not a contradiction", () => {
+    const reply = "She had let the lamp go dark on purpose, one night last week.";
+    const r = resolve(reply, [], [
+      conflict("Mara Venn", "status", "she let the lamp go dark on purpose"),
+      conflict("The boat with no lights", "status", "the lamp was unlit for one night last week"),
+      conflict("Brass Key", "holder", "none"),
+      conflict("Brass Key", "holder", "somebody on the stairs"),
+      conflict("Mara Venn", "location", "nowhere"),
+    ]);
+    expect(r.clashes).toEqual([]);
+    expect(r.dropped.map((d) => d.reason)).toEqual(Array(5).fill("does not say what the text has instead"));
+  });
+
+  test("a named person, place or option still is one, and is shown by its name on record", () => {
+    const reply = "Ilse Brandt turned the brass key over in her fingers, up in the lamp room.";
+    const r = resolve(reply, [], [
+      conflict("Brass Key", "holder", "ilse", "Ilse Brandt turned the brass key over"),
+      conflict("Mara Venn", "status", "she is dead"),
+    ]);
+    expect(r.clashes.map((c) => [c.entityName, c.field, c.stated, c.policy])).toEqual([
+      ["Brass Key", "held by", "Ilse Brandt", "regenerate"],
+      ["Mara Venn", "status", "dead", "regenerate"],
+    ]);
+  });
+
+  test("a description is still judged as a description", () => {
+    const r = resolve("Her green eyes narrowed.", [], [conflict("Mara Venn", "appearance", "green eyes", "Her green eyes narrowed")]);
+    expect(r.clashes.map((c) => [c.entityName, c.stated])).toEqual([["Mara Venn", "green"]]);
+  });
+});

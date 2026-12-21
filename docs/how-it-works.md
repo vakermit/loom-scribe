@@ -141,7 +141,7 @@ What happens to a contradiction depends on the field (see the tables in [Worlds]
 - **Remind.** For softer conflicts, such as a character in the wrong room, the reply stands and the fact is restated quietly at the top of the next turn's world state.
 - **Ignore.** For fields that are meant to drift, such as mood or outfit.
 
-A rewrite is reserved for cases beyond doubt: a named person, place or option differs, or a model-free check confirms it. A model's opinion that two descriptions differ earns a reminder at most. Anything still in conflict after a rewrite becomes a reminder.
+A rewrite is reserved for cases beyond doubt: a named person, place or option differs, or a model-free check confirms it. A model's opinion that two descriptions differ earns a reminder at most. A contradiction reported on a link, a choice or a yes/no is dropped unless it names what the text has instead (a person or place on record, one of the options, yes or no), which is how the vague reports of a reader that thinks aloud are kept from rewriting a good reply. Anything still in conflict after a rewrite becomes a reminder.
 
 ### 6. The running summary
 
