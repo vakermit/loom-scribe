@@ -4,7 +4,7 @@
 
 - [Bun](https://bun.sh) 1.3 or newer. Loom Scribe runs on Bun and uses its built-in SQLite; Node is not needed.
 - A model server that speaks the OpenAI chat API. [LM Studio](https://lmstudio.ai) is the default. Ollama and KoboldCpp can be chosen by name, and any other server with an OpenAI-compatible `/v1` address works through the generic module.
-- A model. Anything your machine runs comfortably will narrate. How well it keeps the record is a separate question: see [BENCH.md](../BENCH.md) and `bun run bench`.
+- A model. Anything your machine runs comfortably will narrate. How well it keeps the record is a separate question: [Choosing a model](models.md) suggests one for your graphics card, and [BENCH.md](../BENCH.md) has the measurements.
 
 ## Install
 

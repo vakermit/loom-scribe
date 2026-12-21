@@ -56,7 +56,7 @@ Both wrong ones for MN Violet Lotus came from a single reply, in which the keepe
 
 | Model | Changes found | Wrong changes to the clock | Clock moved when time was only spoken of |
 | --- | --- | --- | --- |
-| `mn-violet-lotus-12b` (Q4_K_M) | 10/10 | 0 | 0/7 |
+| `mn-violet-lotus-12b` (Q4_K_S) | 10/10 | 0 | 0/7 |
 | Qwen3 30B-A3B (abliterated finetune) | 10/10 | 0 | 0/7 |
 | Gemma 4 12B (obliterated) | 9/10 | 0 | 0/7 |
 | Gemma 4 E4B (obliterated) | 9/10 | 0 | 0/7 |
@@ -227,7 +227,7 @@ The corpus is 50 short exchanges set in the sample world, each with the changes 
 - **One run each**, except where a row says otherwise. Reading is done at temperature 0, but results still move a little between runs. Across four runs of MN Violet Lotus on closely related versions of the code, changes found stayed at 30/32 and unasked-for proposals ranged from 46 to 49.
 - **The corpus is small and in one style.** Fifty exchanges of third-person, past-tense English prose in one setting. A model's score here is a guide to how it will read your story, not a promise.
 - **Scores describe the whole reader, not the model alone.** Each number includes the follow-up question and the model-free checks. Some of the caught conflicts (hair and eye colour, left and right) are caught without the model.
-- **Quantisation and hardware are not controlled.** Each model ran in whatever build was installed.
+- **Quantisation and hardware are not controlled.** Each model ran in whatever build was installed: MN Violet Lotus, Violet Twilight and WeirdCompound at Q4_K_S (WeirdCompound from the imatrix repository), Gemma 4 12B and E4B and Dolphin at Q4_K_M, Nous Hermes 2 at Q4_K_S, and Qwen3 30B-A3B at i1-Q3_K_S. [Choosing a model](docs/models.md) links each one.
 
 ## Measuring your own model
 

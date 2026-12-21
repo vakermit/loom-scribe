@@ -105,4 +105,4 @@ Token counts are estimated from text length, on the high side. The Debug tab sho
 | 8192 | 8192 | 2000 | 500 |
 | 16384 or more | match the model | 3000 | 500 to 800 |
 
-These are starting points, not measurements. Shorter replies are read more reliably, which is why the default style asks for two or three paragraphs.
+These are starting points, not measurements. Shorter replies are read more reliably, which is why the default style asks for two or three paragraphs. How much memory each context length takes is in [Choosing a model](models.md).
