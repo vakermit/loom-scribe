@@ -17,6 +17,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Notes.** A tab beside the story for your own notes on a session. They save as you type, go along with an exported session or world, and are never sent to a model: the narrator cannot act on a guess you wrote down.
 - **Roll for it.** A link under the message box throws a twenty-sided die for what your character attempts, and the narrator is held to the result: a failure fails, a success succeeds, the middle succeeds at a cost. The number is shown on the reply and kept when you regenerate.
 - **Keep in view.** A tick box on any entry pins it, so the narrator is shown it every turn wherever the scene is: the absent character everyone fears, the debt nobody mentions. Twelve to a world; pinned entries are marked in the list and travel with an exported world.
+- **Memory meter.** A thin bar under the message box shows how full the model's context was on the newest reply (record, story, room for the reply) and says when older messages have been summarised or left out. It turns amber from 85% and red when nothing is left.
 
 ### Changed
 

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { Message, Opening } from "../../../src/shared/types.ts";
+import { ContextMeter } from "./ContextMeter.tsx";
 import { EventChips } from "./EventChips.tsx";
 import type { OnEventAction } from "./EventChips.tsx";
 import type { TurnOptions } from "../api.ts";
@@ -40,6 +41,8 @@ interface Props {
   onOpeningVersion: (index: number) => void;
   onReadAgain: () => void;
   onEventAction: OnEventAction;
+  /** The world's context length and reply room, for the meter under the message box. */
+  context?: { contextLength: number; replyReserve: number };
   /** The session's running summary of messages the model no longer sees in full. */
   summary: string;
   /** How many messages the summary stands in for, when known. */
@@ -116,6 +119,8 @@ export function Chat(props: Props) {
   // Ideas for the next move, asked for by the player. They belong to one moment of the story and go when it moves on.
   const [ideas, setIdeas] = useState<string[] | "asking" | { failed: string } | null>(null);
   const newestId = messages.at(-1)?.id;
+  // The newest reply that recorded how its context was filled: imported and edited-in replies have no such record.
+  const lastDebug = messages.findLast((m) => m.role === "assistant" && m.debug?.systemTokens !== undefined)?.debug;
   useEffect(() => setIdeas(null), [newestId]);
   const suggest = async () => {
     setIdeas("asking");
@@ -511,6 +516,7 @@ export function Chat(props: Props) {
             {rolling ? "A die will be rolled for this move. Don't roll" : "Roll for it"}
           </button>
         </p>
+        {props.context && lastDebug && <ContextMeter debug={lastDebug} contextLength={props.context.contextLength} replyReserve={props.context.replyReserve} summarised={props.summary.trim() !== ""} />}
       </form>
     </section>
   );

@@ -623,6 +623,7 @@ export function App() {
           onReadAgain={() => void readAgain()}
           onEdit={editMessage}
           onEventAction={eventAction}
+          context={view ? { contextLength: view.world.settings.contextLength, replyReserve: view.world.settings.replyReserve } : undefined}
           summary={session?.summary ?? ""}
           summaryCount={summaryEnd >= 0 ? summaryEnd + 1 : null}
           jumpTo={jump}

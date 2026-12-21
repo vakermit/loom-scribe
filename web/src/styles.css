@@ -1831,3 +1831,53 @@ pre {
   min-height: 14rem;
   resize: vertical;
 }
+
+/* How full the model's context was on the newest reply. */
+.meter {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.meter summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.meter summary::-webkit-details-marker {
+  display: none;
+}
+.meter-label {
+  flex: none;
+}
+.meter-bar {
+  flex: 1;
+  display: flex;
+  height: 4px;
+  max-width: 220px;
+  border-radius: 2px;
+  background: var(--accent-soft);
+  overflow: hidden;
+}
+.meter-record {
+  background: var(--accent);
+}
+.meter-story {
+  background: var(--text-faint);
+}
+.meter-reply {
+  background: var(--accent-soft);
+  border-left: 1px solid var(--accent);
+}
+.meter-tight .meter-label {
+  color: var(--warn);
+}
+.meter-full .meter-label {
+  color: var(--danger);
+}
+.meter p {
+  margin: 6px 0 0;
+  max-width: 62ch;
+  line-height: 1.5;
+}
