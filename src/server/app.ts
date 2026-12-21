@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join, normalize, resolve, sep } from "node:path";
-import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
+import type { AdventureDraft, AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { cardFile } from "./cardout.ts";
@@ -22,6 +22,7 @@ import type { Provider } from "./providers/types.ts";
 import { proxyChat, proxyComplete } from "./proxy.ts";
 import { searchWorld } from "./search.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
+import { addPiece, deleteDraft, editPiece, fillPiece, getDraft, listDrafts, newDraft, planOutline, readSketch, saveDraft, weaveSpecs, writeOpening, type BuildDeps } from "./builder.ts";
 import { seedChanges } from "./seed.ts";
 import { setCustomTypes,
   type ProviderConfig,
@@ -49,7 +50,7 @@ import { setCustomTypes,
   updateWorld,
   setOpenings,
 } from "./store.ts";
-import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templateOf } from "./templates.ts";
+import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, TIMES_OF_DAY, customType, getTemplate, templateOf } from "./templates.ts";
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { baseOf, cleanBase, createRemoteGuard, getRemote, lanAddresses, newToken, pairUrl, qrSvg, remotePort, setRemote, type RemoteConfig } from "./remote.ts";
 import { HttpError, newId, norm } from "./util.ts";
@@ -235,6 +236,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     return gapsOf(world, templateOf(world), loadEntities(db, worldId), waiting);
   };
 
+  /** What the builder needs for one draft: the model, the kind of world, and what the world already holds. */
+  const builder = (draft: AdventureDraft, signal?: AbortSignal): BuildDeps => {
+    const { config, provider } = deps();
+    if (!config.chatModel) throw new HttpError(400, "Choose a chat model in Settings first: the builder writes with it.");
+    const world = draft.worldId ? getWorld(db, draft.worldId) : undefined;
+    return { provider, model: config.chatModel, template: world ? templateOf(world) : getTemplate(draft.templateId), world, entities: world ? [...loadEntities(db, world.id).values()] : [], signal };
+  };
+  const draftTemplate = (draft: AdventureDraft) => (draft.worldId ? templateOf(getWorld(db, draft.worldId)) : getTemplate(draft.templateId));
+  const draftEntities = (draft: AdventureDraft) => (draft.worldId ? [...loadEntities(db, draft.worldId).values()] : []);
+
   type Ctx = { req: Request; url: URL; p: string[]; body: () => Promise<any> };
   const routes: [string, RegExp, (c: Ctx) => unknown][] = [
     // The process id lets `loom-scribe stop` be sure that what answers on the port is the server it started.
@@ -316,6 +327,115 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       },
     ],
     ["GET", /^\/api\/templates$/, () => Object.values(TEMPLATES)],
+
+    // The adventure builder. A draft touches no world until it is woven in.
+    ["GET", /^\/api\/builder$/, () => listDrafts(db)],
+    [
+      "POST",
+      /^\/api\/builder$/,
+      async ({ req, body }) => {
+        const b = await body();
+        const world = typeof b.worldId === "string" && b.worldId ? getWorld(db, b.worldId) : undefined;
+        const templateId = world ? world.templateId : typeof b.templateId === "string" && TEMPLATES[b.templateId] ? b.templateId : "full-rpg";
+        const draft = newDraft({ sketch: String(b.sketch ?? ""), templateId, world });
+        // Kept before the model is asked, so a failed reading loses nothing the author wrote.
+        saveDraft(db, draft);
+        return saveDraft(db, await readSketch(builder(draft, req.signal), draft));
+      },
+    ],
+    ["GET", /^\/api\/builder\/([\w-]+)$/, ({ p }) => getDraft(db, p[0]!)],
+    [
+      "PUT",
+      /^\/api\/builder\/([\w-]+)$/,
+      async ({ p, body }) => {
+        const b = await body();
+        const draft = getDraft(db, p[0]!);
+        const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
+        const next: AdventureDraft = { ...draft };
+        const sketch = text(b.sketch, 4000);
+        if (sketch) next.sketch = sketch;
+        for (const [k, max] of [["name", 80], ["premise", 1500], ["truth", 1500], ["opening", 6000]] as const) {
+          const v = text(b[k], max);
+          if (v !== undefined) next[k] = v;
+        }
+        if (typeof b.player === "string" && b.player.trim()) next.player = b.player.trim().slice(0, 80);
+        if (typeof b.timeOfDay === "string" && TIMES_OF_DAY.includes(b.timeOfDay)) next.timeOfDay = b.timeOfDay;
+        if (typeof b.veil === "boolean") next.veil = b.veil;
+        if (!draft.worldId && typeof b.templateId === "string" && TEMPLATES[b.templateId] && draft.stage !== "workbench") next.templateId = b.templateId;
+        if (Array.isArray(b.facts)) next.facts = b.facts.map((f: any) => ({ text: String(f?.text ?? "").trim().slice(0, 300), quote: String(f?.quote ?? "").slice(0, 300) })).filter((f: { text: string }) => f.text).slice(0, 30);
+        if (b.answers && typeof b.answers === "object") next.questions = draft.questions.map((q) => (typeof b.answers[q.id] === "string" ? { ...q, answer: b.answers[q.id].trim().slice(0, 600) } : q));
+        return saveDraft(db, next);
+      },
+    ],
+    ["DELETE", /^\/api\/builder\/([\w-]+)$/, ({ p }) => (deleteDraft(db, p[0]!), listDrafts(db))],
+    ["POST", /^\/api\/builder\/([\w-]+)\/read$/, async ({ req, p }) => { const d = getDraft(db, p[0]!); return saveDraft(db, await readSketch(builder(d, req.signal), d)); }],
+    [
+      "POST",
+      /^\/api\/builder\/([\w-]+)\/outline$/,
+      async ({ req, p, body }) => {
+        const d = getDraft(db, p[0]!);
+        return saveDraft(db, await planOutline(builder(d, req.signal), d, String((await body()).instruction ?? "")));
+      },
+    ],
+    ["POST", /^\/api\/builder\/([\w-]+)\/pieces$/, async ({ p, body }) => { const d = getDraft(db, p[0]!); return saveDraft(db, addPiece(draftTemplate(d), d, await body(), { entities: draftEntities(d) })); }],
+    ["PUT", /^\/api\/builder\/([\w-]+)\/pieces\/([\w-]+)$/, async ({ p, body }) => { const d = getDraft(db, p[0]!); return saveDraft(db, editPiece(draftTemplate(d), d, p[1]!, await body())); }],
+    [
+      "DELETE",
+      /^\/api\/builder\/([\w-]+)\/pieces\/([\w-]+)$/,
+      ({ p }) => {
+        const d = getDraft(db, p[0]!);
+        return saveDraft(db, { ...d, pieces: d.pieces.filter((x) => x.key !== p[1]) });
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/builder\/([\w-]+)\/pieces\/([\w-]+)\/fill$/,
+      async ({ req, p, body }) => {
+        const d = getDraft(db, p[0]!);
+        const instruction = String((await body()).instruction ?? "");
+        const filled = await fillPiece(builder(d, req.signal), d, p[1]!, instruction);
+        // Saved against the draft as it is now, so an edit made to another entry while this one was written is kept.
+        const latest = getDraft(db, d.id);
+        const done = filled.pieces.find((x) => x.key === p[1])!;
+        return saveDraft(db, { ...latest, pieces: latest.pieces.map((x) => (x.key === done.key ? { ...done, name: x.name, role: x.role, include: x.include } : x)) });
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/builder\/([\w-]+)\/opening$/,
+      async ({ req, p, body }) => {
+        const d = getDraft(db, p[0]!);
+        const written = await writeOpening(builder(d, req.signal), d, String((await body()).instruction ?? ""));
+        return saveDraft(db, { ...getDraft(db, d.id), opening: written.opening });
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/builder\/([\w-]+)\/weave$/,
+      ({ p }) => {
+        const draft = getDraft(db, p[0]!);
+        if (draft.stage !== "workbench") throw new HttpError(400, "Plan the adventure before weaving it in");
+        return db.transaction(() => {
+          let world = draft.worldId ? getWorld(db, draft.worldId) : createWorld(db, { name: draft.name || "New world", templateId: draft.templateId, premise: draft.premise });
+          const template = templateOf(world);
+          const entities = loadEntities(db, world.id);
+          const { specs, notes } = weaveSpecs(template, draft, [...entities.values()]);
+          if (!draft.worldId) specs.push({ type: "clock", name: "Now", data: { day: "Day 1", ...(draft.timeOfDay ? { time_of_day: draft.timeOfDay } : {}) } });
+          const changes = seedChanges(template, specs, entities);
+          recordEvents(db, world.id, template, changes.map((change) => ({ change, source: "seed" as const })));
+          if (!world.playerId && draft.player) {
+            const all = loadEntities(db, world.id);
+            const mine = [...all.values()].find((e) => e.type === "character" && norm(e.name) === norm(draft.player));
+            if (mine) world = updateWorld(db, world.id, { playerId: mine.id });
+          }
+          if (draft.opening.trim()) world = setOpenings(db, world.id, [...world.settings.openings, { from: draft.name || "Adventure builder", text: draft.opening.trim() }]);
+          const session = createSession(db, world.id, draft.worldId ? draft.name : undefined);
+          if (draft.opening.trim()) addMessage(db, session.id, "assistant", draft.opening.trim());
+          deleteDraft(db, draft.id);
+          return { ...worldView(world.id), sessionId: session.id, notes };
+        })();
+      },
+    ],
 
     ["GET", /^\/api\/worlds$/, () => listWorlds(db)],
     ["GET", /^\/api\/overview$/, () => overview(db)],

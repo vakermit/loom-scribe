@@ -45,6 +45,10 @@ export class ScriptedProvider implements Provider {
   admissions: Record<string, { quote: string; stance: "reveals" | "denies" | "neither" }>[] = [];
   /** Answers to a request to put an opening passage into the world's voice. Empty means the passage comes back unchanged. */
   voiced: string[] = [];
+  /** Answers to the adventure builder, step by step: a JSON object, or a raw string sent back as it is. Empty means "{}" (or a short passage for the opening). */
+  builder: { sketch: unknown[]; outline: unknown[]; entry: unknown[]; opening: string[] } = { sketch: [], outline: [], entry: [], opening: [] };
+  /** When set, a request asking for structured output fails the way a server without it answers. */
+  rejectSchema = false;
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
@@ -62,6 +66,14 @@ export class ScriptedProvider implements Provider {
 
   async chat(req: ChatRequest): Promise<string> {
     this.chatCalls.push(req);
+    if (this.rejectSchema && req.response_format) throw new Error("Model server answered 400: response_format is not supported");
+    const first = req.messages[0]?.content ?? "";
+    const step = first.startsWith("You help an author set up") ? "sketch" : first.startsWith("You plan an interactive story") ? "outline" : /^You write one [\w ]+ entry/.test(first) ? "entry" : first.startsWith("You write the first passage") ? "opening" : undefined;
+    if (step === "opening") return this.builder.opening.shift() ?? "The kitchen was warm. Mara looked up from the table.\n\n\"Sit,\" she said.";
+    if (step) {
+      const next = this.builder[step as "sketch" | "outline" | "entry"].shift() ?? {};
+      return typeof next === "string" ? next : JSON.stringify(next);
+    }
     if (req.messages[0]?.content.startsWith("You keep the running summary")) {
       if (this.summaryError) throw new Error(this.summaryError);
       return this.summaries.shift() ?? "Earlier, things happened.";

@@ -196,6 +196,28 @@ A branched world has an `origin`: `{ worldId, worldName, from, messages, at }`, 
 
 `session` is optional. When it names a session with no messages, the card's first message becomes its opening.
 
+## The adventure builder
+
+A draft is kept in its own table and touches no world until it is woven in. Each step that asks the model answers with the whole draft; a 502 means the model's answer could not be read, and the draft is unchanged. Every route that asks the model needs a chat model chosen in Settings.
+
+| Route | Body | Returns |
+| --- | --- | --- |
+| `GET /api/builder` | | The drafts, newest first: `{ id, worldId, worldName, name, stage, sketch, updatedAt }` |
+| `POST /api/builder` | `{ sketch, worldId?, templateId? }` | A new draft, read: `facts`, `named`, `questions`, at stage `questions`. The draft is kept even if the reading fails. |
+| `GET /api/builder/:id` | | The draft |
+| `PUT /api/builder/:id` | Any of `sketch`, `name`, `premise`, `truth`, `player`, `timeOfDay`, `opening`, `veil`, `templateId` (a new world, before planning), `facts` (`[{ text, quote }]`), `answers` (by question id) | The draft |
+| `DELETE /api/builder/:id` | | The drafts left |
+| `POST /api/builder/:id/read` | | Reads the sketch again: new facts and questions |
+| `POST /api/builder/:id/outline` | `{ instruction? }` | The plan, at stage `workbench`. Entries the author edited are kept. |
+| `POST /api/builder/:id/pieces` | `{ type, name, role }` | The draft with the entry added, unwritten |
+| `PUT /api/builder/:id/pieces/:key` | Any of `name`, `role`, `include`, `data` (fields by name; an empty value clears one) | The draft. Each field in `data` is marked as the author's. Renaming carries links along. |
+| `DELETE /api/builder/:id/pieces/:key` | | The draft without it |
+| `POST /api/builder/:id/pieces/:key/fill` | `{ instruction? }` | The draft with that entry written, keeping the author's fields |
+| `POST /api/builder/:id/opening` | `{ instruction? }` | The draft with an opening |
+| `POST /api/builder/:id/weave` | | The world as `GET /api/worlds/:id` returns it, with `sessionId` (the new session) and `notes`. The draft is deleted. |
+
+In a draft, links between entries are names, not ids; they become ids when it is woven in.
+
 ## Settings and models
 
 | Route | Body | Returns |

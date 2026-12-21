@@ -434,3 +434,69 @@ export interface SearchResult {
   entries: { entityId: string; name: string; type: string; field: string; text: string }[];
   more: { messages: boolean; events: boolean; entries: boolean };
 }
+
+/** Where a piece of an adventure draft came from, so the author can tell what they asked for from what was made up. */
+export type DraftOrigin = "sketch" | "invented" | "world";
+
+/** One entry of a draft, before it is in any world. Links to other entries are by name until the draft is woven in. */
+export interface DraftPiece {
+  key: string;
+  type: string;
+  name: string;
+  /** One line on what this entry is for in the story. */
+  role: string;
+  origin: DraftOrigin;
+  /** Whether the model has written its fields yet. */
+  filled: boolean;
+  data: Record<string, FieldValue>;
+  /** Fields the author changed by hand. A rewrite by the model keeps them. */
+  edited: string[];
+  /** Left out when the draft is woven in, without being deleted from the draft. */
+  include: boolean;
+  /** What could not be kept from the model's answer, in plain words. */
+  notes: string[];
+}
+
+export interface DraftFact {
+  text: string;
+  /** The author's own words it was read from. Empty for a fact the author added by hand. */
+  quote: string;
+}
+
+export interface DraftQuestion {
+  id: string;
+  text: string;
+  /** Answers the model suggests. The author may pick one, write their own, or leave it to the model. */
+  options: string[];
+  /** Empty means "you decide". */
+  answer: string;
+}
+
+export interface AdventureDraft {
+  id: string;
+  /** The world it will be woven into. Null for a draft that makes a new world. */
+  worldId: string | null;
+  worldName: string;
+  templateId: string;
+  /** "sketch": written, not yet read. "questions": read, questions waiting. "workbench": planned, pieces to fill and fix. */
+  stage: "sketch" | "questions" | "workbench";
+  sketch: string;
+  facts: DraftFact[];
+  /** Names the author used, kept so that each one gets an entry. */
+  named: { name: string; kind: string }[];
+  questions: DraftQuestion[];
+  /** The new world's name, or the adventure's title in an existing world. */
+  name: string;
+  premise: string;
+  /** What really happened or is going on. Shown to the model while it writes, and kept out of the story itself. */
+  truth: string;
+  player: string;
+  timeOfDay: string;
+  pieces: DraftPiece[];
+  opening: string;
+  /** Hide secrets and the truth behind a click, for an author who wants to be surprised in play. */
+  veil: boolean;
+  notes: string[];
+  createdAt: string;
+  updatedAt: string;
+}

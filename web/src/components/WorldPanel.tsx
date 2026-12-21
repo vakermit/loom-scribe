@@ -226,6 +226,9 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
                     <button type="button" ref={cardButton} className="link-btn" disabled={importing} onClick={() => cardInput.current?.click()}>
                       {importing ? "Importing" : "Import character card"}
                     </button>
+                    <a className="link-btn" href={`/build?world=${world.id}`}>
+                      Build an adventure
+                    </a>
                   </>
                 )}
                 {type === "lore" && (

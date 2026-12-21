@@ -24,6 +24,7 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 - **Finds it again.** Search a world's sessions, record and log at once, and jump to the message.
 - **Hands you the story.** Any session saves as a Markdown file that reads as prose, with none of the machinery in it.
 - **Lets you try both ways.** Branch a second world from any save, or from where you stand, and play each on by itself.
+- **Builds an adventure from a paragraph.** Write a few sentences; the model asks a few questions, plans the story and writes each character, place, item and plot thread, marking what came from you and what it made up. Change any entry by hand or by asking, then weave it into a new world or one you have.
 - **Imports character cards.** SillyTavern cards (PNG or JSON) become a character and lore entries, and every greeting on the card becomes an opening that a new session can start from. A PNG card's picture becomes the character's portrait. SillyTavern World Info files and other lorebooks come in as lore.
 - **Stays on your machine.** The server listens on localhost only and refuses requests from other sites. Worlds and chat history live in a local SQLite file that git ignores.
 
@@ -56,6 +57,7 @@ For development, `bun run dev` runs the API server and the Vite dev server toget
 | [Getting started](docs/getting-started.md) | Installing, connecting a model server, your first world, where your data lives |
 | [Worlds](docs/worlds.md) | Templates and fields, editing the record, review and undo, checkpoints, backups, character cards |
 | [Settings](docs/settings.md) | Every connection and world setting, with defaults |
+| [Adventure builder](docs/builder.md) | Turning a few sentences into a whole world or a new adventure, with the model, before anything goes in |
 | [Choosing a model](docs/models.md) | Suggested models for 8, 16 and 32 GB graphics cards, how much memory each takes, and which file to download |
 | [Remote access](docs/remote.md) | Playing from your phone or another computer, signed in by a link or QR code |
 | [How it works](docs/how-it-works.md) | What happens in a turn: context, reading the reply, contradictions, the summary |

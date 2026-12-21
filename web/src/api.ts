@@ -1,4 +1,4 @@
-import type { BackupInfo, BinnedWorld, SearchResult,
+import type { AdventureDraft, BackupInfo, BinnedWorld, SearchResult,
   CustomTypeInput,
   AppSettings,
   Change,
@@ -107,7 +107,7 @@ async function failure(res: Response): Promise<Error> {
   return new Error(message);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // A Blob (such as a picked File) is sent as the raw request body.
   const raw = body instanceof Blob;
   let res: Response;
@@ -116,8 +116,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       method,
       headers: body === undefined ? undefined : { "Content-Type": raw ? "application/octet-stream" : "application/json" },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
+      signal,
     });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     throw new Error("Could not reach the Loom Scribe server. Is it still running?");
   }
   if (!res.ok) throw await failure(res);
@@ -165,7 +167,38 @@ export interface RemoteView {
   devices: { ip: string; lastSeen: string }[];
 }
 
+/** A draft as the builder's list shows it. */
+export type DraftSummary = Pick<AdventureDraft, "id" | "worldId" | "worldName" | "name" | "stage" | "sketch" | "updatedAt">;
+
+export interface DraftPatch {
+  sketch?: string;
+  name?: string;
+  premise?: string;
+  truth?: string;
+  player?: string;
+  timeOfDay?: string;
+  opening?: string;
+  veil?: boolean;
+  templateId?: string;
+  facts?: AdventureDraft["facts"];
+  /** Answers by question id. An empty answer leaves the question to the model. */
+  answers?: Record<string, string>;
+}
+
 export const api = {
+  drafts: () => request<DraftSummary[]>("GET", "/api/builder"),
+  startDraft: (input: { sketch: string; worldId?: string; templateId?: string }, signal?: AbortSignal) => request<AdventureDraft>("POST", "/api/builder", input, signal),
+  draft: (id: string) => request<AdventureDraft>("GET", `/api/builder/${id}`),
+  saveDraft: (id: string, patch: DraftPatch) => request<AdventureDraft>("PUT", `/api/builder/${id}`, patch),
+  deleteDraft: (id: string) => request<DraftSummary[]>("DELETE", `/api/builder/${id}`),
+  readSketch: (id: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/read`, {}, signal),
+  planDraft: (id: string, instruction: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/outline`, { instruction }, signal),
+  addPiece: (id: string, input: { type: string; name: string; role: string }) => request<AdventureDraft>("POST", `/api/builder/${id}/pieces`, input),
+  editPiece: (id: string, key: string, patch: { name?: string; role?: string; include?: boolean; data?: Record<string, unknown> }) => request<AdventureDraft>("PUT", `/api/builder/${id}/pieces/${key}`, patch),
+  removePiece: (id: string, key: string) => request<AdventureDraft>("DELETE", `/api/builder/${id}/pieces/${key}`),
+  fillPiece: (id: string, key: string, instruction: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/pieces/${key}/fill`, { instruction }, signal),
+  writeOpening: (id: string, instruction: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/opening`, { instruction }, signal),
+  weave: (id: string) => request<WorldView & { sessionId: string; notes: string[] }>("POST", `/api/builder/${id}/weave`, {}),
   remote: () => request<RemoteView>("GET", "/api/remote"),
   saveRemote: (patch: { enabled?: boolean; port?: number; base?: string }) => request<RemoteView>("PUT", "/api/remote", patch),
   newRemoteLink: () => request<RemoteView>("POST", "/api/remote/token"),

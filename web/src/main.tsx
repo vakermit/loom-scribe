@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { SIGN_IN_EVENT } from "./api.ts";
+import { Builder } from "./components/Builder.tsx";
 import { Admin, Pair, SignedOut } from "./components/Remote.tsx";
 import "./styles.css";
 import { applyTheme, followSystem, storedTheme } from "./theme.ts";
@@ -9,7 +10,7 @@ import { applyTheme, followSystem, storedTheme } from "./theme.ts";
 applyTheme(storedTheme());
 followSystem();
 
-/** /pair signs a remote device in, /admin (or #/admin) manages remote access, and anything else is the story. */
+/** /pair signs a remote device in, /admin (or #/admin) manages remote access, /build is the adventure builder, and anything else is the story. */
 function Root() {
   const [signedOut, setSignedOut] = useState(false);
   const [hash, setHash] = useState(window.location.hash);
@@ -27,6 +28,7 @@ function Root() {
   if (path === "/pair") return <Pair />;
   if (signedOut) return <SignedOut />;
   if (path === "/admin" || hash === "#/admin") return <Admin />;
+  if (path === "/build") return <Builder />;
   return <App />;
 }
 

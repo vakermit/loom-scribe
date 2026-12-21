@@ -2,6 +2,8 @@
 
 A world is a premise, a narration style, and a record: the characters, places, items, plot threads and lore the story has established. The record is what Loom Scribe sends back to the model so that it does not have to remember.
 
+To have the model build a world, or a new adventure in one, from a few sentences, see [the adventure builder](builder.md).
+
 ## Templates
 
 A world is made from a template, which decides what is tracked. The choice is fixed once the world exists.

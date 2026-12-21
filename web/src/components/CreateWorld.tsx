@@ -84,6 +84,9 @@ export function CreateWorld({ templates, firstRun, onCreated, onCancel }: Props)
           <button type="button" className="btn" disabled={busy} onClick={() => void run(api.createSampleWorld)}>
             Load the sample world
           </button>
+          <a className="btn" href="/build">
+            Build it with the model
+          </a>
           {onCancel && (
             <button type="button" className="btn btn-quiet" disabled={busy} onClick={onCancel}>
               Cancel

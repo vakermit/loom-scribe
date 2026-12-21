@@ -97,6 +97,15 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 );
 CREATE INDEX IF NOT EXISTS checkpoints_world ON checkpoints(world_id, created_at);
 
+-- Adventures being planned with the model, before they are woven into a world. See builder.ts.
+CREATE TABLE IF NOT EXISTS drafts (
+  id TEXT PRIMARY KEY,
+  world_id TEXT REFERENCES worlds(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Vectors for recall by meaning, one per piece of narration, keyed by a hash of the text. Derived: safe to empty.
 CREATE TABLE IF NOT EXISTS embeddings (
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
