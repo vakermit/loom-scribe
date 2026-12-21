@@ -53,7 +53,7 @@ import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, customType, getTemplate, templ
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { HttpError, newId, norm } from "./util.ts";
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 
 /** A name made safe for a download's file name: plain letters and digits only, since a header cannot carry anything else. */
 const fileSlug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
