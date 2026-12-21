@@ -1,7 +1,7 @@
 import type { Entity, Message, MessageVersion, Session, TurnDebug, TurnEvent, WorldEvent } from "../shared/types.ts";
 import { assembleContext, sceneOf, stripEcho, styleTense } from "./context.ts";
 import type { DB } from "./db.ts";
-import { loadEntities, recordEvents, retractMessageEvents, supersedeMessageEvents } from "./events.ts";
+import { loadEntities, rebuild, recordEvents, retractMessageEvents, supersedeMessageEvents } from "./events.ts";
 import { correctionText, runExtraction } from "./extract.ts";
 import type { ChatMessage, Provider } from "./providers/types.ts";
 import {
@@ -292,8 +292,13 @@ export async function* regenerateTurn(deps: TurnDeps, sessionId: string, signal?
   const last = listMessages(deps.db, sessionId).at(-1);
   const earlier: MessageVersion[] =
     last?.role === "assistant" ? (last.versions ?? [{ content: last.content, ...(last.debug?.direction ? { direction: last.debug.direction } : {}) }]) : [];
-  removeLastReply(deps.db, sessionId);
-  yield* generateReply(deps, sessionId, signal, options, earlier);
+  const putBack = takeOutLastReply(deps.db, sessionId);
+  try {
+    yield* generateReply(deps, sessionId, signal, options, earlier);
+  } finally {
+    // A model server that fails, or a stop before the first word, must not cost the player the reply they had.
+    if (putBack && listMessages(deps.db, sessionId).at(-1)?.role !== "assistant") putBack();
+  }
 }
 
 /** More than this many versions of one reply and the oldest is let go. */
@@ -364,12 +369,25 @@ export async function showVersion(deps: TurnDeps, sessionId: string, index: numb
   await readAgain(deps, session, { id: last.id, content: chosen.content }, false, signal);
 }
 
-function removeLastReply(db: DB, sessionId: string): void {
+/**
+ * Takes the newest reply out, with whatever it changed, and hands back a way to put both back exactly as they were:
+ * the same message in the same place, and each of its changes in the state it was in (applied, waiting, undone).
+ */
+function takeOutLastReply(db: DB, sessionId: string): (() => void) | undefined {
   const session = getSession(db, sessionId);
   const last = listMessages(db, sessionId).at(-1);
-  if (last?.role !== "assistant") return;
-  retractMessageEvents(db, session.worldId, templateOf(getWorld(db, session.worldId)), last.id);
+  if (last?.role !== "assistant") return undefined;
+  const template = templateOf(getWorld(db, session.worldId));
+  const row = db.query<Record<string, string | number | null>, [string]>("SELECT * FROM messages WHERE id = ?").get(last.id)!;
+  const was = db.query<{ id: number; status: string }, [string]>("SELECT id, status FROM events WHERE message_id = ?").all(last.id);
+  retractMessageEvents(db, session.worldId, template, last.id);
   deleteMessage(db, last.id);
+  return () => {
+    const columns = Object.keys(row);
+    db.query(`INSERT INTO messages (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).run(...columns.map((c) => row[c]!));
+    for (const ev of was) db.query("UPDATE events SET status = ? WHERE id = ?").run(ev.status, ev.id);
+    rebuild(db, session.worldId, template);
+  };
 }
 
 /** Removes the most recent message, and with it anything it changed in the world. */

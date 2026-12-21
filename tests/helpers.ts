@@ -39,6 +39,8 @@ export class ScriptedProvider implements Provider {
   /** When set, every embedding call fails with this message. */
   embedError?: string;
   embedCalls: string[][] = [];
+  /** When set, every narration call fails with this message, as when the model server is down. */
+  streamError?: string;
   streamCalls: ChatRequest[] = [];
   chatCalls: ChatRequest[] = [];
   forwarded: { path: string; body: any }[] = [];
@@ -68,6 +70,7 @@ export class ScriptedProvider implements Provider {
 
   async *chatStream(req: ChatRequest, signal?: AbortSignal): AsyncGenerator<string> {
     this.streamCalls.push(req);
+    if (this.streamError) throw new Error(this.streamError);
     for (const piece of (this.narration.shift() ?? "Nothing happened.").split(/(?<= )/)) {
       if (this.streamDelayMs > 0) await Bun.sleep(this.streamDelayMs);
       // A real server's stream errors once the request is aborted.

@@ -2,6 +2,16 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Added
+
+### Changed
+
+### Fixed
+
+- Asking for another reply no longer loses the one you had when the model server fails or you stop before the first word.
+
 ## 0.3.0 (2026-12-20)
 
 ### Added
