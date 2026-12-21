@@ -13,6 +13,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Openings in the world's voice.** An opening passage written to the reader ("You step into the tavern…"), in a world told in the third person, is reworded once, on the first turn, into the world's person and tense. A rewording is only taken if every spoken line survives word for word and the length holds; the passage as written is kept, and a link under the opening switches between the two.
 - **Other words.** A world setting, on by default: phrases the narrator has used in several recent replies are named in the note sent with your message, with a request for other words. The Debug tab lists them.
 - **Continue.** Under the newest reply: the narrator carries the scene on without a message from you, and is asked to have someone else make the next move. Replies that follow one another reach the model as one, so chat templates that insist on alternating turns still work.
+- **Suggest a move.** Under the message box: three things your character could do or say next, to pick, edit and send. The model sees only the story you have read, not the record, so it cannot give a secret away. Ideas that are instructions ("Ask her about…") or bring in a name the story never showed are passed over. On the 12B model: three usable ideas in 10 of 10 asks, against 4 of 6 before those two checks.
 
 ### Changed
 

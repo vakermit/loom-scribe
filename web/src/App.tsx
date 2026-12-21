@@ -607,6 +607,7 @@ export function App() {
           onStop={() => abort.current?.abort()}
           onRegenerate={regenerate}
           onContinue={carryOn}
+          onSuggest={async () => (await api.suggest(sessionId)).suggestions}
           onDeleteLast={deleteLast}
           onVersion={(index) => void showVersion(index)}
           onOpeningVersion={(index) => void showOpening(index)}

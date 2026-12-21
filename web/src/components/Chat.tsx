@@ -26,6 +26,8 @@ interface Props {
   onStop: () => void;
   onRegenerate: (options?: TurnOptions) => void;
   onContinue: (options?: TurnOptions) => void;
+  /** Asks the model for ideas for the player's next move. */
+  onSuggest: () => Promise<string[]>;
   onDeleteLast: () => void;
   /** First passages this world offers an empty session. */
   openings: Opening[];
@@ -109,6 +111,18 @@ const unread = (m: Message, all: Message[]) => Boolean(m.debug?.extraction?.erro
 export function Chat(props: Props) {
   const { messages, stream, debugOn, playerName, blocked } = props;
   const [draft, setDraft] = useState("");
+  // Ideas for the next move, asked for by the player. They belong to one moment of the story and go when it moves on.
+  const [ideas, setIdeas] = useState<string[] | "asking" | { failed: string } | null>(null);
+  const newestId = messages.at(-1)?.id;
+  useEffect(() => setIdeas(null), [newestId]);
+  const suggest = async () => {
+    setIdeas("asking");
+    try {
+      setIdeas(await props.onSuggest());
+    } catch (err) {
+      setIdeas({ failed: err instanceof Error ? err.message : String(err) });
+    }
+  };
   // A direction is for one reply: it leaves with the next Send or Regenerate, whichever comes first.
   const [directing, setDirecting] = useState(false);
   const [direction, setDirection] = useState("");
@@ -440,8 +454,43 @@ export function Chat(props: Props) {
             <span className="field-hint">A word to the narrator, not part of the story. It goes with your next message, or with Regenerate, and is then forgotten.</span>
           </div>
         )}
+        {ideas && (
+          <div className="ideas" aria-live="polite">
+            {ideas === "asking" && <p className="field-hint">Thinking of a few moves…</p>}
+            {typeof ideas === "object" && "failed" in ideas && <p className="field-hint">{ideas.failed}</p>}
+            {Array.isArray(ideas) && (
+              <>
+                <span className="field-label">A few moves. Pick one to edit and send, or ignore them.</span>
+                <ul>
+                  {ideas.map((idea) => (
+                    <li key={idea}>
+                      <button
+                        type="button"
+                        className="idea"
+                        onClick={() => {
+                          setDraft(idea);
+                          setIdeas(null);
+                          input.current?.focus();
+                        }}
+                      >
+                        {idea}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
         <p className="composer-hint">
           Enter sends. Shift+Enter starts a new line.{" "}
+          {!busy && messages.at(-1)?.role === "assistant" && blocked === null && ideas !== "asking" && (
+            <>
+              <button type="button" className="link-btn" onClick={() => void suggest()}>
+                Suggest a move
+              </button>{" "}
+            </>
+          )}
           {!directing && (
             <button type="button" className="link-btn" onClick={() => setDirecting(true)}>
               Direct the next reply

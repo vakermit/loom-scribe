@@ -1790,3 +1790,30 @@ pre {
   filter: invert(0.7);
   cursor: pointer;
 }
+
+/* Ideas for the player's next move, under the message box. */
+.ideas {
+  margin: 0.5rem 0 0;
+}
+.ideas ul {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.idea {
+  width: 100%;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.idea:hover,
+.idea:focus-visible {
+  border-color: var(--accent);
+}

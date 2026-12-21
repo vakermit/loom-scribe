@@ -6,6 +6,7 @@ import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
+import { suggestMoves } from "./suggest.ts";
 import { cleanDirection, continueTurn, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showOpening, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
@@ -606,6 +607,8 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         return sse(req, (signal) => runTurn(deps(), p[0]!, text, signal, { direction: cleanDirection(sent.direction), speaker: sent.speaker }));
       },
     ],
+    // Three ideas for the player's next move, from what the player has already read.
+    ["POST", /^\/api\/sessions\/([\w-]+)\/suggest$/, async ({ req, p }) => ({ suggestions: await suggestMoves(deps(), p[0]!, req.signal) })],
     [
       "POST",
       /^\/api\/sessions\/([\w-]+)\/continue$/,
