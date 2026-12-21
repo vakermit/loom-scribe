@@ -197,6 +197,8 @@ export interface DoctorInput {
   uiBuilt: boolean;
   dataWritable: boolean;
   running?: Health;
+  /** Running as the single-file program, which has no Bun, dependencies or UI build of its own to check. */
+  bundled?: boolean;
   port: number;
   /** Something other than Loom Scribe is listening on the port. */
   portTaken: boolean;
@@ -224,13 +226,15 @@ export const SUGGESTED_MODEL = { get: "mradermacher/MN-Violet-Lotus-12B-GGUF", n
 export function diagnose(d: DoctorInput): Check[] {
   const out: Check[] = [];
   const [major = 0, minor = 0] = d.bunVersion.split(".").map(Number);
-  out.push(
+  // The single-file program carries its runtime, its libraries and the web UI: there is nothing to install or build.
+  if (d.bundled) out.push({ level: "ok", title: "Single-file program, with its runtime and web UI inside" });
+  else out.push(
     major > 1 || (major === 1 && minor >= 3)
       ? { level: "ok", title: `Bun ${d.bunVersion}` }
       : { level: "fail", title: `Bun ${d.bunVersion} is older than 1.3`, fix: "Update with: bun upgrade" },
   );
-  out.push(d.depsInstalled ? { level: "ok", title: "Dependencies installed" } : { level: "fail", title: "Dependencies are not installed", fix: "Run: bun install" });
-  out.push(d.uiBuilt ? { level: "ok", title: "Web UI built" } : { level: "fail", title: "The web UI has not been built", fix: "Run: bun run build" });
+  if (!d.bundled) out.push(d.depsInstalled ? { level: "ok", title: "Dependencies installed" } : { level: "fail", title: "Dependencies are not installed", fix: "Run: bun install" });
+  if (!d.bundled) out.push(d.uiBuilt ? { level: "ok", title: "Web UI built" } : { level: "fail", title: "The web UI has not been built", fix: "Run: bun run build" });
   out.push(d.dataWritable ? { level: "ok", title: "Data folder is writable" } : { level: "fail", title: "The data folder cannot be written to", fix: "Check its permissions, or choose another with --data <dir>" });
   if (d.running) out.push({ level: "ok", title: `Loom Scribe ${d.running.version} is running at http://localhost:${d.port}` });
   else if (d.portTaken) out.push({ level: "fail", title: `Port ${d.port} is in use by another program`, fix: "Stop that program, or start with --port <number>" });

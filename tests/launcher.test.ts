@@ -234,3 +234,13 @@ describe("start and stop", () => {
     }
   }, 20000);
 });
+
+describe("the doctor in the single-file program", () => {
+  test("says what it is and leaves out the checks that only the source needs", () => {
+    const base: any = { bunVersion: "1.3.14", depsInstalled: false, uiBuilt: false, dataWritable: true, port: 4747, portTaken: false, provider: "lmstudio", baseUrl: "http://localhost:1234/v1", chatModel: "", extractModel: "", lmsFound: true, onDisk: [], loaded: [], worldContext: 8192 };
+    const titles = diagnose({ ...base, bundled: true }).map((c) => c.title);
+    expect(titles[0]).toContain("Single-file program");
+    expect(titles.some((t) => /Bun |Dependencies|web UI has not/i.test(t))).toBe(false);
+    expect(diagnose(base).map((c) => c.title).some((t) => /Dependencies are not installed/.test(t))).toBe(true);
+  });
+});

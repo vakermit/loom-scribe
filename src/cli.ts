@@ -228,6 +228,7 @@ async function doctor(): Promise<boolean> {
   console.log(`Loom Scribe ${VERSION}\nData: ${dataDir}\n`);
   return printChecks(
     diagnose({
+      bundled,
       bunVersion: Bun.version,
       depsInstalled: bundled || existsSync(join(root, "node_modules", "react")),
       uiBuilt: uiBuilt(),
