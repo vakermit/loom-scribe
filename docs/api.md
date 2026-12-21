@@ -186,6 +186,7 @@ A branched world has an `origin`: `{ worldId, worldName, from, messages, at }`, 
 | `PUT /api/worlds/:id/portraits/:entityId` | The image file itself (PNG, JPEG, WebP or GIF, up to 4 MB) as the raw request body | A world view. Text chunks are removed from a PNG before it is stored. |
 | `DELETE /api/worlds/:id/portraits/:entityId` | | A world view. |
 | `POST /api/worlds/:id/lorebook` | The lorebook file itself (JSON), as the raw request body | `{ lorebook: { name, added, notes } }` plus a world view. Entries become lore; names the world already has are skipped. |
+| `GET /api/worlds/:id/entities/:entityId/card` | | A file download: the character as a V2 character card. A PNG with the card embedded when the character has a PNG picture, JSON otherwise. `?secrets=0` leaves the character's secrets out. 400 for an entry that is not a character. |
 | `POST /api/worlds/:id/cards?session=:sessionId` | The card file itself, JSON or PNG, as the raw request body | `{ card: { name, greeted, notes } }` plus a world view. The card's greetings are added to `world.settings.openings`. |
 
 `session` is optional. When it names a session with no messages, the card's first message becomes its opening.

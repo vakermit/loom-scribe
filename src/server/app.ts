@@ -3,6 +3,7 @@ import { join, normalize, resolve, sep } from "node:path";
 import type { AppSettings, Change, SessionBundle, TurnEvent, WorldBundle } from "../shared/types.ts";
 import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
+import { cardFile } from "./cardout.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
@@ -507,6 +508,21 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         if (listMessages(db, session.id).length > 0) throw new HttpError(409, "This session has already started. An opening can only begin an empty one.");
         addMessage(db, session.id, "assistant", opening.text);
         return { session: getSession(db, session.id), messages: listMessages(db, session.id) };
+      },
+    ],
+    [
+      // A character as a card file other roleplay programs read. `?secrets=0` leaves out what the character hides.
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/entities\/([\w-]+)\/card$/,
+      ({ p, url }) => {
+        const world = getWorld(db, p[0]!);
+        const entities = [...loadEntities(db, world.id).values()];
+        const entity = entities.find((e) => e.id === p[1]);
+        if (!entity) throw new HttpError(404, "That entry is no longer in this world.");
+        const file = cardFile({ world, entity, entities, secrets: url.searchParams.get("secrets") !== "0", portrait: getPortrait(db, world.id, entity.id) });
+        return new Response(new Blob([new Uint8Array(file.bytes)]), {
+          headers: { "Content-Type": file.mime, "Content-Disposition": `attachment; filename="${file.filename}"`, "Cache-Control": "no-store" },
+        });
       },
     ],
     [

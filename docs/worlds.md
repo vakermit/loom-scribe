@@ -194,6 +194,19 @@ What does not, and is reported after the import:
 
 After importing into a new world, add a character for yourself and choose it as the player character.
 
+### Exporting a card
+
+At the foot of a character's entry, **Export as a character card** writes that character out as a V2 card, the format SillyTavern and similar programs read. If the character has a PNG picture the card is carried inside it (`name.card.png`); otherwise it is a JSON file.
+
+A card holds who a character is, not where their story has got to:
+
+- **In:** description, pronouns, appearance, speech, wants, personality, example lines (as the card's example dialogue), the world's premise (as the scenario), any opening that came from this character (as greetings), and the world's lore (as the character book).
+- **Out:** mood, outfit, where they are, their relationships, and what they have admitted.
+- The player character's name is written as `{{user}}`, so whoever plays the card next is not called by your character's name.
+- **Secrets** are written into the description, with the note that they are given up a piece at a time. A card is read by a model, and the secrets are what make the character hold something back. Anyone you give the file to can read them too, so there is a second link that exports the card **without their secrets**.
+
+Save your edits before exporting: the card is made from the saved record.
+
 ### Portraits
 
 A character can have a picture. A PNG card is a picture with the card written into it, so importing one gives the new character that picture. For anyone else, open the character and use **Add a picture** (PNG, JPEG, WebP or GIF, up to 4 MB).

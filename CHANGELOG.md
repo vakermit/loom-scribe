@@ -20,6 +20,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Memory meter.** A thin bar under the message box shows how full the model's context was on the newest reply (record, story, room for the reply) and says when older messages have been summarised or left out. It turns amber from 85% and red when nothing is left.
 - **The story by its own days.** The Log tab has a second view, By story day: what the record says changed on Day 1, that night, the next morning, across every session of the world. A line opens the exchange it came from.
 - **Relationship map.** A link beside Characters on the World tab draws who regards whom, and how, from the Relationships fields the reader keeps up to date. Click a character to open their entry.
+- **Export a character as a card.** A link at the foot of a character's entry writes them out as a V2 character card for SillyTavern and similar programs: inside their picture when it is a PNG, as JSON otherwise. What lasts goes in (description, appearance, speech, wants, example lines, the world's lore); the state of the story stays out. Secrets are included, with a second link that leaves them out.
 
 ### Changed
 

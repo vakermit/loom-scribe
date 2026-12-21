@@ -127,6 +127,7 @@ export function WorldPanel({ view, onPatch, onChanges, onImportCard, onWorld, on
         typeDef={template.types[open.type]!}
         entities={entities}
         isPlayer={world.playerId === open.id}
+        card={open.type === "character" ? { url: (secrets) => api.cardUrl(world.id, open.id, secrets), hasSecrets: Array.isArray(open.data.secrets) && open.data.secrets.length > 0 } : undefined}
         pin={template.types[open.type]!.always || template.types[open.type]!.fields.always ? undefined : { on: world.settings.pinned.includes(open.id), set: async (on) => onWorld(await api.pin(world.id, open.id, on)) }}
         portrait={open.type === "character" ? { url: portraitUrl(view, open.id), set: async (file) => onWorld(file ? await api.setPortrait(world.id, open.id, file) : await api.removePortrait(world.id, open.id)) } : undefined}
         onBack={() => setOpenId(null)}

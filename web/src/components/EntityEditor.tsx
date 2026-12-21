@@ -60,6 +60,8 @@ interface Props {
   isPlayer: boolean;
   /** For characters: the picture's address when there is one, and how to change it (null removes it). */
   portrait?: { url?: string; set: (file: File | null) => Promise<void> };
+  /** For characters: where the card file comes from, with and without what the character hides. */
+  card?: { url: (secrets: boolean) => string; hasSecrets: boolean };
   /** Whether the narrator is shown this entry every turn, and how to change that. Absent for entries that are always shown anyway. */
   pin?: { on: boolean; set: (on: boolean) => Promise<void> };
   onBack: () => void;
@@ -67,7 +69,7 @@ interface Props {
   onDelete: () => Promise<void>;
 }
 
-export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, pin, onBack, onSave, onDelete }: Props) {
+export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, pin, card, onBack, onSave, onDelete }: Props) {
   const pictureInput = useRef<HTMLInputElement>(null);
   const [pictureError, setPictureError] = useState("");
   const choosePicture = async (file: File | null) => {
@@ -174,6 +176,24 @@ export function EntityEditor({ entity, typeDef, entities, isPlayer, portrait, pi
           Delete
         </button>
       </div>
+
+      {card && (
+        <p className="field-hint">
+          <a href={card.url(true)} download>
+            Export as a character card
+          </a>
+          {card.hasSecrets && (
+            <>
+              {" "}
+              or{" "}
+              <a href={card.url(false)} download>
+                without their secrets
+              </a>
+            </>
+          )}
+          . A card is the file SillyTavern and similar programs read: who the character is, their example lines and this world's lore, not where the story has got to. Save your changes first.
+        </p>
+      )}
     </div>
   );
 }

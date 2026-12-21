@@ -202,6 +202,7 @@ export const api = {
   sessionStoryUrl: (id: string) => `/api/sessions/${id}/story`,
   editMessage: (id: string, content: string) => request<SessionView>("PATCH", `/api/messages/${id}`, { content }),
   startFrom: (sessionId: string, index: number) => request<SessionView>("POST", `/api/sessions/${sessionId}/opening`, { index }),
+  cardUrl: (worldId: string, entityId: string, secrets: boolean) => `/api/worlds/${worldId}/entities/${entityId}/card${secrets ? "" : "?secrets=0"}`,
   timeline: (worldId: string) => request<Timeline>("GET", `/api/worlds/${worldId}/timeline`),
   pin: (worldId: string, entityId: string, pinned: boolean) => request<WorldView>("PUT", `/api/worlds/${worldId}/pins/${entityId}`, { pinned }),
   removeOpening: (worldId: string, index: number) => request<WorldView>("DELETE", `/api/worlds/${worldId}/openings/${index}`),
