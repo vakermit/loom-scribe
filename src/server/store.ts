@@ -14,6 +14,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   autoApplyThreshold: 0.6,
   regenerateOnClash: true,
   stopAtPlayer: true,
+  toThePoint: true,
   summarize: "auto",
   nudge: true,
   recall: true,

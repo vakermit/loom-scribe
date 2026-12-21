@@ -337,6 +337,14 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
               <label className="check">
                 <input
                   type="checkbox"
+                  checked={worldSettings.toThePoint}
+                  onChange={(e) => setWorldSettings({ ...worldSettings, toThePoint: e.target.checked })}
+                />
+                <span>Keep replies to the point: hold them to the number of paragraphs the style line names, and cut closing paragraphs that only sum up the mood or tell your character's thoughts</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
                   checked={worldSettings.recall}
                   onChange={(e) => setWorldSettings({ ...worldSettings, recall: e.target.checked })}
                 />

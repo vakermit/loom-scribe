@@ -31,6 +31,8 @@ Loom Scribe now notes how much a model spends thinking and allows that much more
 - **Gemma 4 E4B** lost no readings and scored the same as before (17/32, then 5/9 against 4/9). Room to think was not what held it back.
 - **Qwen3 30B-A3B** lost no readings in three runs and found 27/32 or 28/32 with 9/9 conflicts each time.
 
+A reading is now given up after a set time (120 seconds unless changed in Settings). Run again on the three corpus readings Gemma 4 12B had failed after nearly three minutes each, with the limit at 45 seconds, each ended at 45.0 seconds with a plain message, and LM Studio showed the model idle straight after: giving up does stop the model.
+
 **False conflicts from a reasoning reader.** Qwen3 reports more contradictions than the others, and many say nothing usable: that "none" holds the log when the log was only lying on the table, or a whole sentence about the lamp given as a character's status. The reader now drops a reported contradiction on a link, a choice or a yes/no unless it names what the text has instead: a person or place on record, one of the options, yes or no. In the Qwen3 run above that rule dropped 12 reports in the 50 exchanges and none of the nine planted conflicts. Against its run before the rule, false conflicts went from 4 to 3, needless rewrites from 3 to 1 and quiet turns left alone from 9/11 to 10/11. That is one run each, and the earlier run was on older code, so read it as a direction and not a rate. The three false conflicts left are judgement calls, such as a collapse reported as a contradiction of "alive".
 
 ## Long replies the reader was not tuned on
@@ -75,6 +77,24 @@ Not about reading for changes, but measured the same way: `bun run bench --recal
 | Words and meaning, `nomic-embed-text-v1.5` | 8/8 | 6/8 | 3, 3, 3, 3 |
 
 The messages were written before the first run. How the two scores are added was then chosen on them, so the second row is flattered a little. Embedding all 160 texts took about two seconds. What this does to a real turn is in [How it works](docs/how-it-works.md#recall).
+
+## How the narrator writes
+
+This one is about the storyteller, not the reader. The sample world's style line asks for "two or three short paragraphs". An eight-message script (set a bag down and ask about the lamp, ask for the log, ask who was on the water, look out of the window, threaten, pour tea, ask about Ilse, try the lamp room door) was played three times from the start on Mistral Nemo 12B (Violet Lotus), 24 replies a run, and each reply scored without a model.
+
+| | Words, median | Past three paragraphs | Closed on the narrator summing up | Ended with nobody speaking | Four-word phrases repeated, per session | Seconds for 24 replies |
+| --- | --- | --- | --- | --- | --- | --- |
+| As the model wrote them | 213 | 19 | 7 | 16 | 127 | 253 |
+| The same 24 replies, shaped afterwards | 127 | 13 | 0 | 1 | 49 | |
+| A fresh run with **Keep replies to the point** on | 85 | 15 | 0 | 5 | 32 | 194 |
+
+What the unshaped replies had in common: three paragraphs of scene, then two or three more in which nobody speaks and the narrator tells what the player's character senses, needs and resolves ("It was clear that he would get no further…", "The truth still eluded him. But Tom Arden was not easily deterred"). Eleven of the 24 told the player's thoughts. Those paragraphs carry most of the repeated phrasing, and since each reply is written with the last ones in view, they are copied forward: "it was clear that" and "and in that moment" five times each in 24 replies.
+
+The shaping keeps anything a character says. Of the 53 paragraphs the model wrote past the third, 16 had speech in them, in 13 of the replies; a plain cut at three would have lost those. That is why "past three paragraphs" stays high in the shaped rows: those are replies with a fourth or fifth paragraph of speech.
+
+The fresh run is shorter than the shaped one because the story it builds on is itself shaped: the model sees shorter replies behind it and writes shorter ones. It is also faster, since generation stops once the rest is certain to be cut.
+
+One run of each, one model, one script: the direction is clear, the exact figures would move on another run. Whether the shorter replies read better is a judgement the numbers do not make; turn the setting off under Settings to compare.
 
 ## What the columns mean
 

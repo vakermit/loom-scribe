@@ -431,6 +431,17 @@ export function DebugPanel({
         </>
       )}
 
+      {debug.cut && (
+        <>
+          <h3>Cut from the end</h3>
+          <p className="card-meta">Taken off to keep the reply to the point. Turn this off in Settings if you would rather have it all.</p>
+          <details className="fold">
+            <summary>{debug.cut.split(/\s+/).length} words</summary>
+            <pre>{debug.cut}</pre>
+          </details>
+        </>
+      )}
+
       <h3>Extraction</h3>
       {!ex && <p className="muted">Extraction did not run for this turn.</p>}
       {ex && (

@@ -9,6 +9,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Read it again.** A reply whose reading failed, was given up or never ran (the server stopped first) says so underneath, and one click reads it.
 - **Automatic backups.** The app copies its whole database into `data/backups` once a day and keeps the newest seven. Settings lists them and has **Copy now**; `loom-scribe backup` and `loom-scribe restore <file>` work from a terminal, and a restore keeps what it replaced.
 - **A bin for deleted worlds.** Deleting a world puts it in the bin on the Manage worlds page for 30 days, with everything in it. **Put back** returns it; **Remove for good** does what Delete used to.
+- **Keep replies to the point**, a world setting, on by default. A reply is held to the number of paragraphs the style line names; past it only paragraphs in which somebody speaks stay. Closing paragraphs in which the narrator sums up the mood or tells your character's thoughts are cut. What came off is on the Debug tab. On the 12B model: median reply 213 words to 85, replies closing on the narrator's summing-up 7 of 24 to none, repeated four-word phrases per session 127 to 32 ([BENCH.md](BENCH.md#how-the-narrator-writes)).
 
 ### Changed
 

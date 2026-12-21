@@ -62,8 +62,9 @@ These notes are worded without present-tense verbs on purpose. The narrator tend
 
 ### 2. Narration and tidying
 
-The reply is streamed as it is written. Three things are done to it without a model:
+The reply is streamed as it is written. Four things are done to it without a model:
 
+- If **Keep replies to the point** is on, the reply is shaped without a model (`shape.ts`): it is held to the paragraph count the style line names, speech past that count is kept, and closing paragraphs that sum up the mood or tell the player character's thoughts come off. Generation stops as soon as the rest is certain to be cut. Measured on a 12B model, those closing paragraphs were where most repeated phrasing lived (see [BENCH.md](../BENCH.md#how-the-narrator-writes)).
 - If the world's setting is on, generation ends where the narrator starts to speak for the player: where a new paragraph would open with the player character's name, or where a quoted line is given to them (`"Why?" Tom Arden asked.`). Small roleplay models write the player's lines whatever the rules say, in about a quarter of replies in testing; this ends the reply at the last thing someone else did, and what the player's character was made to do just before the line goes with it. A bare "he said" counts only when "he" can be nobody else: every other character in the scene, or named in the reply, must be known to go by the other pronoun, from their **Pronouns** field or from how their description speaks of them. English only.
 - Closing lines that hand the story back ("What will you do next?", "The choice is yours") are trimmed.
 - A reply that ends mid-sentence, as one that ran into the length limit does, is cut back to its last whole sentence. A reply you stopped yourself is kept as it stood.

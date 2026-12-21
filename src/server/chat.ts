@@ -19,6 +19,7 @@ import {
 } from "./store.ts";
 import { MIN_FOR_MEANING, allPieces, recall, recallBudget } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
+import { type Shape, shapeReply, styleParagraphs, tailBegun } from "./shape.ts";
 import { foldHistory, unsummarized } from "./summary.ts";
 import { templateOf } from "./templates.ts";
 import { HttpError, norm } from "./util.ts";
@@ -249,11 +250,13 @@ export function cutPlayerSpeech(text: string, player?: string, pronoun?: string)
   return kept || text;
 }
 
-const cleanReply = (text: string, rules: string, player?: string, stopped = false, guard = true, pronoun?: string) => {
+const cleanReply = (text: string, rules: string, player?: string, stopped = false, guard = true, pronoun?: string, shape?: Shape) => {
   const plain = stripEcho(text.replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim(), rules);
   // What the player stopped by hand is kept exactly as it stood.
   if (stopped) return plain;
-  const own = guard ? cutPlayerSpeech(plain, player, pronoun) : plain;
+  const spoke = guard ? cutPlayerSpeech(plain, player, pronoun) : plain;
+  // A reply that ran into the length limit is taken back to a full sentence before its paragraphs are weighed.
+  const own = shape ? shapeReply(spoke === plain ? trimToSentence(plain) : spoke, shape) : spoke;
   // A reply cut at the player's line ends where someone else finished, so it is not trimmed back to a sentence end again.
   return trimPrompting(own === plain ? trimToSentence(plain) : own, player);
 };
@@ -449,13 +452,30 @@ async function* generateReply(
         if (signal?.aborted) break;
         // Nor is a narrator that has begun to speak for the player: what follows would be cut anyway.
         if (world.settings.stopAtPlayer && playerSpeaksAt(out, playerName, onlyPronoun(player, cast, inScene, out)) > 0) break;
+        // Nor one that has run on past where it will be cut.
+        if (world.settings.toThePoint && /\s$/.test(token) && tailBegun(out, shapeOf(out))) break;
       }
     } catch (err) {
       // Stopping mid-reply keeps what was written so far.
       if (!signal?.aborted) throw err;
     }
-    return cleanReply(out, ctx.rules, playerName, signal?.aborted, world.settings.stopAtPlayer, onlyPronoun(player, cast, inScene, out));
+    const pronoun = onlyPronoun(player, cast, inScene, out);
+    const clean = cleanReply(out, ctx.rules, playerName, signal?.aborted, world.settings.stopAtPlayer, pronoun, world.settings.toThePoint ? shapeOf(out) : undefined);
+    // The paragraphs that came off are kept where the player can look at them.
+    lastCut = "";
+    if (world.settings.toThePoint && !signal?.aborted) {
+      const unshaped = cleanReply(out, ctx.rules, playerName, false, world.settings.stopAtPlayer, pronoun);
+      lastCut = unshaped
+        .split(/\n\s*\n+/)
+        .map((p) => p.trim())
+        .filter((p) => p && !clean.includes(p))
+        .join("\n\n");
+    }
+    return clean;
   }
+  let lastCut = "";
+  const limit = styleParagraphs(world.style);
+  const shapeOf = (text: string): Shape => ({ limit, player: playerName, pronoun: onlyPronoun(player, cast, inScene, text) });
 
   const entities = loadEntities(db, world.id);
   const player = world.playerId ? entities.get(world.playerId) : undefined;
@@ -598,6 +618,7 @@ async function* generateReply(
     });
   }
 
+  if (lastCut) debug.cut = lastCut;
   updateMessage(db, message.id, { debug });
   yield { type: "changes", messageId: message.id, events, debug };
   yield { type: "done" };

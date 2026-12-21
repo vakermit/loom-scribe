@@ -173,6 +173,8 @@ export interface WorldSettings {
   regenerateOnClash: boolean;
   /** End a reply where a new paragraph would open with the player character's name: the narrator has started writing their part. */
   stopAtPlayer: boolean;
+  /** Hold a reply to the paragraph count the style line names, and cut closing paragraphs that only sum up the mood or tell the player's thoughts. */
+  toThePoint: boolean;
   /** "auto" folds the oldest messages into a running summary once they no longer fit the context. */
   summarize: "auto" | "off";
   /** Entity types this world adds to its template, by type id. Changed through the types routes only. */
@@ -257,6 +259,8 @@ export interface TurnDebug {
     ms: number;
   };
   regenerated?: { reason: string; previous: string };
+  /** What was taken off the reply to keep it to the point, so the player can see nothing was hidden. */
+  cut?: string;
   /** Passages from earlier in the session that were put back in front of the narrator this turn. */
   recalled?: { text: string; score: number; by?: "words" | "meaning" | "both" }[];
   /** What the player asked of this one reply, from outside the story. */
