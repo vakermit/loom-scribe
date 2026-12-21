@@ -22,6 +22,7 @@ import {
   writeState,
 } from "./launcher.ts";
 import { embedded } from "./embedded.ts";
+import { backupDir, listBackups, makeBackup, restoreBackup } from "./server/backup.ts";
 import { VERSION, createApp } from "./server/app.ts";
 import { openDb } from "./server/db.ts";
 import { createProvider } from "./server/providers/index.ts";
@@ -54,6 +55,8 @@ Usage:
   loom-scribe doctor [--port 4747] [--data <dir>]
   loom-scribe setup  [--data <dir>] [--yes]
   loom-scribe serve  [--port 4747] [--data <dir>]
+  loom-scribe backup [--data <dir>]
+  loom-scribe restore <backup file> [--data <dir>]
   loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--time] [--clock] [--data <dir>]
                      [--only <words in a case's name>] [--read-limit <seconds>]
   loom-scribe bench  --recall [--model <embedding model id>]
@@ -69,6 +72,10 @@ setup   Walk through what doctor found: offer to download a model if there is no
         choose the one that narrates. Asks before each step; --yes skips the questions and
         changes nothing that needs an answer.
 serve   Run the app in this terminal until you press Ctrl+C.
+backup  Copy the whole database into the data folder's backups folder now, and list the copies
+        kept there. The app also makes one a day by itself and keeps the newest seven.
+restore Put a backup in place of the database. Stop the app first. What was there is kept as a
+        backup of its own, so a restore can be undone.
 bench   Measure how well a model reads story text for changes, using the built-in sample world.
         Uses the model server saved in Settings unless --base-url and --model are given.`;
 
@@ -296,7 +303,7 @@ if (rest.includes("--help") || rest.includes("-h")) {
 
 if (command === "serve") {
   const port = wantedPort();
-  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded() });
+  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir });
   // A fault in one request must not end the session: say what happened and keep serving.
   process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
@@ -319,6 +326,34 @@ if (command === "serve") {
   Bun.spawn(openCommand(url), { stdio: ["ignore", "ignore", "ignore"] }).unref();
   console.log(`Opening ${url}`);
   process.exit(0);
+} else if (command === "backup") {
+  if (!existsSync(dbPath)) {
+    console.log(`There is no database in ${dataDir} yet.`);
+    process.exit(1);
+  }
+  const made = makeBackup(openDb(dbPath), dataDir, "manual");
+  console.log(`Saved ${made.name} (${(made.bytes / 1e6).toFixed(1)} MB) in ${backupDir(dataDir)}\n`);
+  for (const b of listBackups(dataDir)) console.log(`  ${b.name}  ${b.at.slice(0, 16).replace("T", " ")} UTC  ${(b.bytes / 1e6).toFixed(1)} MB  ${b.kind}`);
+  process.exit(0);
+} else if (command === "restore") {
+  const file = rest[0] && !rest[0].startsWith("--") ? rest[0] : undefined;
+  if (!file) {
+    console.log("Say which backup: loom-scribe restore <file>. `loom-scribe backup` lists them.");
+    process.exit(1);
+  }
+  const port = readState(dataDir)?.port ?? wantedPort();
+  if ((await ours()) || (await health(port))) {
+    console.log("Loom Scribe is running. Stop it first (loom-scribe stop), then restore.");
+    process.exit(1);
+  }
+  try {
+    const kept = restoreBackup(dataDir, file, openDb);
+    console.log(`Restored ${file}. What was there before is kept as ${kept.name}.`);
+    process.exit(0);
+  } catch (err) {
+    console.log(`Nothing was changed: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
 } else if (command === "setup") {
   process.exit((await setup()) ? 0 : 1);
 } else if (command === "doctor") {

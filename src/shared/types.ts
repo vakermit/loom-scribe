@@ -307,6 +307,14 @@ export interface AppSettings {
   readLimit: number;
 }
 
+/** A copy of the whole database in the data folder's `backups` folder. */
+export interface BackupInfo {
+  name: string;
+  bytes: number;
+  at: string;
+  kind: string;
+}
+
 export interface ModelInfo {
   id: string;
   loaded?: boolean;

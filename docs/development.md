@@ -37,6 +37,7 @@ How it works: `scripts/build-exe.ts` writes a small entry file that hands the bu
 ```
 src/cli.ts               the loom-scribe command: start, stop, status, open, doctor, setup, serve, bench
 src/launcher.ts          what those commands are made of: the run-state file, LM Studio's CLI, the doctor's checks
+src/server/backup.ts     daily copies of the database, and putting one back
 src/embedded.ts          the built UI held in memory, for the single-file program
 src/shared/types.ts      types used by server and UI: templates, changes, events, settings, turn events
 src/shared/tree.ts       the order of a branch tree, and the line that says where a branch came from

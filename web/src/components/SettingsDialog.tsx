@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
+import type { BackupInfo, ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
 import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
 
@@ -53,6 +53,11 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
     void loadModels();
     dialog.current?.focus();
   }, [loadModels]);
+
+  const [copies, setCopies] = useState<{ backups: BackupInfo[]; folder: string; keep: number } | null>(null);
+  useEffect(() => {
+    api.backups().then(setCopies, () => setCopies(null));
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -372,6 +377,33 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 </button>
               </div>
               <p className="field-hint">An export contains the whole story. Keep it somewhere private.</p>
+            </section>
+          )}
+
+          {copies && copies.folder && (
+            <section>
+              <h3>Copies of everything</h3>
+              <p className="field-hint">
+                Once a day the app copies its whole database, every world and session, into <code>{copies.folder}</code> and keeps the newest {copies.keep}. To go back to one, stop the app and run{" "}
+                <code>loom-scribe restore &lt;file&gt;</code>.
+              </p>
+              {copies.backups.length === 0 ? (
+                <p className="card-meta">No copy has been made yet.</p>
+              ) : (
+                <ul className="backup-list">
+                  {copies.backups.slice(0, 5).map((b) => (
+                    <li key={b.name}>
+                      <code>{b.name}</code> · {new Date(b.at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} · {(b.bytes / 1e6).toFixed(1)} MB{b.kind === "auto" ? "" : ` · ${b.kind.replace("-", " ")}`}
+                    </li>
+                  ))}
+                  {copies.backups.length > 5 && <li>and {copies.backups.length - 5} older</li>}
+                </ul>
+              )}
+              <div className="editor-actions">
+                <button type="button" className="btn" disabled={busy} onClick={() => void act(async () => setCopies(await api.backUpNow()))}>
+                  Copy now
+                </button>
+              </div>
             </section>
           )}
 

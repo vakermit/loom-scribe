@@ -1,4 +1,4 @@
-import type { SearchResult,
+import type { BackupInfo, SearchResult,
   CustomTypeInput,
   AppSettings,
   Change,
@@ -164,6 +164,8 @@ export const api = {
   deleteWorld: (id: string) => request<{ ok: boolean }>("DELETE", `/api/worlds/${id}`),
   overview: () => request<WorldOverview[]>("GET", "/api/overview"),
   resetWorld: (id: string) => request<WorldView>("POST", `/api/worlds/${id}/reset`, {}),
+  backups: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("GET", "/api/backups"),
+  backUpNow: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("POST", "/api/backups"),
   exportUrl: (id: string) => `/api/worlds/${id}/export`,
   changes: (id: string, changes: Change[]) =>
     request<WorldView & { events: WorldEvent[] }>("POST", `/api/worlds/${id}/changes`, { changes }),

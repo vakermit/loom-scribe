@@ -5,6 +5,7 @@ import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
+import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
 import { cleanDirection, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
@@ -52,6 +53,8 @@ export interface AppOptions {
   assets?: Record<string, Asset>;
   /** Replaces the configured model server, for tests. */
   provider?: Provider;
+  /** The folder the database file is in. With it the app keeps daily copies under `backups`; without it (tests) none are made. */
+  dataDir?: string;
 }
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -115,6 +118,20 @@ const optionalName = (v: unknown) => (typeof v === "string" ? v : undefined);
 export function createApp(options: AppOptions): (req: Request) => Promise<Response> {
   const { db } = options;
   const staticDir = options.staticDir && existsSync(options.staticDir) ? resolve(options.staticDir) : undefined;
+  const { dataDir } = options;
+  if (dataDir) {
+    // A copy when the app starts if the newest is over a day old, and a look every hour while it runs. A failure here
+    // must never keep the app from starting.
+    const copy = () => {
+      try {
+        backupIfDue(db, dataDir);
+      } catch (err) {
+        console.error("[loom-scribe] the automatic backup failed:", err);
+      }
+    };
+    copy();
+    setInterval(copy, 60 * 60 * 1000).unref();
+  }
 
   const deps = () => {
     const config = getProviderConfig(db);
@@ -173,6 +190,16 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
       },
     ],
     ["GET", /^\/api\/models$/, async () => ({ models: await deps().provider.listModels() })],
+    ["GET", /^\/api\/backups$/, () => ({ backups: dataDir ? listBackups(dataDir) : [], folder: dataDir ? backupDir(dataDir) : "", keep: KEEP })],
+    [
+      "POST",
+      /^\/api\/backups$/,
+      () => {
+        if (!dataDir) throw new HttpError(400, "This server keeps no backups");
+        makeBackup(db, dataDir, "manual");
+        return { backups: listBackups(dataDir), folder: backupDir(dataDir), keep: KEEP };
+      },
+    ],
     ["GET", /^\/api\/templates$/, () => Object.values(TEMPLATES)],
 
     ["GET", /^\/api\/worlds$/, () => listWorlds(db)],

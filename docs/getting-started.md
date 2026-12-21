@@ -91,6 +91,8 @@ Last, open **Settings** and set the world's **Context length** to the context le
 
 ```
 loom-scribe serve [--port 4747] [--data <dir>]
+loom-scribe backup [--data <dir>]
+loom-scribe restore <backup file> [--data <dir>]
 loom-scribe bench [--model <id>] [--base-url <url>] [--verbose] [--data <dir>]
 ```
 
@@ -109,7 +111,9 @@ Everything is in one SQLite file, `data/loom-scribe.db` inside the project folde
 
 - The `data/` folder is ignored by git. So are exported world files (`*.loomscribe.json`).
 - To back up one world, export it from **Manage worlds…** in the World menu, or from **Settings** under **Backup**. An export contains the whole story, so keep it somewhere private.
-- To back up everything, stop the server and copy the `data` folder.
+- **Everything is copied once a day without your asking.** When the app starts, and daily while it runs, it copies the whole database into `data/backups` and keeps the newest seven. **Settings** lists them under **Copies of everything** and has a **Copy now** button; `loom-scribe backup` does the same from a terminal.
+- To go back to a copy, stop the app and run `loom-scribe restore <file>`, with a name from that list. What was there before is kept as a backup of its own (`…-before-restore.db`), so a restore can be undone the same way.
+- The copies sit on the same disk as the original. For a copy that survives the disk, stop the server and copy the `data` folder somewhere else.
 
 ## Privacy
 

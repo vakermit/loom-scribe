@@ -191,5 +191,7 @@ A branched world has an `origin`: `{ worldId, worldName, from, messages, at }`, 
 | `GET /api/settings` | | The connection settings, with `hasApiKey` in place of the key |
 | `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `embedModel`, `proxyWorldId`, `readLimit` (seconds, a number) | The settings |
 | `GET /api/models` | | `{ models }` from the model server |
+| `GET /api/backups` | | `{ backups, folder, keep }`: the copies of the whole database in the data folder, newest first, each with `name`, `bytes`, `at` and `kind` (`auto`, `manual` or `before-restore`) |
+| `POST /api/backups` | | Makes a copy now and returns the same list. There is no route to restore one: that is `loom-scribe restore`, with the app stopped. |
 
 The API key is write-only: it can be set, and it is never returned.

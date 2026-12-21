@@ -7,6 +7,7 @@ What changed in each version, newest first. Dates are year-month-day.
 ### Added
 
 - **Read it again.** A reply whose reading failed, was given up or never ran (the server stopped first) says so underneath, and one click reads it.
+- **Automatic backups.** The app copies its whole database into `data/backups` once a day and keeps the newest seven. Settings lists them and has **Copy now**; `loom-scribe backup` and `loom-scribe restore <file>` work from a terminal, and a restore keeps what it replaced.
 
 ### Changed
 
