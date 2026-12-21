@@ -22,6 +22,7 @@ What changed in each version, newest first. Dates are year-month-day.
 - **Relationship map.** A link beside Characters on the World tab draws who regards whom, and how, from the Relationships fields the reader keeps up to date. Click a character to open their entry.
 - **Export a character as a card.** A link at the foot of a character's entry writes them out as a V2 character card for SillyTavern and similar programs: inside their picture when it is a PNG, as JSON otherwise. What lasts goes in (description, appearance, speech, wants, example lines, the world's lore); the state of the story stays out. Secrets are included, with a second link that leaves them out.
 - **Import a SillyTavern chat.** On a world's sessions page, the import button now also takes a SillyTavern chat file (`.jsonl`) and makes a session of it: messages in order, the other swipes of a reply as its other versions, system notes left out. Only the words come across; the record is not changed by them.
+- **Share a template.** **Template** on the Manage worlds page downloads a world's setup without its story: its kinds of entry, writing style and settings, and no entries, premise, messages or log. Importing that file makes a new, empty world set up the same way.
 
 ### Changed
 

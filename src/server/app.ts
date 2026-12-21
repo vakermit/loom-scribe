@@ -5,6 +5,7 @@ import { exportWorld, importWorld } from "./bundle.ts";
 import { parseCard } from "./cards.ts";
 import { cardFile } from "./cardout.ts";
 import { importChat, parseChat } from "./stchat.ts";
+import { exportTemplate, worldFromTemplate } from "./share.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
 import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
@@ -250,6 +251,30 @@ export function createApp(options: AppOptions): (req: Request) => Promise<Respon
         recordEvents(db, world.id, template, seedChanges(template, [CLOCK_SEED]).map((change) => ({ change, source: "seed" as const })));
         createSession(db, world.id);
         return worldView(world.id);
+      },
+    ],
+    [
+      // A new, empty world set up as a template file says: its kinds of entry, writing style and settings.
+      "POST",
+      /^\/api\/worlds\/from-template$/,
+      async ({ body }) => {
+        const b = await body();
+        const world = worldFromTemplate(db, b.template, typeof b.name === "string" ? b.name : undefined);
+        const template = templateOf(world);
+        recordEvents(db, world.id, template, seedChanges(template, [CLOCK_SEED]).map((change) => ({ change, source: "seed" as const })));
+        createSession(db, world.id);
+        return worldView(world.id);
+      },
+    ],
+    [
+      // A world's setup without its story, as a file to share.
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/template$/,
+      ({ p }) => {
+        const file = exportTemplate(getWorld(db, p[0]!));
+        return new Response(JSON.stringify(file, null, 2), {
+          headers: { "Content-Type": "application/json", "Content-Disposition": `attachment; filename="${fileSlug(file.name) || "world"}.template.loomscribe.json"` },
+        });
       },
     ],
     ["POST", /^\/api\/worlds\/import$/, async ({ body }) => worldView(importWorld(db, (await body()) as WorldBundle).id)],

@@ -117,7 +117,8 @@ A world can have several sessions, chosen from the menu in the header. Each sess
 On the worlds page:
 
 - **Open** returns to the story in that world.
-- **Export** downloads the world as a `.loomscribe.json` file. **Import a world file** loads one as a new world.
+- **Export** downloads the world as a `.loomscribe.json` file. **Import a world or template** loads one as a new world.
+- **Template** downloads the world's setup without its story, for sharing. See [Sharing a template](#sharing-a-template).
 - **Reset** starts the world's story over. Every session and message goes, and the record returns to how the world was set up: what you entered by hand, what a character card brought and what the world started with all stay. One session is left, with the opening passage if the story began with one.
 - **Delete** puts the world in the **Bin** at the foot of the page, with its sessions, saves and history untouched. From there **Put back** returns it as it was. After 30 days in the bin a world is removed for good; **Remove for good** does that at once, and is the one action here that cannot be taken back.
 
@@ -168,6 +169,18 @@ If the parent is deleted, the branch moves to the top of the list and still name
 ## Backup and moving worlds
 
 From **Manage worlds…**, or in **Settings** under **Backup**, export a world to a `.loomscribe.json` file. It contains the record, the full log, every session and every message, so keep it private. Under **Import**, load such a file; it arrives as a new world and never overwrites an existing one.
+
+### Sharing a template
+
+A world file is the whole story and should stay private. A **template** file is only the setup, and is made to be passed on:
+
+- which built-in set of entry kinds the world started from, and the [kinds of entry made for it](#types-of-your-own);
+- its writing style;
+- its settings: context sizes, temperature and sampling, what the reader does, the nudges.
+
+It holds no entries, no premise, no messages, no log, no openings and no pins. It is a small JSON file, so you can read all of it before you send it; the names of your own entry kinds and their fields are in it, and so is the writing style as you wrote it.
+
+**Template** in a world's row on the Manage worlds page downloads it as `name.template.loomscribe.json`. **Import a world or template** on the same page takes such a file and makes a new, empty world set up the same way, with nothing in it but the clock. Settings the file should not carry, or that this version does not know, are dropped on the way in.
 
 ## Character cards
 

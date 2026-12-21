@@ -173,6 +173,9 @@ export const api = {
   backups: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("GET", "/api/backups"),
   backUpNow: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("POST", "/api/backups"),
   exportUrl: (id: string) => `/api/worlds/${id}/export`,
+  templateUrl: (id: string) => `/api/worlds/${id}/template`,
+  /** A new, empty world from a template file: kinds of entry, writing style and settings, no story. */
+  worldFromTemplate: (template: unknown) => request<WorldView>("POST", "/api/worlds/from-template", { template }),
   changes: (id: string, changes: Change[]) =>
     request<WorldView & { events: WorldEvent[] }>("POST", `/api/worlds/${id}/changes`, { changes }),
   events: (id: string, limit = 200) => request<WorldEvent[]>("GET", `/api/worlds/${id}/events?limit=${limit}`),

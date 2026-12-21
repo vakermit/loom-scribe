@@ -125,11 +125,18 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
         <header className="manage-head">
           <h2 id="manage-title">Worlds</h2>
           <div className="manage-actions">
-            {picker("Import a world file", (file) =>
-              void act(`Imported "${file.name}".`, async () => {
-                await api.importWorld(await readJson<WorldBundle>(file));
-              }),
-            )}
+            {picker("Import a world or template", (file) => {
+              // A template file makes a new, empty world set up the same way; a world file brings its whole story.
+              let made = "";
+              void act(
+                () => (made ? `Made the new world "${made}" from the template "${file.name}". It has no entries yet.` : `Imported "${file.name}".`),
+                async () => {
+                  const read = await readJson<WorldBundle | { format: "loom-scribe-template" }>(file);
+                  if (read?.format === "loom-scribe-template") made = (await api.worldFromTemplate(read)).world.name;
+                  else await api.importWorld(read as WorldBundle);
+                },
+              );
+            })}
             <button type="button" className="btn btn-primary" disabled={busy} onClick={onNewWorld}>
               New world
             </button>
@@ -195,6 +202,9 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
                       </button>
                       <a className="link-btn" href={api.exportUrl(world.id)} download>
                         Export
+                      </a>
+                      <a className="link-btn" href={api.templateUrl(world.id)} download title="The world's kinds of entry, writing style and settings, with none of its story. Safe to share.">
+                        Template
                       </a>
                       <button
                         type="button"

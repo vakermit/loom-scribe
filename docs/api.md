@@ -63,6 +63,8 @@ What the proxy does not do, because the client owns the chat: trim history to fi
 | `GET /api/bin` | | `{ worlds, days }`: deleted worlds, newest first, each with `world`, `deletedAt`, `sessions`, `messages` and `daysLeft` |
 | `POST /api/worlds/:id/restore` | | The world view. Takes a world out of the bin. |
 | `GET /api/worlds/:id/export` | | The world as a `.loomscribe.json` download |
+| `GET /api/worlds/:id/template` | | A file download: the world's setup without its story. `{ format: "loom-scribe-template", version: 1, name, templateId, style, settings }`, where `settings` leaves out openings and pins. |
+| `POST /api/worlds/from-template` | `{ template, name? }`, where `template` is such a file | A world view of a new world set up as the file says, holding only the clock and one empty session. Unknown settings and settings of the wrong kind are dropped. 400 when it is not a template file. |
 | `POST /api/worlds/import` | An exported bundle | A world view of the new world |
 | `POST /api/worlds/:id/reset` | `{}` | A world view. Every session is removed, the record returns to how it was set up, and one session is left. An automatic checkpoint is saved first. |
 | `GET /api/overview` | | Every world with its sessions: `[{ world, sessions: [{ session, messages, lastAt }] }]` |
