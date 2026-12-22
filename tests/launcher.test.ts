@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type DoctorInput, Lms, clearState, diagnose, health, isLocalUrl, openCommand, printChecks, readState, statePath, writeState } from "../src/launcher.ts";
+import { type DoctorInput, Lms, clearState, diagnose, keepModels, keptPath, takeKept, takeOver, health, isLocalUrl, openCommand, printChecks, readState, statePath, writeState } from "../src/launcher.ts";
 
 const root = join(import.meta.dir, "..");
 const GB = 1e9;
@@ -242,5 +242,35 @@ describe("the doctor in the single-file program", () => {
     expect(titles[0]).toContain("Single-file program");
     expect(titles.some((t) => /Bun |Dependencies|web UI has not/i.test(t))).toBe(false);
     expect(diagnose(base).map((c) => c.title).some((t) => /Dependencies are not installed/.test(t))).toBe(true);
+  });
+});
+
+describe("stop --keep-model, then start", () => {
+  test("what start brought up is kept for the next start, and read only once", () => {
+    const dir = mkdtempSync(join(tmpdir(), "loom-kept-"));
+    try {
+      keepModels(dir, { lmsServerStarted: true, modelsLoaded: ["mn-violet-lotus-12b"] });
+      expect(takeKept(dir)).toEqual({ lmsServerStarted: true, modelsLoaded: ["mn-violet-lotus-12b"] });
+      expect(existsSync(keptPath(dir))).toBe(false);
+      expect(takeKept(dir)).toBeUndefined();
+      // Nothing brought up, nothing to note.
+      keepModels(dir, { lmsServerStarted: false, modelsLoaded: [] });
+      expect(existsSync(keptPath(dir))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("the next start takes over what is still running, and only that", () => {
+    const kept = { lmsServerStarted: true, modelsLoaded: ["chat", "embed"] };
+    const nothing = { lmsServerStarted: false, modelsLoaded: [] };
+    // The restart found it all still up, so brought up nothing itself, and takes it all over.
+    expect(takeOver(nothing, kept, { serverRunning: true, loaded: ["chat", "embed", "theirs"] })).toEqual({ lmsServerStarted: true, modelsLoaded: ["chat", "embed"] });
+    // Someone unloaded one meanwhile and loaded their own: only ours that is still there.
+    expect(takeOver(nothing, kept, { serverRunning: true, loaded: ["chat", "theirs"] })).toEqual({ lmsServerStarted: true, modelsLoaded: ["chat"] });
+    // The server was stopped meanwhile and this start brought it back: its own doing either way.
+    expect(takeOver({ lmsServerStarted: true, modelsLoaded: ["chat"] }, kept, { serverRunning: true, loaded: ["chat"] })).toEqual({ lmsServerStarted: true, modelsLoaded: ["chat"] });
+    // With nothing kept, only what this start did.
+    expect(takeOver({ lmsServerStarted: false, modelsLoaded: ["chat"] }, undefined, { serverRunning: true, loaded: ["chat"] })).toEqual({ lmsServerStarted: false, modelsLoaded: ["chat"] });
   });
 });

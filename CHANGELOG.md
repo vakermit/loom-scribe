@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Fixed
+
+- `loom-scribe stop` after a restart with `stop --keep-model` now still unloads the model and stops LM Studio's server when it was `loom-scribe start` that brought them up. Before, the restart found them running, took them for someone else's, and left them up.
+
 ## 0.7.0 (2026-12-22)
 
 ### Added

@@ -40,6 +40,45 @@ export function clearState(dataDir: string): void {
   rmSync(statePath(dataDir), { force: true });
 }
 
+/** What `start` brought up for the models: LM Studio's server, and the models it loaded. */
+export type ModelsUp = Pick<RunState, "lmsServerStarted" | "modelsLoaded">;
+
+/**
+ * `stop --keep-model` leaves LM Studio as it is, for a quick restart. What `start` had brought up is noted here, so
+ * that the next `start` takes it over and a later `stop` still puts it away. Without this, a restart would find the
+ * model already loaded, think it was none of its doing, and leave it loaded for good.
+ */
+export const keptPath = (dataDir: string) => join(dataDir, "loom-scribe.kept.json");
+
+export function keepModels(dataDir: string, up: ModelsUp): void {
+  if (!up.lmsServerStarted && up.modelsLoaded.length === 0) return;
+  mkdirSync(dataDir, { recursive: true });
+  writeFileSync(keptPath(dataDir), JSON.stringify({ lmsServerStarted: up.lmsServerStarted, modelsLoaded: up.modelsLoaded }, null, 2));
+}
+
+/** What a stop with --keep-model left running, read once: the file is gone afterwards. */
+export function takeKept(dataDir: string): ModelsUp | undefined {
+  try {
+    const k = JSON.parse(readFileSync(keptPath(dataDir), "utf8")) as Partial<ModelsUp>;
+    rmSync(keptPath(dataDir), { force: true });
+    return { lmsServerStarted: Boolean(k.lmsServerStarted), modelsLoaded: Array.isArray(k.modelsLoaded) ? k.modelsLoaded.filter((m): m is string => typeof m === "string") : [] };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What this `start` is answerable for: what it brought up itself, and what a stop with --keep-model left running
+ * that is running still. A model since unloaded, or a server since stopped, by someone else is none of its business.
+ */
+export function takeOver(started: ModelsUp, kept: ModelsUp | undefined, now: { serverRunning: boolean; loaded: string[] }): ModelsUp {
+  if (!kept) return started;
+  return {
+    lmsServerStarted: started.lmsServerStarted || (kept.lmsServerStarted && now.serverRunning),
+    modelsLoaded: [...new Set([...started.modelsLoaded, ...kept.modelsLoaded.filter((m) => now.loaded.includes(m))])],
+  };
+}
+
 /** Asks whatever listens on the port whether it is Loom Scribe. Anything else, or nothing, is `undefined`. */
 export async function health(port: number, timeoutMs = 1500): Promise<Health | undefined> {
   try {

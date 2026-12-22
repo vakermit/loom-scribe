@@ -4,8 +4,12 @@ import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
+  type ModelsUp,
   type RunState,
   Lms,
+  keepModels,
+  takeKept,
+  takeOver,
   SUGGESTED_MODEL,
   clearState,
   diagnose,
@@ -169,7 +173,14 @@ async function start(): Promise<number> {
     process.exit(1);
   }
   mkdirSync(dataDir, { recursive: true });
-  const models = has("no-model") ? { lmsServerStarted: false, modelsLoaded: [] } : await bringUpModels();
+  let models: ModelsUp = has("no-model") ? { lmsServerStarted: false, modelsLoaded: [] } : await bringUpModels();
+  // What the last stop with --keep-model left running is this start's to put away again.
+  const kept = has("no-model") ? undefined : takeKept(dataDir);
+  const bin = kept ? findLms() : undefined;
+  if (kept && bin) {
+    const lms = new Lms(bin);
+    models = takeOver(models, kept, { serverRunning: await lms.serverRunning(), loaded: (await lms.loaded()).map((m) => m.key) });
+  }
   const pid = spawnServer({ cli: bundled ? undefined : join(import.meta.dir, "cli.ts"), port, dataDir });
   const up = await waitFor(() => health(port, 500), (h) => h !== undefined, 15000);
   if (!up) {
@@ -206,7 +217,8 @@ async function stop(): Promise<void> {
     console.log("Loom Scribe stopped.");
   } else console.log("Loom Scribe was not running any more.");
 
-  if (!has("keep-model") && (state.modelsLoaded.length > 0 || state.lmsServerStarted)) {
+  if (has("keep-model")) keepModels(dataDir, state);
+  else if (state.modelsLoaded.length > 0 || state.lmsServerStarted) {
     const bin = findLms();
     if (bin) {
       const lms = new Lms(bin);
