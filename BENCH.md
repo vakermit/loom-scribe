@@ -19,7 +19,12 @@ bun run bench --model <model-id> --verbose
 | Qwen3 30B-A3B (abliterated finetune) | 30B | 27/32 | **9/9** | 3 | 63 | 10/11 | 1 | **8/8** | 20.6 |
 | Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 5/9 | 2 | 31 | **11/11** | **0** | 5/8 | 4.9 |
 | Dolphin 2.9 Llama 3 | 8B | 11/32 | 7/9 | 2 | 100 | 8/11 | 1 | 2/8 | 4.6 |
+| Muse Glimmer 1.5 (32 of 50 readings cut off, see below) | 28B | 11/32 | 4/9 | 0 | 14 | 4 of 4 read | 0 | 0/8 | 290.9 |
 | Nous Hermes 2 Mistral DPO | 7B | 10/32 | 7/9 | 6 | 22 | **11/11** | 5 | 3/8 | 1.2 |
+
+**Muse Glimmer 1.5 was too slow to measure properly on this card.** It was run on 21 and 22 December 2026 with Loom Scribe 0.6.0, on 16 GB of VRAM. The model is 17.35 GB: about 13 GB was on the card and the rest, 4 GB or more, in main memory, where it wrote about 8.5 tokens a second. It thinks before every answer, and this cannot be switched off. The benchmark's own requests are dropped after at most about five minutes without an answer, and 32 of the 50 exchanges ended that way, with the model still thinking. A cut-off reading counts as a miss, so its row says more about speed than about reading. The 18 readings that did finish were all right: 11 of 11 changes, 4 of 4 conflicts, no false conflicts, and nothing moved in the four quiet turns among them. Those may have been the easier ones, so do not take that as its rate.
+
+The run was stopped after five hours. All five long replies in the table were cut off, and so were the six it reached of the ten in the untuned set below, so it has no row there. A reading took 291 seconds on average, cut-off ones included, and 305 for those that finished, against 4 for MN Violet Lotus. That is not usable in play: a reading follows every reply, and even the fastest here (166 seconds) is past the 120 seconds after which the app gives a reading up unless told otherwise.
 
 ## Models that reason before they answer
 

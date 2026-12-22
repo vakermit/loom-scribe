@@ -64,6 +64,8 @@ Either can write while MN Violet Lotus 12B reads (**Extraction model** in Settin
 
 Larger models (70B and up, 40 GB or more at Q4) have not been measured.
 
+**Muse Glimmer 1.5 28B** at Q4_K (17.35 GB) needs at least 24 GB to be worth trying. On a 16 GB card, partly in main memory, it took about five minutes a reading and most readings were cut off before it had finished thinking. It has not been measured on a larger card.
+
 ## Main memory and the processor
 
 A model that does not fit on the graphics card can run partly from main memory, on the processor. LM Studio's **GPU Offload** setting says how many layers go on the card; the rest run from main memory.
