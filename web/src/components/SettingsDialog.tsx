@@ -31,6 +31,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [extractModel, setExtractModel] = useState(settings.extractModel);
   const [embedModel, setEmbedModel] = useState(settings.embedModel);
   const [readLimit, setReadLimit] = useState(String(settings.readLimit));
+  const [lookup, setLookup] = useState(settings.lookup);
   const [proxyWorldId, setProxyWorldId] = useState(settings.proxyWorldId);
   const [models, setModels] = useState<ModelInfo[] | null>(null);
   const [modelError, setModelError] = useState("");
@@ -187,6 +188,29 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
             <p className="field-hint">
               Play from your phone or another computer over your network, signed in by a link or a QR code.{" "}
               <a href="/admin">Remote access…</a>
+            </p>
+          </section>
+
+          <section>
+            <h3>Adventure builder</h3>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={lookup}
+                disabled={busy}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  void act(async () => {
+                    onSettings(await api.saveSettings({ lookup: on }));
+                    setLookup(on);
+                  });
+                }}
+              />{" "}
+              Look things up on Wikipedia and Fandom wikis
+            </label>
+            <p className="field-hint">
+              The builder can find pages for the names in your sketch, such as a band or a school from a book, so the model gets the facts right. Only the names you choose to look up leave this computer, and
+              only to en.wikipedia.org and the Fandom wiki you name. Off, Loom Scribe never goes online.
             </p>
           </section>
 

@@ -20,6 +20,7 @@ const ORIGIN: Record<string, { label: string; title: string }> = {
   sketch: { label: "From your sketch", title: "You named this, or said it, in your sketch or your answers." },
   invented: { label: "Invented", title: "The model made this up to fill out the story." },
   world: { label: "Already in the world", title: "The world already has this." },
+  lookup: { label: "From a page you chose", title: "Named in a Wikipedia or Fandom page you ticked." },
 };
 /** Fields kept behind the veil for an author who wants to be surprised. */
 const VEILED = new Set(["secrets"]);
@@ -36,10 +37,12 @@ export function Builder() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(Boolean(params.get("draft")));
+  const [lookupOn, setLookupOn] = useState(false);
   const stop = useRef<AbortController | null>(null);
 
   useEffect(() => {
     void api.templates().then(setTemplates, (err) => setError(errorText(err)));
+    void api.settings().then((s) => setLookupOn(s.lookup), () => setLookupOn(false));
     const id = params.get("draft");
     if (id)
       void api
@@ -139,7 +142,7 @@ export function Builder() {
         ) : draft.stage === "sketch" ? (
           <Retry draft={draft} busy={!!busy} work={work} />
         ) : draft.stage === "questions" ? (
-          <Questions draft={draft} setDraft={setDraft} busy={!!busy} work={work} />
+          <Questions draft={draft} setDraft={setDraft} busy={!!busy} work={work} lookupOn={lookupOn} />
         ) : template ? (
           <Workbench draft={draft} setDraft={setDraft} template={template} worldNames={worldNames} busy={!!busy} work={work} setError={setError} />
         ) : null}
@@ -253,7 +256,7 @@ function Retry({ draft, busy, work }: { draft: AdventureDraft; busy: boolean; wo
 
 // ---------- questions ----------
 
-function Questions({ draft, setDraft, busy, work }: { draft: AdventureDraft; setDraft: (d: AdventureDraft) => void; busy: boolean; work: Work }) {
+function Questions({ draft, setDraft, busy, work, lookupOn }: { draft: AdventureDraft; setDraft: (d: AdventureDraft) => void; busy: boolean; work: Work; lookupOn: boolean }) {
   const [answers, setAnswers] = useState<Record<string, string>>(() => Object.fromEntries(draft.questions.map((q) => [q.id, q.answer])));
   const [facts, setFacts] = useState(draft.facts);
   const [newFact, setNewFact] = useState("");
@@ -291,6 +294,8 @@ function Questions({ draft, setDraft, busy, work }: { draft: AdventureDraft; set
         </form>
         {draft.named.length > 0 && <p className="field-hint">Names you used, each of which gets an entry: {draft.named.map((n) => n.name).join(", ")}.</p>}
       </section>
+
+      <LookUp draft={draft} setDraft={setDraft} busy={busy} work={work} on={lookupOn} />
 
       <section className="builder-block" aria-labelledby="questions-title">
         <h2 id="questions-title">A few questions</h2>
@@ -333,6 +338,93 @@ function Questions({ draft, setDraft, busy, work }: { draft: AdventureDraft; set
         </button>
       </div>
     </>
+  );
+}
+
+// ---------- looking things up ----------
+
+function LookUp({ draft, setDraft, busy, work, on }: { draft: AdventureDraft; setDraft: (d: AdventureDraft) => void; busy: boolean; work: Work; on: boolean }) {
+  const [terms, setTerms] = useState(() => draft.named.map((n) => n.name).join(", "));
+  const [fandom, setFandom] = useState(draft.fandom?.replace(/\.fandom\.com$/, "") ?? "");
+  const sources = draft.sources ?? [];
+  const ticked = sources.filter((s) => s.use).length;
+
+  if (!on)
+    return (
+      <section className="builder-block" aria-labelledby="lookup-title">
+        <h2 id="lookup-title">Look it up</h2>
+        <p className="field-hint">
+          Is your story set somewhere real or from a book or show, or does it star a band you like? Turn on looking things up in Settings, under Adventure builder, and the builder can read Wikipedia and Fandom
+          pages for the names in your sketch, so the model gets them right.
+        </p>
+      </section>
+    );
+
+  return (
+    <section className="builder-block" aria-labelledby="lookup-title">
+      <h2 id="lookup-title">Look it up</h2>
+      <p className="field-hint">Find Wikipedia pages, and pages on a Fandom wiki if you name one, then tick the ones that are right. Only ticked pages are shown to the model, a few sentences of each.</p>
+      <form
+        className="builder-lookup"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const list = terms.split(",").map((t) => t.trim()).filter(Boolean);
+          void work("Looking it up…", (signal) => api.lookUp(draft.id, { terms: list, fandom }, signal));
+        }}
+      >
+        <label className="field">
+          <span className="field-label">Names to look up</span>
+          <input type="text" value={terms} onChange={(e) => setTerms(e.target.value)} placeholder="Stray Kids, Hogwarts" />
+          <span className="field-hint">Separated by commas. Up to six at a time.</span>
+        </label>
+        <label className="field">
+          <span className="field-label">Fandom wiki (if any)</span>
+          <input type="text" value={fandom} onChange={(e) => setFandom(e.target.value)} placeholder="harrypotter" />
+          <span className="field-hint">Its name, as in harrypotter.fandom.com, or a link to one of its pages.</span>
+        </label>
+        <div className="create-actions">
+          <button type="submit" className="btn" disabled={busy || !terms.trim()}>
+            Find pages
+          </button>
+          {sources.length > ticked && (
+            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void api.clearSources(draft.id).then(setDraft)}>
+              Clear the unticked ones
+            </button>
+          )}
+        </div>
+      </form>
+      {(draft.lookupNotes ?? []).map((n) => (
+        <p key={n} className="field-hint">
+          {n}
+        </p>
+      ))}
+      {sources.length > 0 && (
+        <ul className="builder-sources">
+          {sources.map((s) => (
+            <li key={s.id} className={s.use ? "builder-source-on" : undefined}>
+              <label className="builder-source-head">
+                <input type="checkbox" checked={s.use} disabled={busy} onChange={(e) => void api.saveDraft(draft.id, { sources: { [s.id]: e.target.checked } }).then(setDraft)} />
+                <span className="builder-source-title">{s.title}</span>
+                <span className="field-hint">
+                  {s.site}
+                  {s.description ? `: ${s.description}` : ""}
+                </span>
+                {s.real && (
+                  <span className="builder-origin" title="Wikipedia has them as real people. Only Wikipedia's opening is used, and the model is told to keep to their public selves.">
+                    Real people
+                  </span>
+                )}
+              </label>
+              <p className="builder-source-text">{s.text}</p>
+              <a href={s.url} target="_blank" rel="noopener noreferrer" className="field-hint">
+                Open the page
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {ticked > 6 && <p className="field-hint">Only the first six ticked pages are shown to the model, to leave it room for the story.</p>}
+    </section>
   );
 }
 
@@ -419,6 +511,24 @@ function Workbench({ draft, setDraft, template, worldNames, busy, work, setError
 
       <section className="builder-block" aria-labelledby="plan-title">
         <h2 id="plan-title">The plan</h2>
+        {(draft.sources ?? []).some((s) => s.use) && (
+          <p className="field-hint">
+            Written with these pages:{" "}
+            {(draft.sources ?? [])
+              .filter((s) => s.use)
+              .slice(0, 6)
+              .map((s, i) => (
+                <span key={s.id}>
+                  {i > 0 && ", "}
+                  <a href={s.url} target="_blank" rel="noopener noreferrer">
+                    {s.title}
+                  </a>{" "}
+                  ({s.site})
+                </span>
+              ))}
+            . They are credited in the session's notes when it goes into the world.
+          </p>
+        )}
         <div className="builder-plan">
           <label className="field">
             <span className="field-label">{draft.worldId ? "Adventure title" : "World name"}</span>

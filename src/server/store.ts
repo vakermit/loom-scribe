@@ -399,6 +399,8 @@ export interface ProviderConfig {
   proxyWorldId: string;
   /** Seconds the reader may spend on one reply before the reading is given up. 0 means no limit. */
   readLimit: number;
+  /** Whether the adventure builder may look things up online. */
+  lookup: boolean;
 }
 
 const DEFAULT_PROVIDER: ProviderConfig = {
@@ -410,6 +412,7 @@ const DEFAULT_PROVIDER: ProviderConfig = {
   embedModel: "",
   proxyWorldId: "",
   readLimit: 120,
+  lookup: false,
 };
 
 export function getProviderConfig(db: DB): ProviderConfig {

@@ -24,6 +24,20 @@ The model reads the sketch and shows you two things.
 
 Every name you used gets an entry later, whether or not the model's plan keeps it.
 
+## Looking it up
+
+A 12B model half-knows Hogwarts and makes up the rest. If your story is set somewhere real or from a book or a show, or stars a band you like, the builder can read about it first. Turn on **Look things up on Wikipedia and Fandom wikis** in Settings, under Adventure builder; it is off until you do.
+
+On the questions page, **Look it up** takes the names to look up (your sketch's names to start with; up to six at a time) and, if you like, a Fandom wiki: its name, such as `harrypotter`, or a link to one of its pages. **Find pages** shows the pages it found, a few sentences of each, with a link to the page itself. A page whose title is the name you gave starts ticked. Tick the ones that are right and untick the rest: only ticked pages are shown to the model, the first six, a few sentences each, so a model with 8K of context still has room for the story.
+
+With pages ticked, the plan takes people, places and things from them, spelled as they are there. A group such as a band or a family becomes its members, each an entry of their own. Entries named in a ticked page are labelled **From a page you chose**, beside **From your sketch** and **Invented**. The plan lists the pages it was written with, and when the draft goes into a world, the new session's notes credit them with their links, as their licence (CC BY-SA) asks.
+
+**Real people.** When Wikipedia has a name as a living person, or as a band or another group of them, the page is marked **Real people**, only its first paragraph is taken, and the Fandom wiki is not asked about that name at all: Wikipedia's opening is public, plain facts, where a fan wiki keeps birthdays, heights and gossip. The model is told to write them as fictional versions of their public selves, as fan fiction does, and to leave their private lives out.
+
+**What leaves your computer.** Only the names you look up, sent to en.wikipedia.org and to the Fandom wiki you named; never your sketch, your stories or anything else. No other site is ever asked, whatever you type. With the setting off, Loom Scribe never goes online.
+
+Tried on "the Stray Kids going to Hogwarts" with MN Violet Lotus 12B: with the band's Wikipedia page and the Harry Potter wiki's Hogwarts Castle page ticked, two plans made the members characters by their stage names (all eight in one, seven in the other), each labelled as from the page, and set the story in Hogwarts Castle and the Forbidden Forest. Before the builder was told that a group is its members, the same plan came back with no characters but one called "Stray Kids". Two runs on one model, not a measurement.
+
 ## The workbench
 
 **Plan the story** writes the plan: a name, a premise, the truth (what really happened, which the player is there to find out), who you play, and every entry with one line on its part in the story.

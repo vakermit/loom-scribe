@@ -47,6 +47,7 @@ export interface SettingsPatch {
   embedModel?: string;
   readLimit?: number;
   proxyWorldId?: string;
+  lookup?: boolean;
 }
 
 export interface WorldView {
@@ -183,6 +184,9 @@ export interface DraftPatch {
   facts?: AdventureDraft["facts"];
   /** Answers by question id. An empty answer leaves the question to the model. */
   answers?: Record<string, string>;
+  /** Pages looked up, ticked (true) or not, by id. */
+  sources?: Record<string, boolean>;
+  fandom?: string;
 }
 
 export const api = {
@@ -197,6 +201,8 @@ export const api = {
   editPiece: (id: string, key: string, patch: { name?: string; role?: string; include?: boolean; data?: Record<string, unknown> }) => request<AdventureDraft>("PUT", `/api/builder/${id}/pieces/${key}`, patch),
   removePiece: (id: string, key: string) => request<AdventureDraft>("DELETE", `/api/builder/${id}/pieces/${key}`),
   fillPiece: (id: string, key: string, instruction: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/pieces/${key}/fill`, { instruction }, signal),
+  lookUp: (id: string, input: { terms: string[]; fandom: string }, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/lookup`, input, signal),
+  clearSources: (id: string) => request<AdventureDraft>("DELETE", `/api/builder/${id}/sources`),
   writeOpening: (id: string, instruction: string, signal?: AbortSignal) => request<AdventureDraft>("POST", `/api/builder/${id}/opening`, { instruction }, signal),
   weave: (id: string) => request<WorldView & { sessionId: string; notes: string[] }>("POST", `/api/builder/${id}/weave`, {}),
   remote: () => request<RemoteView>("GET", "/api/remote"),

@@ -205,8 +205,10 @@ A draft is kept in its own table and touches no world until it is woven in. Each
 | `GET /api/builder` | | The drafts, newest first: `{ id, worldId, worldName, name, stage, sketch, updatedAt }` |
 | `POST /api/builder` | `{ sketch, worldId?, templateId? }` | A new draft, read: `facts`, `named`, `questions`, at stage `questions`. The draft is kept even if the reading fails. |
 | `GET /api/builder/:id` | | The draft |
-| `PUT /api/builder/:id` | Any of `sketch`, `name`, `premise`, `truth`, `player`, `timeOfDay`, `opening`, `veil`, `templateId` (a new world, before planning), `facts` (`[{ text, quote }]`), `answers` (by question id) | The draft |
+| `PUT /api/builder/:id` | Any of `sketch`, `name`, `premise`, `truth`, `player`, `timeOfDay`, `opening`, `veil`, `templateId` (a new world, before planning), `facts` (`[{ text, quote }]`), `answers` (by question id), `sources` (ticked or not, by page id: `{ [id]: boolean }`), `fandom` (a Fandom wiki's name, host or a link to it; empty for none) | The draft |
 | `DELETE /api/builder/:id` | | The drafts left |
+| `POST /api/builder/:id/lookup` | `{ terms: string[], fandom? }` | The draft with the pages found added to `sources` (`[{ id, term, site, title, url, description, text, real, use }]`), the ones there before keeping their ticks, and `lookupNotes`. Refused unless `lookup` is on in the settings |
+| `DELETE /api/builder/:id/sources` | | The draft with only its ticked pages |
 | `POST /api/builder/:id/read` | | Reads the sketch again: new facts and questions |
 | `POST /api/builder/:id/outline` | `{ instruction? }` | The plan, at stage `workbench`. Entries the author edited are kept. |
 | `POST /api/builder/:id/pieces` | `{ type, name, role }` | The draft with the entry added, unwritten |
@@ -224,7 +226,7 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | --- | --- | --- |
 | `GET /api/health` | | `{ ok, version }` |
 | `GET /api/settings` | | The connection settings, with `hasApiKey` in place of the key |
-| `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `embedModel`, `proxyWorldId`, `readLimit` (seconds, a number) | The settings |
+| `PUT /api/settings` | Any of `provider`, `baseUrl`, `apiKey`, `chatModel`, `extractModel`, `embedModel`, `proxyWorldId`, `readLimit` (seconds, a number), `lookup` (whether the adventure builder may look things up online) | The settings |
 | `GET /api/models` | | `{ models }` from the model server |
 | `GET /api/backups` | | `{ backups, folder, keep }`: the copies of the whole database in the data folder, newest first, each with `name`, `bytes`, `at` and `kind` (`auto`, `manual` or `before-restore`) |
 | `POST /api/backups` | | Makes a copy now and returns the same list. There is no route to restore one: that is `loom-scribe restore`, with the app stopped. |

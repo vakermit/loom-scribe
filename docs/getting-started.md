@@ -123,7 +123,7 @@ Everything is in one SQLite file, `data/loom-scribe.db` inside the project folde
 
 ## Privacy
 
-The server listens on `127.0.0.1` only and refuses requests addressed to any other host name or sent from another site's pages. It makes no network requests of its own except to the model server you configured. There is no telemetry.
+The server listens on `127.0.0.1` only and refuses requests addressed to any other host name or sent from another site's pages. It makes no network requests of its own except to the model server you configured, and, only if you turn on looking things up for the adventure builder, to Wikipedia and the Fandom wiki you name. There is no telemetry.
 
 ## When something is off
 

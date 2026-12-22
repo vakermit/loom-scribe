@@ -244,6 +244,28 @@ export async function readSketch(deps: BuildDeps, draft: AdventureDraft): Promis
 
 // ---------- 2. the outline ----------
 
+/** Pages the author ticked, at most this many, so they leave the model room for the story. */
+export const MAX_SOURCES_USED = 6;
+
+/** The reference pages the author ticked, as the model is shown them. */
+export function usedSources(draft: AdventureDraft) {
+  return (draft.sources ?? []).filter((s) => s.use).slice(0, MAX_SOURCES_USED);
+}
+
+function references(draft: AdventureDraft): string {
+  const used = usedSources(draft);
+  if (!used.length) return "";
+  return [
+    "Reference pages the author chose. Keep to what they say, spell their names as they do, and take people, places and things from them where the story needs them. Where the author names a group, such as a band, a family or a team, and a page lists its members, each member who matters is a character of their own, by the name the page uses; the group itself is not a character.",
+    ...used.map((s) => `- ${s.title} (${s.site}): ${s.text.replace(/\s*\n\s*/g, " ")}`),
+    used.some((s) => s.real)
+      ? "Some of these are real people. Write them as fictional versions of their public selves, as fan fiction does, and leave their private lives out."
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 /** What the author has settled, put the way the model is told it in every later step. */
 function brief(draft: AdventureDraft): string {
   const answered = draft.questions.map((q) => `- ${q.text} ${q.answer.trim() ? q.answer.trim() : "(the author left this to you)"}`);
@@ -251,6 +273,7 @@ function brief(draft: AdventureDraft): string {
     `The author's sketch:\n${draft.sketch}`,
     draft.facts.length ? `Facts the author gave, which must all hold:\n${draft.facts.map((f) => `- ${f.text}`).join("\n")}` : "",
     answered.length ? `Questions the author was asked, with their answers:\n${answered.join("\n")}` : "",
+    references(draft),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -259,7 +282,13 @@ function brief(draft: AdventureDraft): string {
 export function originOf(draft: AdventureDraft, name: string, deps: Pick<BuildDeps, "entities">, type = "character"): DraftOrigin {
   if ((deps.entities ?? []).some((e) => e.type === type && norm(e.name) === norm(name))) return "world";
   const said = [draft.sketch, ...draft.facts.map((f) => f.text), ...draft.questions.map((q) => q.answer)].join("\n");
-  return mentions(said, name, type === "character") ? "sketch" : "invented";
+  if (mentions(said, name, type === "character")) return "sketch";
+  // A name from a page the author ticked is the page's, not the model's. Only the whole name counts here: a first
+  // name alone turns up in too many pages.
+  const read = usedSources(draft).map((s) => `${s.title}\n${s.text}`).join("\n");
+  // A name the model gave a nickname in brackets, "Bang Chan (CB97)", is still the page's name.
+  const bare = name.replace(/\s*\([^)]*\)/g, "").trim();
+  return read && (mentions(read, name, false) || (bare !== name && mentions(read, bare, false))) ? "lookup" : "invented";
 }
 
 const piece = (type: string, name: string, role: string, origin: DraftOrigin, data: Record<string, FieldValue> = {}): DraftPiece => ({
@@ -345,6 +374,9 @@ export async function planOutline(deps: BuildDeps, draft: AdventureDraft, instru
     if (!type || !deps.template.types[type]) continue;
     const there = [...pieces.filter((p) => p.type === type).map((p) => p.name), ...(deps.entities ?? []).filter((e) => e.type === type).map((e) => e.name)];
     if (matchName(n.name, there)) continue;
+    // A band or a family named in the sketch, whose members the plan made from a page the author chose, is those members.
+    const page = usedSources(draft).find((s) => norm(s.title) === norm(n.name));
+    if (page && pieces.some((p) => p.type === "character" && p.origin === "lookup" && mentions(page.text, p.name, false))) continue;
     pieces.push(piece(type, n.name, "Named in your sketch.", "sketch"));
     notes.push(`The plan left out ${n.name}, whom your sketch names, so an entry was added for them.`);
   }

@@ -22,8 +22,9 @@ import type { Provider } from "./providers/types.ts";
 import { proxyChat, proxyComplete } from "./proxy.ts";
 import { searchWorld } from "./search.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
-import { addPiece, deleteDraft, editPiece, fillPiece, getDraft, listDrafts, newDraft, planOutline, readSketch, saveDraft, weaveSpecs, writeOpening, type BuildDeps } from "./builder.ts";
+import { addPiece, deleteDraft, editPiece, fillPiece, getDraft, listDrafts, newDraft, planOutline, readSketch, saveDraft, usedSources, weaveSpecs, writeOpening, type BuildDeps } from "./builder.ts";
 import { seedChanges } from "./seed.ts";
+import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { setCustomTypes,
   type ProviderConfig,
   addMessage,
@@ -74,6 +75,8 @@ export interface AppOptions {
   remote?: RemoteListener;
   /** The port this machine's own listener is on. The remote one defaults to the next. */
   localPort?: number;
+  /** How the builder's lookups reach Wikipedia and Fandom. Tests give a pretend one. */
+  fetch?: Fetch;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -213,6 +216,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     extractModel: config.extractModel,
     embedModel: config.embedModel,
     readLimit: config.readLimit,
+    lookup: config.lookup,
     proxyWorldId: config.proxyWorldId,
     providers: listProviders(),
   });
@@ -311,6 +315,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
           if (typeof b[k] === "string") patch[k] = b[k].trim();
         }
         if (typeof b.readLimit === "number" && Number.isFinite(b.readLimit)) patch.readLimit = Math.min(3600, Math.max(0, Math.round(b.readLimit)));
+        if (typeof b.lookup === "boolean") patch.lookup = b.lookup;
         if (patch.provider) createProvider(patch.provider, { baseUrl: "", apiKey: "" });
         return settings(setProviderConfig(db, patch));
       },
@@ -361,6 +366,9 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         if (typeof b.player === "string" && b.player.trim()) next.player = b.player.trim().slice(0, 80);
         if (typeof b.timeOfDay === "string" && TIMES_OF_DAY.includes(b.timeOfDay)) next.timeOfDay = b.timeOfDay;
         if (typeof b.veil === "boolean") next.veil = b.veil;
+        // Ticking and unticking the pages looked up.
+        if (b.sources && typeof b.sources === "object") next.sources = (draft.sources ?? []).map((s) => (typeof b.sources[s.id] === "boolean" ? { ...s, use: b.sources[s.id] } : s));
+        if (typeof b.fandom === "string") next.fandom = b.fandom.trim() ? (fandomHost(b.fandom) ?? draft.fandom) : "";
         if (!draft.worldId && typeof b.templateId === "string" && TEMPLATES[b.templateId] && draft.stage !== "workbench") next.templateId = b.templateId;
         if (Array.isArray(b.facts)) next.facts = b.facts.map((f: any) => ({ text: String(f?.text ?? "").trim().slice(0, 300), quote: String(f?.quote ?? "").slice(0, 300) })).filter((f: { text: string }) => f.text).slice(0, 30);
         if (b.answers && typeof b.answers === "object") next.questions = draft.questions.map((q) => (typeof b.answers[q.id] === "string" ? { ...q, answer: b.answers[q.id].trim().slice(0, 600) } : q));
@@ -368,6 +376,24 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       },
     ],
     ["DELETE", /^\/api\/builder\/([\w-]+)$/, ({ p }) => (deleteDraft(db, p[0]!), listDrafts(db))],
+    [
+      "POST",
+      /^\/api\/builder\/([\w-]+)\/lookup$/,
+      async ({ req, p, body }) => {
+        if (!getProviderConfig(db).lookup) throw new HttpError(400, "Looking things up online is off. Turn it on in Settings, under Adventure builder.");
+        const b = await body();
+        const d = getDraft(db, p[0]!);
+        const terms = Array.isArray(b.terms) ? b.terms.filter((t: unknown): t is string => typeof t === "string") : [];
+        const fandom = typeof b.fandom === "string" ? b.fandom : (d.fandom ?? "");
+        const found = await lookUp({ terms, fandom, fetch: options.fetch, signal: req.signal });
+        // Pages already there keep their ticks; new ones join them.
+        const latest = getDraft(db, d.id);
+        const had = latest.sources ?? [];
+        const fresh = found.sources.filter((s) => !had.some((h) => h.url === s.url));
+        return saveDraft(db, { ...latest, fandom: fandom.trim() ? (fandomHost(fandom) ?? "") : "", sources: [...had, ...fresh], lookupNotes: found.notes });
+      },
+    ],
+    ["DELETE", /^\/api\/builder\/([\w-]+)\/sources$/, ({ p }) => { const d = getDraft(db, p[0]!); return saveDraft(db, { ...d, sources: (d.sources ?? []).filter((s) => s.use), lookupNotes: [] }); }],
     ["POST", /^\/api\/builder\/([\w-]+)\/read$/, async ({ req, p }) => { const d = getDraft(db, p[0]!); return saveDraft(db, await readSketch(builder(d, req.signal), d)); }],
     [
       "POST",
@@ -431,6 +457,9 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
           if (draft.opening.trim()) world = setOpenings(db, world.id, [...world.settings.openings, { from: draft.name || "Adventure builder", text: draft.opening.trim() }]);
           const session = createSession(db, world.id, draft.worldId ? draft.name : undefined);
           if (draft.opening.trim()) addMessage(db, session.id, "assistant", draft.opening.trim());
+          // The pages it was built from are credited where the author will find them, as their licence asks.
+          const used = usedSources(draft);
+          if (used.length) setNotes(db, session.id, `Built with help from these pages (CC BY-SA):\n${used.map((s) => `- ${s.title}, ${s.site}: ${s.url}`).join("\n")}`);
           deleteDraft(db, draft.id);
           return { ...worldView(world.id), sessionId: session.id, notes };
         })();

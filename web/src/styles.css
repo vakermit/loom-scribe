@@ -2429,6 +2429,12 @@ pre {
   background: var(--accent-soft);
 }
 
+.builder-origin-lookup {
+  border-color: var(--accent);
+  color: var(--text);
+  background: var(--bg-inset);
+}
+
 .builder-origin-invented {
   border-color: var(--warn-line);
   color: var(--warn-strong);
@@ -2505,4 +2511,69 @@ pre {
   margin: 0;
   max-width: 72ch;
   text-align: left;
+}
+
+/* Pages looked up for the builder, each ticked or not */
+.builder-lookup {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0 12px;
+  align-items: start;
+}
+
+.builder-lookup .create-actions {
+  grid-column: 1 / -1;
+}
+
+.builder-sources {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.builder-sources li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.builder-sources li.builder-source-on {
+  border-color: var(--accent);
+}
+
+.builder-source-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  cursor: pointer;
+}
+
+.builder-source-title {
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.builder-source-text {
+  margin: 6px 0 4px;
+  font-size: calc(13px * var(--text-scale));
+  color: var(--text-dim);
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.builder-source-on .builder-source-text {
+  -webkit-line-clamp: unset;
+}
+
+@media (max-width: 640px) {
+  .builder-lookup {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

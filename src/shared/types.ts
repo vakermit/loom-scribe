@@ -355,6 +355,8 @@ export interface AppSettings {
   embedModel: string;
   /** Seconds the reader may spend on one reply before the reading is given up. 0 means no limit. */
   readLimit: number;
+  /** Whether the adventure builder may look things up on Wikipedia and Fandom wikis. Off unless turned on. */
+  lookup: boolean;
 }
 
 /** A copy of the whole database in the data folder's `backups` folder. */
@@ -444,7 +446,26 @@ export interface SearchResult {
 }
 
 /** Where a piece of an adventure draft came from, so the author can tell what they asked for from what was made up. */
-export type DraftOrigin = "sketch" | "invented" | "world";
+/** "lookup": the name came from a reference page the author ticked, not from them and not from the model. */
+export type DraftOrigin = "sketch" | "invented" | "world" | "lookup";
+
+/** A page looked up for a draft, on Wikipedia or a Fandom wiki. Only those the author ticks are shown to the model. */
+export interface DraftSource {
+  id: string;
+  /** The name it was found for. */
+  term: string;
+  /** "Wikipedia", or the Fandom wiki's name. */
+  site: string;
+  title: string;
+  url: string;
+  /** Wikipedia's few words on what the page is about. Empty for a Fandom page. */
+  description: string;
+  /** The page's opening, a few sentences, as the model is shown it. */
+  text: string;
+  /** A living person or a group of them, by Wikipedia. Only Wikipedia's opening is taken for them. */
+  real: boolean;
+  use: boolean;
+}
 
 /** One entry of a draft, before it is in any world. Links to other entries are by name until the draft is woven in. */
 export interface DraftPiece {
@@ -504,6 +525,12 @@ export interface AdventureDraft {
   opening: string;
   /** Hide secrets and the truth behind a click, for an author who wants to be surprised in play. */
   veil: boolean;
+  /** Pages looked up for it. Absent in a draft from before lookups. */
+  sources?: DraftSource[];
+  /** The Fandom wiki to look things up on as well as Wikipedia, as a host name. */
+  fandom?: string;
+  /** What the last lookup has to say, such as a name it did not ask the Fandom wiki about. */
+  lookupNotes?: string[];
   notes: string[];
   createdAt: string;
   updatedAt: string;

@@ -6,6 +6,10 @@ Settings has a line for how the page looks, and then two halves. **Model server*
 
 **Remote access…** opens the page that lets your phone or another computer play here, signed in by a link or a QR code. See [Remote access](remote.md).
 
+## Adventure builder
+
+**Look things up on Wikipedia and Fandom wikis** lets the [adventure builder](builder.md#looking-it-up) find pages for the names in your sketch and show the ones you tick to the model. Off by default. With it on, only the names you choose to look up leave this computer, and only to en.wikipedia.org and the Fandom wiki you name. Kept in the database, so it holds for every device that plays.
+
 ## Appearance
 
 **Light or dark** switches the page between its dark look, a light one for daylight, and **Follow this device**, which takes whichever your system is set to and changes with it. Dark is the default. The choice applies at once, is kept in this browser only, and is not part of any world or export.

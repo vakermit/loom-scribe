@@ -6,6 +6,7 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ### Added
 
+- **Looking things up** for the adventure builder: Wikipedia, and a Fandom wiki you name. It finds pages for the names in your sketch; you tick the right ones, and the model plans and writes from them. Entries named in a ticked page are labelled as such, real people get only Wikipedia's first paragraph and no fan wiki, and the pages are credited in the new session's notes. Off until turned on in Settings.
 - **Text size** in Settings, under Appearance: Automatic, or 80% to 130% of full size. It is kept for each device on its own, so a phone and a computer can differ.
 
 ### Changed

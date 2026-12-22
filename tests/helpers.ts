@@ -1,5 +1,6 @@
 import type { ModelInfo, TurnEvent } from "../src/shared/types.ts";
 import { createApp } from "../src/server/app.ts";
+import type { Fetch } from "../src/server/lookup.ts";
 import { openDb } from "../src/server/db.ts";
 import type { ChatRequest, Provider } from "../src/server/providers/types.ts";
 
@@ -113,10 +114,11 @@ export class ScriptedProvider implements Provider {
   }
 }
 
-export function testApp() {
+/** `fetch` stands in for the internet, for the builder's lookups. */
+export function testApp(options: { fetch?: Fetch } = {}) {
   const db = openDb(":memory:");
   const provider = new ScriptedProvider();
-  const app = createApp({ db, provider });
+  const app = createApp({ db, provider, fetch: options.fetch });
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app(
       new Request(`http://localhost:4747${path}`, {
