@@ -10,6 +10,8 @@ Settings has a line for how the page looks, and then two halves. **Model server*
 
 **Light or dark** switches the page between its dark look, a light one for daylight, and **Follow this device**, which takes whichever your system is set to and changes with it. Dark is the default. The choice applies at once, is kept in this browser only, and is not part of any world or export.
 
+**Text size** makes all the text bigger or smaller, from 80% to 130% of full size. **Automatic**, the default, is full size on a computer and 90% on a phone-sized screen. Like light or dark, it is kept in this browser only, so your phone and your computer can each have their own. On an iPhone the box you type in stays at least 16px, because a smaller box makes the iPhone zoom the page when you tap it.
+
 On a phone or a narrow window the page is one column: the story, with **Record** in the top bar to switch to the record and **Story** to come back.
 
 ## Model server

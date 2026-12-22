@@ -1,4 +1,6 @@
 :root {
+  /* Every text size is multiplied by this. A phone starts a little smaller; Settings can set it on any device. */
+  --text-scale: 1;
   /* A QR code is read dark on light in either theme. */
   --code-ground: #fff;
   --bg: #0a0e18;
@@ -78,7 +80,7 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 var(--ui);
+  font: calc(14px * var(--text-scale))/1.5 var(--ui);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -91,19 +93,19 @@ p {
 }
 
 h1 {
-  font: 600 28px/1.2 var(--prose);
+  font: 600 calc(28px * var(--text-scale))/1.2 var(--prose);
   color: var(--text-strong);
   letter-spacing: 0.01em;
 }
 
 h2 {
-  font-size: 17px;
+  font-size: calc(17px * var(--text-scale));
   font-weight: 600;
   color: var(--text-strong);
 }
 
 h3 {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -111,7 +113,7 @@ h3 {
 }
 
 h4 {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   font-weight: 600;
   color: var(--text);
   margin-top: 12px;
@@ -174,7 +176,7 @@ pre {
   background: var(--bg-inset);
   border: 1px solid var(--line);
   border-radius: 6px;
-  font: 12px/1.5 var(--mono);
+  font: calc(12px * var(--text-scale))/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 340px;
@@ -251,7 +253,7 @@ pre {
   padding: 2px 0;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -272,7 +274,7 @@ pre {
   border-radius: 6px;
   background: transparent;
   color: var(--text-dim);
-  font-size: 18px;
+  font-size: calc(18px * var(--text-scale));
   line-height: 1;
   cursor: pointer;
 }
@@ -297,7 +299,7 @@ pre {
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 500;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -336,7 +338,7 @@ pre {
   align-items: center;
   gap: 8px;
   margin-right: 6px;
-  font: 600 16px/1 var(--prose);
+  font: 600 calc(16px * var(--text-scale))/1 var(--prose);
   color: var(--text-strong);
   white-space: nowrap;
 }
@@ -353,7 +355,7 @@ pre {
 }
 
 .pick-label {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-faint);
 }
 
@@ -378,7 +380,7 @@ pre {
   background: transparent;
   color: var(--text-dim);
   font: inherit;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -422,7 +424,7 @@ pre {
 .notice-inline {
   padding: 8px 10px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 .banner-inline {
@@ -468,7 +470,7 @@ pre {
   margin-top: 18vh;
   text-align: center;
   color: var(--text-dim);
-  font: italic 17px/1.6 var(--prose);
+  font: italic calc(17px * var(--text-scale))/1.6 var(--prose);
 }
 
 .story-so-far {
@@ -481,7 +483,7 @@ pre {
 
 .story-so-far > summary {
   color: var(--accent);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -511,7 +513,7 @@ pre {
 }
 
 .msg-who {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -523,7 +525,7 @@ pre {
 }
 
 .msg-body {
-  font: 17px/1.75 var(--prose);
+  font: calc(17px * var(--text-scale))/1.75 var(--prose);
   color: var(--text-strong);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -540,7 +542,7 @@ pre {
 
 .msg-note {
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--warn);
 }
 
@@ -550,14 +552,14 @@ pre {
 
 .bin h3 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale));
   color: var(--text-strong);
 }
 
 .backup-list {
   margin: 6px 0 10px;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -567,14 +569,14 @@ pre {
 
 .msg-unread {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--warn);
 }
 
 .msg-status {
   min-height: 18px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-faint);
 }
 
@@ -590,7 +592,7 @@ pre {
 
 .msg-actions .link-btn {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 
 .caret {
@@ -636,7 +638,7 @@ pre {
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: var(--bg-raised);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text);
 }
 
@@ -664,7 +666,7 @@ pre {
 
 .chip-tag {
   flex: none;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -680,7 +682,7 @@ pre {
   background: var(--bg-hover);
   color: var(--text-dim);
   font: inherit;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -715,7 +717,14 @@ pre {
   max-height: 240px;
   padding: 10px 12px;
   border-radius: var(--radius);
-  font: 16px/1.5 var(--prose);
+  font: calc(16px * var(--text-scale))/1.5 var(--prose);
+}
+
+/* An iPhone zooms the page into a box whose text is under 16px when it is tapped, so the box keeps 16px there. */
+@supports (-webkit-touch-callout: none) {
+  .composer textarea {
+    font-size: max(16px, calc(16px * var(--text-scale)));
+  }
 }
 
 .composer .btn {
@@ -725,7 +734,7 @@ pre {
 
 .composer-hint {
   margin-top: 5px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--text-faint);
 }
 
@@ -736,7 +745,7 @@ pre {
 
 .composer-note {
   margin-bottom: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--warn);
 }
 
@@ -788,7 +797,7 @@ pre {
   border-radius: 999px;
   background: var(--warn);
   color: var(--on-accent);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 700;
   line-height: 18px;
   text-align: center;
@@ -841,7 +850,7 @@ pre {
 .notes {
   margin: 6px 0 0;
   padding-left: 18px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--text);
 }
 
@@ -915,7 +924,7 @@ pre {
 }
 
 .entity-brief {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -930,7 +939,7 @@ pre {
 }
 
 .kind {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-faint);
 }
 
@@ -942,13 +951,13 @@ pre {
 }
 
 .field-label {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 600;
   color: var(--text);
 }
 
 .field-hint {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-faint);
   line-height: 1.4;
 }
@@ -1018,7 +1027,7 @@ pre {
 
 .card-meta {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -1030,14 +1039,14 @@ pre {
 
 .card-actions .chip-btn {
   padding: 4px 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 
 .quote {
   margin: 6px 0 0;
   padding-left: 10px;
   border-left: 2px solid var(--line-strong);
-  font: italic 14px/1.5 var(--prose);
+  font: italic calc(14px * var(--text-scale))/1.5 var(--prose);
   color: var(--text);
 }
 
@@ -1068,7 +1077,7 @@ pre {
 }
 
 .log-meta {
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--text-faint);
 }
 
@@ -1095,7 +1104,7 @@ pre {
 .table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 
 .table th,
@@ -1126,7 +1135,7 @@ pre {
   grid-template-columns: max-content 1fr;
   gap: 3px 14px;
   margin: 10px 0 4px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 
 .facts dt {
@@ -1145,7 +1154,7 @@ pre {
 .fold > summary {
   padding: 4px 0;
   color: var(--accent);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -1227,7 +1236,7 @@ pre {
 .lede {
   margin: 8px 0 22px;
   color: var(--text-dim);
-  font: 16px/1.6 var(--prose);
+  font: calc(16px * var(--text-scale))/1.6 var(--prose);
 }
 
 .template-grid {
@@ -1270,7 +1279,7 @@ pre {
 }
 
 .template-desc {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
   line-height: 1.45;
 }
@@ -1310,7 +1319,7 @@ pre {
   flex-wrap: wrap;
   gap: 8px;
   color: var(--text-faint);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 .crumbs a {
@@ -1331,7 +1340,7 @@ pre {
 }
 
 .manage-head h2 {
-  font: 600 22px/1.25 var(--prose);
+  font: 600 calc(22px * var(--text-scale))/1.25 var(--prose);
 }
 
 .manage-actions {
@@ -1369,7 +1378,7 @@ pre {
 
 .manage-table thead th {
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-weight: 500;
   letter-spacing: 0.03em;
   background: var(--bg-inset);
@@ -1406,7 +1415,7 @@ pre {
 
 .name-btn {
   color: var(--text-strong);
-  font-size: 14px;
+  font-size: calc(14px * var(--text-scale));
   text-align: left;
 }
 
@@ -1486,6 +1495,11 @@ pre {
 }
 
 @media (max-width: 640px) {
+  /* A phone starts a little smaller. A size chosen in Settings is set on the page itself and wins over this. */
+  :root {
+    --text-scale: 0.9;
+  }
+
   .grid-2,
   .template-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1570,7 +1584,7 @@ pre {
 }
 
 .type-form .check {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   margin-bottom: 6px;
 }
 
@@ -1609,7 +1623,7 @@ pre {
 
 .msg-asked {
   margin-bottom: 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-style: italic;
   color: var(--text-faint);
 }
@@ -1620,13 +1634,13 @@ pre {
   align-items: center;
   gap: 6px;
   margin-left: auto;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
 }
 
 .versions .link-btn {
   padding: 0 6px;
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale));
   line-height: 1;
 }
 
@@ -1637,7 +1651,7 @@ pre {
 /* Editing a message where it stands */
 .msg-edit {
   margin-left: auto;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--text-faint);
   opacity: 0;
 }
@@ -1669,7 +1683,7 @@ pre {
 
 /* The story's day and time of day, beside the session picker */
 .story-time {
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
   white-space: nowrap;
 }
@@ -1700,7 +1714,7 @@ pre {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
   margin-bottom: 6px;
 }
@@ -1735,7 +1749,7 @@ pre {
 .avatar-blank {
   display: inline-grid;
   place-items: center;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -1757,7 +1771,7 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 16px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -1800,14 +1814,14 @@ pre {
 .branch-note {
   display: block;
   font-weight: 400;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
   margin-top: 2px;
 }
 
 .family {
   margin-top: 10px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 .family ul {
@@ -1826,7 +1840,7 @@ pre {
 .find-group h3 {
   margin: 0;
   padding: 10px 14px 6px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-dim);
@@ -1870,13 +1884,13 @@ pre {
 
 .find-where {
   display: block;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   color: var(--text-dim);
 }
 
 .find-text {
   display: block;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1948,7 +1962,7 @@ pre {
 /* How full the model's context was on the newest reply. */
 .meter {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   color: var(--text-faint);
 }
 .meter summary {
@@ -2000,7 +2014,7 @@ pre {
   display: flex;
   gap: 14px;
   padding-bottom: 0;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
 }
 .switch .link-btn[aria-pressed="true"] {
   color: var(--text);
@@ -2014,12 +2028,12 @@ pre {
 }
 .timeline h3 {
   margin: 12px 0 4px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--text);
 }
 .timeline h4 {
   margin: 8px 0 2px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -2047,7 +2061,7 @@ pre {
 }
 .relmap-view {
   fill: var(--text-dim);
-  font-size: 10px;
+  font-size: calc(10px * var(--text-scale));
   paint-order: stroke;
   stroke: var(--bg-raised);
   stroke-width: 3px;
@@ -2059,7 +2073,7 @@ pre {
 }
 .relmap-node text {
   fill: var(--text);
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
 }
 .relmap-node[role="button"] {
   cursor: pointer;
@@ -2075,7 +2089,7 @@ pre {
 .relmap-list {
   margin: 0;
   padding-left: 18px;
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   line-height: 1.6;
   color: var(--text-dim);
 }
@@ -2091,7 +2105,7 @@ pre {
 }
 
 .remote-plain h2 {
-  font: 600 20px/1.3 var(--prose);
+  font: 600 calc(20px * var(--text-scale))/1.3 var(--prose);
 }
 
 .remote-admin {
@@ -2130,7 +2144,7 @@ pre {
   padding: 8px 10px;
   border-radius: 4px;
   background: var(--bg);
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   overflow-wrap: anywhere;
 }
 
@@ -2161,13 +2175,13 @@ pre {
 
 .builder h1 {
   margin: 0;
-  font: 600 22px/1.3 var(--prose);
+  font: 600 calc(22px * var(--text-scale))/1.3 var(--prose);
   color: var(--text-strong);
 }
 
 .builder h2 {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale));
   color: var(--text-strong);
 }
 
@@ -2175,7 +2189,7 @@ pre {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   color: var(--text-dim);
 }
 
@@ -2259,13 +2273,13 @@ pre {
 
 .builder-quote {
   color: var(--text-faint);
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale));
   font-style: italic;
 }
 
 .builder-notes li,
 .builder-piece-notes li {
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 .builder-piece-notes li {
@@ -2315,7 +2329,7 @@ pre {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -2343,7 +2357,7 @@ pre {
   background: var(--bg-inset);
   color: var(--text-dim);
   font: inherit;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
   cursor: pointer;
 }
 
@@ -2396,7 +2410,7 @@ pre {
 
 .builder-piece-head h3 {
   margin: 0;
-  font: 600 16px/1.3 var(--prose);
+  font: 600 calc(16px * var(--text-scale))/1.3 var(--prose);
   color: var(--text-strong);
 }
 
@@ -2404,7 +2418,7 @@ pre {
   margin-left: auto;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: calc(11px * var(--text-scale));
   border: 1px solid var(--line-strong);
   color: var(--text-dim);
 }
@@ -2431,7 +2445,7 @@ pre {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 4px 14px;
-  font-size: 13px;
+  font-size: calc(13px * var(--text-scale));
 }
 
 .builder-field {
@@ -2474,7 +2488,7 @@ pre {
 .builder-opening {
   width: 100%;
   font-family: var(--prose);
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale));
 }
 
 @media (max-width: 640px) {

@@ -2,6 +2,16 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Added
+
+- **Text size** in Settings, under Appearance: Automatic, or 80% to 130% of full size. It is kept for each device on its own, so a phone and a computer can differ.
+
+### Changed
+
+- Text on a phone starts a little smaller (90%). An iPhone's message box stays at 16px so tapping it does not zoom the page.
+
 ## 0.6.0 (2026-12-21)
 
 ### Added

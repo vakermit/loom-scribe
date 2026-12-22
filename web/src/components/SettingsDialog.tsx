@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BackupInfo, ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
 import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
+import { TEXT_SIZES, type TextSize, setTextSize, storedTextSize } from "../textSize.ts";
 import { type Theme, setTheme, storedTheme } from "../theme.ts";
 
 interface Props {
@@ -35,6 +36,7 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [modelError, setModelError] = useState("");
   const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(view?.world.settings ?? null);
   const [theme, setThemeChoice] = useState<Theme>(storedTheme);
+  const [textSize, setTextSizeChoice] = useState<TextSize>(storedTextSize);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -205,6 +207,25 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 <option value="system">Follow this device</option>
               </select>
               <span className="field-hint">Changes at once and is remembered in this browser only.</span>
+            </label>
+            <label className="field">
+              <span className="field-label">Text size</span>
+              <select
+                value={String(textSize)}
+                onChange={(e) => {
+                  const next: TextSize = e.target.value === "auto" ? "auto" : Number(e.target.value);
+                  setTextSizeChoice(next);
+                  setTextSize(next);
+                }}
+              >
+                <option value="auto">Automatic (a little smaller on a phone)</option>
+                {TEXT_SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {n}%{n === 100 ? " (full size)" : ""}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">For this device only, so a phone and a computer can each have their own.</span>
             </label>
           </section>
 

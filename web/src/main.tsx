@@ -5,9 +5,11 @@ import { SIGN_IN_EVENT } from "./api.ts";
 import { Builder } from "./components/Builder.tsx";
 import { Admin, Pair, SignedOut } from "./components/Remote.tsx";
 import "./styles.css";
+import { applyTextSize, storedTextSize } from "./textSize.ts";
 import { applyTheme, followSystem, storedTheme } from "./theme.ts";
 
 applyTheme(storedTheme());
+applyTextSize(storedTextSize());
 followSystem();
 
 /** /pair signs a remote device in, /admin (or #/admin) manages remote access, /build is the adventure builder, and anything else is the story. */

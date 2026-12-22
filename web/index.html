@@ -16,6 +16,13 @@
         else if (t !== "light") t = "dark";
         document.documentElement.dataset.theme = t;
         document.querySelector('meta[name="color-scheme"]').setAttribute("content", t);
+        // Text size, the same rule as web/src/textSize.ts.
+        var s = null;
+        try {
+          s = Number(localStorage.getItem("loom.textSize"));
+        } catch (e) {}
+        if ([80, 85, 90, 95, 100, 110, 120, 130].indexOf(s) >= 0)
+          document.documentElement.style.setProperty("--text-scale", String(s / 100));
       })();
     </script>
     <link
