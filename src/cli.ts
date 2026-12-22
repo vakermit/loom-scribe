@@ -28,6 +28,7 @@ import { openDb } from "./server/db.ts";
 import { createProvider } from "./server/providers/index.ts";
 import { getProviderConfig, listWorlds, setProviderConfig } from "./server/store.ts";
 import { qrTerminal } from "./server/remote.ts";
+import { RELEASES, findCommand, gitState, staleDependencies, uiOutOfDate, updateReport, upgradeBlocker } from "./updates.ts";
 
 // Run from source, everything is found beside this file. As a single-file program the UI is inside it, and the
 // folder that matters is the one the program file sits in.
@@ -53,7 +54,9 @@ Usage:
   loom-scribe stop   [--data <dir>] [--keep-model]
   loom-scribe status [--data <dir>]
   loom-scribe open   [--port 4747] [--data <dir>]
-  loom-scribe doctor [--port 4747] [--data <dir>]
+  loom-scribe doctor [--fix] [--port 4747] [--data <dir>]
+  loom-scribe update
+  loom-scribe upgrade [--data <dir>]
   loom-scribe setup  [--data <dir>] [--yes]
   loom-scribe serve  [--port 4747] [--data <dir>]
   loom-scribe admin  [on | off | new] [--address <ip or https address>] [--remote-port <port>] [--data <dir>]
@@ -69,7 +72,13 @@ stop    Stop the app, and undo what start did: unload the models it loaded and s
         server if start was what started it (--keep-model leaves them running).
 status  Say whether the app is running, and where.
 open    Open the app in your browser, starting it first if need be.
-doctor  Check the installation, the model server and the models, and say what to fix.
+doctor  Check the installation, the model server and the models, and say what to fix. Changes
+        nothing, so it is safe to run any time. --fix also does what the installer would for
+        this folder, and only what is missing: install the dependencies, build the web UI.
+update  Ask GitHub whether there is a newer version, and list what it brings. Changes nothing.
+upgrade Get the newer version: back up the database, git pull, install the dependencies, build
+        the web UI, then run doctor. Stop the app first. It will not pull over files you have
+        changed in this folder.
 setup   Walk through what doctor found: offer to download a model if there is none, and to
         choose the one that narrates. Asks before each step; --yes skips the questions and
         changes nothing that needs an answer.
@@ -217,7 +226,27 @@ async function status(): Promise<void> {
   }
 }
 
+/** Runs a step of the install in this folder, its output shown as it comes. */
+async function step(title: string, cmd: string[]): Promise<boolean> {
+  console.log(`\n== ${title}`);
+  const code = await Bun.spawn(cmd, { cwd: root, stdio: ["inherit", "inherit", "inherit"] }).exited;
+  if (code !== 0) console.log(`${title} failed (exit code ${code}).`);
+  return code === 0;
+}
+
+/** The installer's steps for this folder that are not done or are out of date, and only those. */
+async function repair(): Promise<boolean> {
+  let ok = true;
+  const depsMissing = !existsSync(join(root, "node_modules", "react")) || staleDependencies(root).length > 0;
+  if (depsMissing) ok = (await step("Dependencies", [process.execPath, "install"])) && ok;
+  if (ok && (!existsSync(join(root, "dist", "web", "index.html")) || uiOutOfDate(root))) ok = (await step("Web UI", [process.execPath, "run", "build"])) && ok;
+  if (!depsMissing && ok) console.log("Nothing to repair in this folder.");
+  console.log("");
+  return ok;
+}
+
 async function doctor(): Promise<boolean> {
+  if (has("fix") && !bundled) await repair();
   const port = readState(dataDir)?.port ?? wantedPort();
   let dataWritable = true;
   try {
@@ -259,8 +288,78 @@ async function doctor(): Promise<boolean> {
       onDisk: lms ? await lms.onDisk() : [],
       loaded: lms ? await lms.loaded() : [],
       worldContext: worldContext(),
+      ...(bundled
+        ? {}
+        : {
+            staleDeps: staleDependencies(root),
+            uiStale: uiOutOfDate(root),
+            command: findCommand(root),
+            git: await gitState(root).then((g) => ({ ...g, behind: g.behind.length, changed: g.changed.length })),
+          }),
     }),
   );
+}
+
+/** Never let git stop to ask for a password: a public repository needs none. */
+function quietGit(): void {
+  process.env.GIT_TERMINAL_PROMPT = "0";
+  process.env.GCM_INTERACTIVE = "never";
+}
+
+async function update(): Promise<boolean> {
+  if (bundled) {
+    console.log(`This is the single-file program, version ${VERSION}. Newer versions are at ${RELEASES}`);
+    return true;
+  }
+  quietGit();
+  const s = await gitState(root, { fetch: true });
+  for (const line of updateReport(s)) console.log(line);
+  return s.ok && !s.fetchError;
+}
+
+async function upgrade(): Promise<boolean> {
+  if (bundled) {
+    console.log(`This is the single-file program. Download the newer one from ${RELEASES} and put it in place of this one.`);
+    return false;
+  }
+  quietGit();
+  const port = readState(dataDir)?.port ?? wantedPort();
+  if (await health(port)) {
+    console.log("Loom Scribe is running. Stop it first (loom-scribe stop), then upgrade.");
+    return false;
+  }
+  const s = await gitState(root, { fetch: true });
+  if (s.fetchError) {
+    console.log(`Could not reach ${s.upstream}: ${s.fetchError}`);
+    return false;
+  }
+  const blocker = upgradeBlocker(s);
+  if (blocker) {
+    console.log(`Nothing was changed: ${blocker}`);
+    return false;
+  }
+  if (s.behind.length === 0) console.log(`This copy, ${s.current}, is up to date. Checking the install anyway.`);
+  else {
+    if (existsSync(dbPath)) {
+      const db = openDb(dbPath);
+      try {
+        const made = makeBackup(db, dataDir, "upgrade");
+        console.log(`Backed up the database as ${made.name}, in case the new version is not to your liking.`);
+      } finally {
+        db.close();
+      }
+    }
+    if (!(await step(`Getting ${s.available} (${s.behind.length} new commit${s.behind.length === 1 ? "" : "s"})`, ["git", "-C", root, "pull", "--ff-only"]))) return false;
+  }
+  // From here on the new version's own steps and checks are the ones that run.
+  if (!(await step("Dependencies", [process.execPath, "install"]))) return false;
+  if (!(await step("Web UI", [process.execPath, "run", "build"]))) return false;
+  const pass = ["--data", dataDir, ...(flag("port") ? ["--port", flag("port")!] : [])];
+  console.log("\n== Checking the install");
+  // doctor's own summary says what is left to fix, so its exit code needs no words of its own.
+  const healthy = (await Bun.spawn([process.execPath, join(root, "src", "cli.ts"), "doctor", ...pass], { cwd: root, stdio: ["inherit", "inherit", "inherit"] }).exited) === 0;
+  if (s.behind.length) console.log(`\nLoom Scribe is now ${s.available}. Start it with: loom-scribe open`);
+  return healthy;
 }
 
 /** A yes or no from the terminal. No terminal, or --yes, means "no": nothing is downloaded or changed unasked. */
@@ -465,6 +564,10 @@ if (command === "serve") {
   process.exit((await admin()) ? 0 : 1);
 } else if (command === "doctor") {
   process.exit((await doctor()) ? 0 : 1);
+} else if (command === "update") {
+  process.exit((await update()) ? 0 : 1);
+} else if (command === "upgrade") {
+  process.exit((await upgrade()) ? 0 : 1);
 } else if (command === "bench") {
   const saved = getProviderConfig(openDb(dbPath));
   const baseUrl = flag("base-url") ?? saved.baseUrl;

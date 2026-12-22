@@ -215,6 +215,14 @@ export interface DoctorInput {
   loaded: LmsModel[];
   /** The largest context length any world is set to. */
   worldContext: number;
+  /** Dependencies missing or at a version package.json does not accept, when that was looked at. */
+  staleDeps?: string[];
+  /** The web UI was built before its source last changed. */
+  uiStale?: boolean;
+  /** The `loom-scribe` command on the PATH, when that was looked at. */
+  command?: { found: boolean; here: boolean; where?: string };
+  /** Where this copy stands in git, when it is a checkout. */
+  git?: { ok: boolean; reason?: string; current?: string; head?: string; upstream?: string; available?: string; behind: number; changed: number };
 }
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
@@ -233,8 +241,23 @@ export function diagnose(d: DoctorInput): Check[] {
       ? { level: "ok", title: `Bun ${d.bunVersion}` }
       : { level: "fail", title: `Bun ${d.bunVersion} is older than 1.3`, fix: "Update with: bun upgrade" },
   );
-  if (!d.bundled) out.push(d.depsInstalled ? { level: "ok", title: "Dependencies installed" } : { level: "fail", title: "Dependencies are not installed", fix: "Run: bun install" });
-  if (!d.bundled) out.push(d.uiBuilt ? { level: "ok", title: "Web UI built" } : { level: "fail", title: "The web UI has not been built", fix: "Run: bun run build" });
+  if (!d.bundled) {
+    if (d.git?.ok) {
+      const g = d.git;
+      out.push({ level: "ok", title: `Version ${g.current} (${g.head})` });
+      if (g.behind > 0) out.push({ level: "info", title: `A newer version, ${g.available}, was found on ${g.upstream} the last time it was checked`, fix: "Get it with: loom-scribe upgrade" });
+      if (g.changed > 0) out.push({ level: "info", title: `${g.changed} tracked file${g.changed === 1 ? " has" : "s have"} been changed in this folder`, fix: "loom-scribe upgrade will not pull over them: commit them or put them aside with git stash first" });
+    } else if (d.git) out.push({ level: "info", title: `${d.git.reason}, so loom-scribe update and upgrade cannot be used here` });
+    if (!d.depsInstalled) out.push({ level: "fail", title: "Dependencies are not installed", fix: "Run: loom-scribe doctor --fix   (or: bun install)" });
+    else if (d.staleDeps?.length) out.push({ level: "fail", title: `Dependencies are out of date: ${d.staleDeps.slice(0, 4).join(", ")}${d.staleDeps.length > 4 ? ", ..." : ""}`, fix: "Run: loom-scribe doctor --fix   (or: bun install)" });
+    else out.push({ level: "ok", title: "Dependencies installed" });
+    if (!d.uiBuilt) out.push({ level: "fail", title: "The web UI has not been built", fix: "Run: loom-scribe doctor --fix   (or: bun run build)" });
+    else if (d.uiStale) out.push({ level: "warn", title: "The web UI was built before its source last changed", fix: "Run: loom-scribe doctor --fix   (or: bun run build)" });
+    else out.push({ level: "ok", title: "Web UI built" });
+    if (d.command && !d.command.found) out.push({ level: "info", title: "There is no loom-scribe command on the PATH", fix: "Run the installer again (install.ps1 or install.sh) to add it, or run: bun src/cli.ts <command>" });
+    else if (d.command && !d.command.here) out.push({ level: "warn", title: `The loom-scribe command on the PATH (${d.command.where}) runs another copy`, fix: "Run this folder's installer to point it here" });
+    else if (d.command) out.push({ level: "ok", title: "The loom-scribe command runs this copy" });
+  }
   out.push(d.dataWritable ? { level: "ok", title: "Data folder is writable" } : { level: "fail", title: "The data folder cannot be written to", fix: "Check its permissions, or choose another with --data <dir>" });
   if (d.running) out.push({ level: "ok", title: `Loom Scribe ${d.running.version} is running at http://localhost:${d.port}` });
   else if (d.portTaken) out.push({ level: "fail", title: `Port ${d.port} is in use by another program`, fix: "Stop that program, or start with --port <number>" });

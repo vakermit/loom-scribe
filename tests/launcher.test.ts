@@ -99,7 +99,7 @@ describe("doctor", () => {
     const bad: string[] = [];
     expect(printChecks(diagnose(found({ uiBuilt: false, worldContext: 16384 })), (l) => bad.push(l))).toBe(false);
     expect(bad.at(-1)).toBe("1 to fix, 1 to look at.");
-    expect(bad).toContain("      Run: bun run build");
+    expect(bad).toContain("      Run: loom-scribe doctor --fix   (or: bun run build)");
   });
 });
 

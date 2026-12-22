@@ -40,7 +40,7 @@ Free for noncommercial use; commercial use needs permission. See [Licence](#lice
 loom-scribe open
 ```
 
-The installer builds the app, adds the `loom-scribe` command, and checks that LM Studio and a model are there. `loom-scribe open` starts the app (and, with LM Studio, its server and your model) and opens http://localhost:4747. Pick your model in Settings, and load the sample world to try it. `loom-scribe stop` shuts down what it started, and `loom-scribe doctor` tells you what is wrong when something is.
+The installer builds the app, adds the `loom-scribe` command, and checks that LM Studio and a model are there. `loom-scribe open` starts the app (and, with LM Studio, its server and your model) and opens http://localhost:4747. Pick your model in Settings, and load the sample world to try it. `loom-scribe stop` shuts down what it started, and `loom-scribe doctor` tells you what is wrong when something is. `loom-scribe update` says whether there is a newer version, and `loom-scribe upgrade` gets it.
 
 Without the installer: `bun install`, `bun run build`, `bun run start`.
 

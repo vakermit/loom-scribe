@@ -35,7 +35,8 @@ How it works: `scripts/build-exe.ts` writes a small entry file that hands the bu
 ## Layout
 
 ```
-src/cli.ts               the loom-scribe command: start, stop, status, open, doctor, setup, serve, bench
+src/cli.ts               the loom-scribe command: start, stop, status, open, doctor, setup, update, upgrade, serve, bench
+src/updates.ts           where this copy stands in git, for update, upgrade and doctor; the install checks doctor adds
 src/launcher.ts          what those commands are made of: the run-state file, LM Studio's CLI, the doctor's checks
 src/server/backup.ts     daily copies of the database, and putting one back
 src/embedded.ts          the built UI held in memory, for the single-file program
