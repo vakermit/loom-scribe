@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AdventureDraft, DraftPiece, EntityTypeDef, FieldDef, FieldValue, Template, World } from "../../../src/shared/types.ts";
 import { api, errorText, type DraftSummary } from "../api.ts";
+import { ScreenImport } from "./ScreenImport.tsx";
 
 const Brand = () => (
   <span className="brand remote-brand">
@@ -161,14 +162,67 @@ function Start({ templates, busy, work, initialWorld }: { templates: Template[];
   const [into, setInto] = useState(initialWorld);
   const [templateId, setTemplateId] = useState("full-rpg");
   const [sketch, setSketch] = useState("");
+  const [fromScreens, setFromScreens] = useState(() => new URLSearchParams(window.location.search).get("from") === "screenshots");
 
   useEffect(() => {
     void api.worlds().then(setWorlds);
     void api.drafts().then(setDrafts);
   }, []);
 
+  const where = (
+    <>
+      <label className="field">
+        <span className="field-label">Build it into</span>
+        <select value={into} onChange={(e) => setInto(e.target.value)}>
+          <option value="">A new world</option>
+          {worlds.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}: a new adventure there
+            </option>
+          ))}
+        </select>
+        <span className="field-hint">In a world you have, the model uses its people and places, and adds only what the adventure needs. Its premise and story so far are left as they are.</span>
+      </label>
+      {!into && (
+        <fieldset className="field">
+          <legend className="field-label">What should be tracked</legend>
+          <div className="template-grid">
+            {templates.map((t) => (
+              <label key={t.id} className={`template${templateId === t.id ? " template-on" : ""}`}>
+                <input type="radio" name="template" value={t.id} checked={templateId === t.id} onChange={() => setTemplateId(t.id)} />
+                <span className="template-name">{t.name}</span>
+                <span className="template-desc">{t.description}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+    </>
+  );
+
+  const modes = (
+    <div className="builder-modes" role="tablist" aria-label="Start from">
+      <button type="button" role="tab" aria-selected={!fromScreens} className={`chip-choice${!fromScreens ? " chip-choice-on" : ""}`} onClick={() => setFromScreens(false)}>
+        A sketch
+      </button>
+      <button type="button" role="tab" aria-selected={fromScreens} className={`chip-choice${fromScreens ? " chip-choice-on" : ""}`} onClick={() => setFromScreens(true)}>
+        Screenshots of a chat
+      </button>
+    </div>
+  );
+
+  if (fromScreens)
+    return (
+      <>
+        {modes}
+        {where}
+        <ScreenImport busy={busy} work={work} into={into} templateId={templateId} />
+      </>
+    );
+
   return (
     <>
+      {modes}
       <p className="remote-plain">
         Write a few sentences about the story you want: who you play, who else is there, what the mystery or the trouble is. The model asks a few questions back, plans the rest, and writes each character, place
         and thing for you to change before any of it goes into a world.
@@ -180,32 +234,7 @@ function Start({ templates, busy, work, initialWorld }: { templates: Template[];
           void work("Reading your sketch…", (signal) => api.startDraft({ sketch, worldId: into || undefined, templateId: into ? undefined : templateId }, signal));
         }}
       >
-        <label className="field">
-          <span className="field-label">Build it into</span>
-          <select value={into} onChange={(e) => setInto(e.target.value)}>
-            <option value="">A new world</option>
-            {worlds.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}: a new adventure there
-              </option>
-            ))}
-          </select>
-          <span className="field-hint">In a world you have, the model uses its people and places, and adds only what the adventure needs. Its premise and story so far are left as they are.</span>
-        </label>
-        {!into && (
-          <fieldset className="field">
-            <legend className="field-label">What should be tracked</legend>
-            <div className="template-grid">
-              {templates.map((t) => (
-                <label key={t.id} className={`template${templateId === t.id ? " template-on" : ""}`}>
-                  <input type="radio" name="template" value={t.id} checked={templateId === t.id} onChange={() => setTemplateId(t.id)} />
-                  <span className="template-name">{t.name}</span>
-                  <span className="template-desc">{t.description}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        {where}
         <label className="field">
           <span className="field-label">Your sketch</span>
           <textarea rows={6} value={sketch} maxLength={4000} onChange={(e) => setSketch(e.target.value)} placeholder={EXAMPLE} />
@@ -246,7 +275,14 @@ function Retry({ draft, busy, work }: { draft: AdventureDraft; busy: boolean; wo
   return (
     <div className="builder-block">
       <p className="remote-plain">Your sketch is saved, but it has not been read yet.</p>
-      <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+      {draft.transcript?.length ? (
+        <details className="builder-sketch-fold">
+          <summary>The chat you imported ({draft.transcript.length} lines)</summary>
+          <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+        </details>
+      ) : (
+        <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+      )}
       <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void work("Reading your sketch…", (signal) => api.readSketch(draft.id, signal))}>
         Read it now
       </button>
@@ -264,10 +300,17 @@ function Questions({ draft, setDraft, busy, work, lookupOn }: { draft: Adventure
 
   return (
     <>
-      <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+      {draft.transcript?.length ? (
+        <details className="builder-sketch-fold">
+          <summary>The chat you imported ({draft.transcript.length} lines)</summary>
+          <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+        </details>
+      ) : (
+        <blockquote className="builder-sketch">{draft.sketch}</blockquote>
+      )}
       <section className="builder-block" aria-labelledby="facts-title">
-        <h2 id="facts-title">What your sketch says</h2>
-        <p className="field-hint">These must all hold in the story. Each was read from your own words; take out any that are wrong, or add what was missed.</p>
+        <h2 id="facts-title">What your {draft.transcript?.length ? "chat" : "sketch"} says</h2>
+        <p className="field-hint">These must all hold in the story. Each was read from {draft.transcript?.length ? "the chat" : "your own words"}; take out any that are wrong, or add what was missed.</p>
         <ul className="builder-facts">
           {facts.map((f, i) => (
             <li key={`${i}-${f.text}`}>
@@ -292,7 +335,7 @@ function Questions({ draft, setDraft, busy, work, lookupOn }: { draft: Adventure
             Add
           </button>
         </form>
-        {draft.named.length > 0 && <p className="field-hint">Names you used, each of which gets an entry: {draft.named.map((n) => n.name).join(", ")}.</p>}
+        {draft.named.length > 0 && <p className="field-hint">{draft.transcript?.length ? "Names in the chat" : "Names you used"}, each of which gets an entry: {draft.named.map((n) => n.name).join(", ")}.</p>}
       </section>
 
       <LookUp draft={draft} setDraft={setDraft} busy={busy} work={work} on={lookupOn} />
@@ -634,11 +677,20 @@ function Workbench({ draft, setDraft, template, worldNames, busy, work, setError
         );
       })}
 
-      <section className="builder-block" aria-labelledby="opening-title">
-        <h2 id="opening-title">The opening</h2>
-        <p className="field-hint">The first passage of the story. It is optional: without one, the story starts with your first move.</p>
-        <Opening draft={draft} busy={busy} work={work} save={save} />
-      </section>
+      {draft.transcript?.length ? (
+        <section className="builder-block" aria-labelledby="opening-title">
+          <h2 id="opening-title">Where the story starts</h2>
+          <p className="field-hint">
+            With the chat you imported: its {draft.transcript.length} lines become the session's story so far, your lines as yours and the rest as the narrator's, and you carry on from where it ends.
+          </p>
+        </section>
+      ) : (
+        <section className="builder-block" aria-labelledby="opening-title">
+          <h2 id="opening-title">The opening</h2>
+          <p className="field-hint">The first passage of the story. It is optional: without one, the story starts with your first move.</p>
+          <Opening draft={draft} busy={busy} work={work} save={save} />
+        </section>
+      )}
 
       <div className="builder-weave">
         <button type="button" className="btn btn-primary" disabled={busy || included.length === 0} onClick={() => void weave()}>
@@ -704,7 +756,7 @@ function PieceCard({ piece, draft, typeDef, names, busy, work, setDraft, setErro
   const [editing, setEditing] = useState(false);
   const [ask, setAsk] = useState("");
   const fields = Object.entries(typeDef.fields).filter(([f, def]) => !HIDDEN.has(f) && !def.unseen && def.kind !== "flag");
-  const origin = ORIGIN[piece.origin] ?? ORIGIN.invented!;
+  const origin = piece.origin === "sketch" && draft.transcript?.length ? { label: "From your chat", title: "Named, or said, in the chat you imported or your answers." } : (ORIGIN[piece.origin] ?? ORIGIN.invented!);
 
   return (
     <article className={`builder-piece${piece.include ? "" : " builder-piece-out"}`} aria-label={piece.name}>

@@ -23,6 +23,9 @@ import { TIMES_OF_DAY } from "./templates.ts";
 import { clip, HttpError, newId, norm, now } from "./util.ts";
 
 export const MAX_SKETCH = 4000;
+/** An imported chat, as the model is shown it in place of a sketch: about 2,000 tokens, leaving room in 8K for the rest. */
+export const MAX_IMPORT_SKETCH = 8000;
+export const MAX_TRANSCRIPT_LINES = 600;
 const MAX_PIECES = 40;
 const MAX_INSTRUCTION = 600;
 /** Types the builder plans. A world's own custom types are left to the author. */
@@ -70,7 +73,51 @@ export function deleteDraft(db: DB, id: string): void {
   db.query("DELETE FROM drafts WHERE id = ?").run(id);
 }
 
-export function newDraft(input: { sketch: string; templateId: string; world?: World }): AdventureDraft {
+/**
+ * An imported chat written out as the builder's sketch: who the author plays, then every line as "Name: text". A long
+ * chat keeps its beginning, which sets things up, and more of its end, which is where the story carries on from.
+ */
+export function transcriptSketch(lines: { speaker: string; text: string }[], player: string): string {
+  const head = `A roleplay chat the author played elsewhere, copied from screenshots. The story carries on from where it ends. The author plays ${player}.\n\n`;
+  const body = lines.map((l) => `${l.speaker || "Unknown"}: ${l.text.replace(/\s*\n\s*/g, " ")}`);
+  const room = MAX_IMPORT_SKETCH - head.length;
+  const all = body.join("\n");
+  if (all.length <= room) return head + all;
+  const first: string[] = [];
+  const last: string[] = [];
+  let used = 20;
+  for (const l of body) {
+    if (used + l.length + 1 > room * 0.3) break;
+    first.push(l);
+    used += l.length + 1;
+  }
+  for (const l of [...body.slice(first.length)].reverse()) {
+    if (used + l.length + 1 > room) break;
+    last.unshift(l);
+    used += l.length + 1;
+  }
+  return `${head}${first.join("\n")}\n[…]\n${last.join("\n")}`;
+}
+
+/** The lines of an imported chat as sent, cleaned: speakers and text trimmed, empty lines gone. */
+export function cleanTranscript(raw: unknown): { speaker: string; text: string }[] {
+  if (!Array.isArray(raw)) throw new HttpError(400, "The chat should be a list of lines, each with a speaker and text");
+  const lines = raw
+    .map((l) => (l ?? {}) as Record<string, unknown>)
+    .map((l) => ({ speaker: clip(String(l.speaker ?? "").trim(), 60), text: clip(String(l.text ?? "").trim(), 4000) }))
+    .filter((l) => l.text);
+  if (!lines.length) throw new HttpError(400, "The chat has no lines");
+  if (lines.length > MAX_TRANSCRIPT_LINES) throw new HttpError(400, `The chat has more than ${MAX_TRANSCRIPT_LINES} lines`);
+  return lines;
+}
+
+export function newDraft(input: { sketch: string; templateId: string; world?: World; transcript?: unknown; player?: unknown }): AdventureDraft {
+  if (input.transcript !== undefined) {
+    const transcript = cleanTranscript(input.transcript);
+    const player = typeof input.player === "string" ? input.player.trim().slice(0, 60) : "";
+    if (!player || !transcript.some((l) => norm(l.speaker) === norm(player))) throw new HttpError(400, "Choose which speaker in the chat is you");
+    return { ...newDraft({ sketch: "x", templateId: input.templateId, world: input.world }), sketch: transcriptSketch(transcript, player), transcript, player };
+  }
   const sketch = (input.sketch ?? "").trim();
   if (!sketch) throw new HttpError(400, "Write a few sentences about the story first");
   if (sketch.length > MAX_SKETCH) throw new HttpError(400, `The sketch is longer than ${MAX_SKETCH} characters. The pieces can be filled in afterwards.`);
@@ -212,6 +259,7 @@ export async function readSketch(deps: BuildDeps, draft: AdventureDraft): Promis
     `- "names": every person, place or thing the sketch names, with its kind (${[...kinds, "other"].join(", ")}) and the quote it is named in. Write each name with a capital letter.`,
     '- "questions": three to five questions about what the sketch leaves open, the answers to which would most change the story. Each has two or three short possible answers that differ from each other. Never ask what the sketch already says.',
     deps.world ? "The story is a new adventure in a world that already exists. Never ask about what its record already says." : "",
+    draft.transcript ? `Here the sketch is a chat the author already played, in which they are ${draft.player}. The chat's speakers are the people it names; ask only about what the chat leaves open.` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -332,6 +380,7 @@ export async function planOutline(deps: BuildDeps, draft: AdventureDraft, instru
     '- "threads": two to four plot threads. "lore": up to three pieces of background the narrator should know, or none.',
     'Each entry has a "role": one line on who or what it is and what it is for in the story.',
     deps.world ? "The adventure happens in a world that already exists. Use its people and places by name where they fit, and add only what the adventure needs." : "",
+    draft.transcript ? `The sketch is a chat already played: the story carries on from where it ends, so the plan must fit everything that happened in it. Everyone who speaks in it is a character, and the author plays ${draft.player}.` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -374,14 +423,18 @@ export async function planOutline(deps: BuildDeps, draft: AdventureDraft, instru
     if (!type || !deps.template.types[type]) continue;
     const there = [...pieces.filter((p) => p.type === type).map((p) => p.name), ...(deps.entities ?? []).filter((e) => e.type === type).map((e) => e.name)];
     if (matchName(n.name, there)) continue;
+    // "Old Barnaby" in the sketch and "Barnaby" in the plan, or "Rhea" and "Captain Rhea Solano", are one person.
+    if (there.some((t) => sameByWords(n.name, t))) continue;
     // A band or a family named in the sketch, whose members the plan made from a page the author chose, is those members.
     const page = usedSources(draft).find((s) => norm(s.title) === norm(n.name));
     if (page && pieces.some((p) => p.type === "character" && p.origin === "lookup" && mentions(page.text, p.name, false))) continue;
-    pieces.push(piece(type, n.name, "Named in your sketch.", "sketch"));
-    notes.push(`The plan left out ${n.name}, whom your sketch names, so an entry was added for them.`);
+    const where = draft.transcript?.length ? "chat" : "sketch";
+    pieces.push(piece(type, n.name, `Named in your ${where}.`, "sketch"));
+    notes.push(`The plan left out ${n.name}, whom your ${where} names, so an entry was added for them.`);
   }
 
-  let player = str(answer.player, 80);
+  // In an imported chat the author has said who they are.
+  let player = draft.transcript && draft.player ? draft.player : str(answer.player, 80);
   const cast = [...pieces.filter((p) => p.type === "character").map((p) => p.name), ...(deps.entities ?? []).filter((e) => e.type === "character").map((e) => e.name)];
   player = matchName(player, cast) ?? player;
   if (player && !matchName(player, cast)) pieces.unshift(piece("character", player, "The character you play.", originOf(draft, player, deps)));
@@ -651,7 +704,35 @@ export function addPiece(template: Template, draft: AdventureDraft, input: { typ
   return { ...draft, pieces: [...draft.pieces, added] };
 }
 
+/** Whether one name is the other with words added, such as a title or a surname: whole words only, at least four letters. */
+export function sameByWords(a: string, b: string): boolean {
+  const wa = norm(a).split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  const wb = norm(b).split(/[^\p{L}\p{N}']+/u).filter(Boolean);
+  const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (!short.length || short.join("").length < 4 || short.length === long.length) return false;
+  for (let i = 0; i + short.length <= long.length; i++) if (short.every((w, j) => long[i + j] === w)) return true;
+  return false;
+}
+
 // ---------- 5. weaving it in ----------
+
+/**
+ * An imported chat as a session's messages: the author's lines are theirs, everyone else's the narrator's. Lines in a
+ * row from the same side are one message. Where more than one other speaker talks, each line says who.
+ */
+export function transcriptMessages(lines: { speaker: string; text: string }[], player: string): { role: "user" | "assistant"; content: string }[] {
+  const mine = (s: string) => norm(s) === norm(player);
+  const others = new Set(lines.filter((l) => !mine(l.speaker)).map((l) => norm(l.speaker)));
+  const out: { role: "user" | "assistant"; content: string }[] = [];
+  for (const l of lines) {
+    const role = mine(l.speaker) ? "user" : "assistant";
+    const text = role === "assistant" && others.size > 1 && l.speaker ? `${l.speaker}: ${l.text}` : l.text;
+    const last = out.at(-1);
+    if (last?.role === role) last.content += `\n\n${text}`;
+    else out.push({ role, content: text });
+  }
+  return out;
+}
 
 /** The draft's entries as the record takes them: links only to what will exist, and the world's own names as they are spelled there. */
 export function weaveSpecs(template: Template, draft: AdventureDraft, entities: Entity[]): { specs: { type: string; name: string; data: Record<string, FieldValue> }[]; notes: string[] } {

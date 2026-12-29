@@ -48,6 +48,7 @@ export interface SettingsPatch {
   readLimit?: number;
   proxyWorldId?: string;
   lookup?: boolean;
+  visionModel?: string;
 }
 
 export interface WorldView {
@@ -191,7 +192,8 @@ export interface DraftPatch {
 
 export const api = {
   drafts: () => request<DraftSummary[]>("GET", "/api/builder"),
-  startDraft: (input: { sketch: string; worldId?: string; templateId?: string }, signal?: AbortSignal) => request<AdventureDraft>("POST", "/api/builder", input, signal),
+  readScreen: (image: string, signal?: AbortSignal) => request<{ lines: { speaker: string; text: string }[] }>("POST", "/api/screens/read", { image }, signal),
+  startDraft: (input: { sketch?: string; worldId?: string; templateId?: string; transcript?: { speaker: string; text: string }[]; player?: string }, signal?: AbortSignal) => request<AdventureDraft>("POST", "/api/builder", input, signal),
   draft: (id: string) => request<AdventureDraft>("GET", `/api/builder/${id}`),
   saveDraft: (id: string, patch: DraftPatch) => request<AdventureDraft>("PUT", `/api/builder/${id}`, patch),
   deleteDraft: (id: string) => request<DraftSummary[]>("DELETE", `/api/builder/${id}`),

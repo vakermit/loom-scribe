@@ -3,6 +3,8 @@ import type { ModelInfo } from "../../shared/types.ts";
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
+  /** Pictures sent with the text, as data URLs, for a model that reads images. */
+  images?: string[];
 }
 
 export interface ChatRequest {

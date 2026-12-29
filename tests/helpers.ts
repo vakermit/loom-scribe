@@ -48,6 +48,8 @@ export class ScriptedProvider implements Provider {
   voiced: string[] = [];
   /** Answers to the adventure builder, step by step: a JSON object, or a raw string sent back as it is. Empty means "{}" (or a short passage for the opening). */
   builder: { sketch: unknown[]; outline: unknown[]; entry: unknown[]; opening: string[] } = { sketch: [], outline: [], entry: [], opening: [] };
+  /** Answers to reading a screenshot: a JSON object, or a raw string sent back as it is. Empty means no messages. */
+  screens: unknown[] = [];
   /** When set, a request asking for structured output fails the way a server without it answers. */
   rejectSchema = false;
   /** The model's next-word choices, one list per request for them. Empty means the server gave none. */
@@ -72,6 +74,10 @@ export class ScriptedProvider implements Provider {
     this.chatCalls.push(req);
     if (this.rejectSchema && req.response_format) throw new Error("Model server answered 400: response_format is not supported");
     const first = req.messages[0]?.content ?? "";
+    if (first.startsWith("You copy a roleplay chat")) {
+      const next = this.screens.shift() ?? { messages: [] };
+      return typeof next === "string" ? next : JSON.stringify(next);
+    }
     const step = first.startsWith("You help an author set up") ? "sketch" : first.startsWith("You plan an interactive story") ? "outline" : /^You write one [\w ]+ entry/.test(first) ? "entry" : first.startsWith("You write the first passage") ? "opening" : undefined;
     if (step === "opening") return this.builder.opening.shift() ?? "The kitchen was warm. Mara looked up from the table.\n\n\"Sit,\" she said.";
     if (step) {

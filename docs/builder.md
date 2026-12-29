@@ -14,6 +14,20 @@ Open it from **New world**, then **Build it with the model**, or from the World 
 
 It needs a chat model chosen in Settings: the builder writes with it.
 
+## From screenshots of a chat
+
+A roleplay played somewhere else (another app, a website, a phone) can carry on here. Choose **Screenshots of a chat** at the top of the builder, or follow the link under the buttons on the New world page.
+
+1. **Choose a model that reads images.** The ones LM Studio marks as reading images are listed first. A small one does the job: GLM-4.6V Flash (about 8 GB) was the one tried. It only reads the screenshots; the story is still written by your chat model. On a 16 GB card LM Studio swaps one out for the other when it has to, which takes a moment, and unloads the image model by itself after an hour idle.
+2. **Add the screenshots**, top of the chat first. They start in the order of their file names, which for screenshots is the order they were taken; move them with the arrows if that is wrong. Up to 30.
+3. **Read them.** Each screenshot is sent to the image model on its own, which copies out every message with who sent it and which side of the screen it is on. About 30 seconds each, with a Stop button. The pictures go to your model server and nowhere else, and are not kept.
+4. **Check the chat.** The screenshots are joined where they overlap: a message both show is kept once, the fuller reading of it. Rename a speaker everywhere at once, choose which one is you, fix any word, join a message the model split in two, or take one out. Where an app shows no names, the model is told to leave the name empty, and the side of the screen decides: a bubble on the same side as a named one is that person's. If a side has no name anywhere, it is called "left" or "right" for you to rename.
+5. **Build from this chat.** From here it is the builder as below: the chat takes the place of the sketch, the facts and questions are read from it, and the plan has everyone who speaks in it. There is no opening to write: the chat itself becomes the new session's story so far, your lines as yours and the rest as the narrator's, and you carry on from where it ends.
+
+A small model misses a message now and then, most often when a screenshot starts with the cut-off end of one. Each screenshot shows how many messages it gave; **Read again** on one that looks short reads it once more. A screenshot that gives fewer than two messages is read a second time without asking.
+
+Tried on three overlapping phone screenshots of an invented nine-message chat between two people, with GLM-4.6V Flash and MN Violet Lotus 12B. The words came out as on screen, though quotation marks sometimes changed from double to single. The screenshot that starts with a cut-off message was read eight times: six readings had all five of its messages, one had three, and one only the cut-off scrap, which is why a short reading is now read again. Through the page, all three read in about 90 seconds and joined into the nine messages in order, and the builder planned a world with both speakers, the places and the item the chat named, then opened its session on the chat. The first try at joining matched names as well as words, and the model named one person "Juniper" on one screenshot and "right" on the next, so now words decide and names only break ties for short messages.
+
 ## Questions
 
 The model reads the sketch and shows you two things.
@@ -73,7 +87,7 @@ If you want to be surprised in play, tick **Keep secrets hidden from me**. The t
 
 ## Weaving it in
 
-**Create the world** (or **Add it to** a world you have) puts every entry in at once, chooses your character as the player, sets the clock, and starts a session with the opening. For a world you had, its premise and its story so far are not changed: the adventure is added as entries and a new session named after it, and the opening is kept with the world's other openings.
+**Create the world** (or **Add it to** a world you have) puts every entry in at once, chooses your character as the player, sets the clock, and starts a session with the opening (or, from screenshots, with the chat). For a world you had, its premise and its story so far are not changed: the adventure is added as entries and a new session named after it, and the opening is kept with the world's other openings.
 
 An entry that was never written goes in with its name and its one line as its description.
 

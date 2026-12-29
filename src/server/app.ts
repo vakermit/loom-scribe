@@ -22,9 +22,10 @@ import type { Provider } from "./providers/types.ts";
 import { proxyChat, proxyComplete } from "./proxy.ts";
 import { searchWorld } from "./search.ts";
 import { SAMPLE_WORLD } from "./sample.ts";
-import { addPiece, deleteDraft, editPiece, fillPiece, getDraft, listDrafts, newDraft, planOutline, readSketch, saveDraft, usedSources, weaveSpecs, writeOpening, type BuildDeps } from "./builder.ts";
+import { transcriptMessages, addPiece, deleteDraft, editPiece, fillPiece, getDraft, listDrafts, newDraft, planOutline, readSketch, saveDraft, usedSources, weaveSpecs, writeOpening, type BuildDeps } from "./builder.ts";
 import { seedChanges } from "./seed.ts";
 import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
+import { checkImage, readScreenshot } from "./screens.ts";
 import { setCustomTypes,
   type ProviderConfig,
   addMessage,
@@ -217,6 +218,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     embedModel: config.embedModel,
     readLimit: config.readLimit,
     lookup: config.lookup,
+    visionModel: config.visionModel,
     proxyWorldId: config.proxyWorldId,
     providers: listProviders(),
   });
@@ -311,7 +313,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       async ({ body }) => {
         const b = await body();
         const patch: Partial<ProviderConfig> = {};
-        for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "embedModel", "proxyWorldId"] as const) {
+        for (const k of ["provider", "baseUrl", "apiKey", "chatModel", "extractModel", "embedModel", "proxyWorldId", "visionModel"] as const) {
           if (typeof b[k] === "string") patch[k] = b[k].trim();
         }
         if (typeof b.readLimit === "number" && Number.isFinite(b.readLimit)) patch.readLimit = Math.min(3600, Math.max(0, Math.round(b.readLimit)));
@@ -334,6 +336,17 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     ["GET", /^\/api\/templates$/, () => Object.values(TEMPLATES)],
 
     // The adventure builder. A draft touches no world until it is woven in.
+    // A chat read from a screenshot, by the model chosen for pictures. The picture is not kept.
+    [
+      "POST",
+      /^\/api\/screens\/read$/,
+      async ({ req, body }) => {
+        const { config, provider } = deps();
+        if (!config.visionModel) throw new HttpError(400, "Choose a model that reads images first.");
+        const image = checkImage((await body()).image);
+        return { lines: await readScreenshot({ provider, model: config.visionModel, signal: req.signal }, image) };
+      },
+    ],
     ["GET", /^\/api\/builder$/, () => listDrafts(db)],
     [
       "POST",
@@ -342,7 +355,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const b = await body();
         const world = typeof b.worldId === "string" && b.worldId ? getWorld(db, b.worldId) : undefined;
         const templateId = world ? world.templateId : typeof b.templateId === "string" && TEMPLATES[b.templateId] ? b.templateId : "full-rpg";
-        const draft = newDraft({ sketch: String(b.sketch ?? ""), templateId, world });
+        const draft = newDraft({ sketch: String(b.sketch ?? ""), templateId, world, transcript: b.transcript, player: b.player });
         // Kept before the model is asked, so a failed reading loses nothing the author wrote.
         saveDraft(db, draft);
         return saveDraft(db, await readSketch(builder(draft, req.signal), draft));
@@ -454,9 +467,11 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
             const mine = [...all.values()].find((e) => e.type === "character" && norm(e.name) === norm(draft.player));
             if (mine) world = updateWorld(db, world.id, { playerId: mine.id });
           }
-          if (draft.opening.trim()) world = setOpenings(db, world.id, [...world.settings.openings, { from: draft.name || "Adventure builder", text: draft.opening.trim() }]);
+          if (draft.opening.trim() && !draft.transcript?.length) world = setOpenings(db, world.id, [...world.settings.openings, { from: draft.name || "Adventure builder", text: draft.opening.trim() }]);
           const session = createSession(db, world.id, draft.worldId ? draft.name : undefined);
-          if (draft.opening.trim()) addMessage(db, session.id, "assistant", draft.opening.trim());
+          // An imported chat is the session's story so far; otherwise the opening starts it.
+          if (draft.transcript?.length) for (const m of transcriptMessages(draft.transcript, draft.player)) addMessage(db, session.id, m.role, m.content);
+          else if (draft.opening.trim()) addMessage(db, session.id, "assistant", draft.opening.trim());
           // The pages it was built from are credited where the author will find them, as their licence asks.
           const used = usedSources(draft);
           if (used.length) setNotes(db, session.id, `Built with help from these pages (CC BY-SA):\n${used.map((s) => `- ${s.title}, ${s.site}: ${s.url}`).join("\n")}`);

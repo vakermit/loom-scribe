@@ -1,6 +1,6 @@
 import type { ModelInfo } from "../../shared/types.ts";
 import { estimateTokens, HttpError } from "../util.ts";
-import type { ChatRequest, Provider, ProviderModule, ProviderOptions } from "./types.ts";
+import type { ChatMessage, ChatRequest, Provider, ProviderModule, ProviderOptions } from "./types.ts";
 
 /**
  * Models that reason before they answer spend part of `max_tokens` on the thinking, and a reply budgeted for 500 tokens
@@ -80,7 +80,7 @@ export class OpenAICompatProvider implements Provider {
   private async post(req: ChatRequest, stream: boolean, signal?: AbortSignal): Promise<Response> {
     const res = await this.request(this.url("/chat/completions"), {
       method: "POST",
-      body: JSON.stringify({ ...req, max_tokens: req.max_tokens === undefined ? undefined : req.max_tokens + this.reasoningAllowance(req.model), stream }),
+      body: JSON.stringify({ ...req, messages: req.messages.map(wire), max_tokens: req.max_tokens === undefined ? undefined : req.max_tokens + this.reasoningAllowance(req.model), stream }),
       signal,
     });
     if (!res.ok) {
@@ -205,3 +205,9 @@ export const openaiCompatible: ProviderModule = {
   defaultBaseUrl: "http://localhost:8080/v1",
   create: (options) => new OpenAICompatProvider(options),
 };
+
+/** A message as the OpenAI API takes it: with pictures, its content is a list of parts, the text first. */
+export function wire(m: ChatMessage): { role: ChatMessage["role"]; content: string | ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[] } {
+  if (!m.images?.length) return { role: m.role, content: m.content };
+  return { role: m.role, content: [{ type: "text", text: m.content }, ...m.images.map((url) => ({ type: "image_url" as const, image_url: { url } }))] };
+}

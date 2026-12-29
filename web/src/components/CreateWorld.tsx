@@ -93,6 +93,9 @@ export function CreateWorld({ templates, firstRun, onCreated, onCancel }: Props)
             </button>
           )}
         </div>
+        <p className="field-hint">
+          Played a roleplay somewhere else? <a href="/build?from=screenshots">Carry it on here from screenshots of the chat.</a>
+        </p>
       </form>
     </div>
   );

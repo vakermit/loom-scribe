@@ -2577,3 +2577,112 @@ pre {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Importing a chat from screenshots */
+.builder-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.screen-list,
+.screen-lines {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.screen-list li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-areas: "pic name moves" "pic hint moves";
+  gap: 2px 10px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.screen-list a {
+  grid-area: pic;
+}
+
+.screen-list img {
+  grid-area: pic;
+  width: 48px;
+  height: 64px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 4px;
+}
+
+.screen-name {
+  grid-area: name;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screen-list .field-hint {
+  grid-area: hint;
+}
+
+.screen-moves {
+  grid-area: moves;
+  display: flex;
+  gap: 4px;
+}
+
+.screen-speakers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.screen-speaker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.screen-speaker input[type="text"] {
+  max-width: 220px;
+}
+
+.screen-lines li {
+  display: grid;
+  grid-template-columns: minmax(90px, 160px) minmax(0, 1fr);
+  gap: 4px 8px;
+  align-items: start;
+}
+
+.screen-lines textarea {
+  width: 100%;
+  font: inherit;
+}
+
+.screen-line-actions {
+  grid-column: 2;
+  display: flex;
+  gap: 10px;
+}
+
+.builder-sketch-fold summary {
+  cursor: pointer;
+  color: var(--text-dim);
+  margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .screen-lines li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .screen-line-actions {
+    grid-column: 1;
+  }
+}

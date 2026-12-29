@@ -401,6 +401,8 @@ export interface ProviderConfig {
   readLimit: number;
   /** Whether the adventure builder may look things up online. */
   lookup: boolean;
+  /** A model that reads images, for importing a chat from screenshots. */
+  visionModel: string;
 }
 
 const DEFAULT_PROVIDER: ProviderConfig = {
@@ -413,6 +415,7 @@ const DEFAULT_PROVIDER: ProviderConfig = {
   proxyWorldId: "",
   readLimit: 120,
   lookup: false,
+  visionModel: "",
 };
 
 export function getProviderConfig(db: DB): ProviderConfig {

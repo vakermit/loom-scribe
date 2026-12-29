@@ -357,6 +357,8 @@ export interface AppSettings {
   readLimit: number;
   /** Whether the adventure builder may look things up on Wikipedia and Fandom wikis. Off unless turned on. */
   lookup: boolean;
+  /** A model that reads images, for importing a chat from screenshots. Empty until one is chosen. */
+  visionModel: string;
 }
 
 /** A copy of the whole database in the data folder's `backups` folder. */
@@ -531,6 +533,8 @@ export interface AdventureDraft {
   fandom?: string;
   /** What the last lookup has to say, such as a name it did not ask the Fandom wiki about. */
   lookupNotes?: string[];
+  /** A chat imported from screenshots, which the story carries on from. Absent for a draft written as a sketch. */
+  transcript?: { speaker: string; text: string }[];
   notes: string[];
   createdAt: string;
   updatedAt: string;

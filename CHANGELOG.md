@@ -2,6 +2,16 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Added
+
+- **Import a chat from screenshots.** Add the screenshots of a roleplay played in any app, and a model that reads images (such as GLM-4.6V Flash) copies the chat out of each. The pages are joined where they overlap, you check the chat and say which speaker is you, and the adventure builder plans a world from it whose first session is that chat, so you carry on from where it ends. The pictures go to your model server only and are not kept.
+
+### Changed
+
+- The adventure builder no longer adds a second entry for a name the plan wrote with words left off ("Barnaby" for "Old Barnaby").
+
 ## 0.7.1 (2026-12-29)
 
 ### Fixed
