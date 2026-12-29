@@ -2,7 +2,7 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
-## Unreleased
+## 0.7.1 (2026-12-29)
 
 ### Fixed
 
