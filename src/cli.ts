@@ -578,6 +578,7 @@ if (command === "serve") {
   try {
     const kept = restoreBackup(dataDir, file, openDb);
     console.log(`Restored ${file}. What was there before is kept as ${kept.name}.`);
+    if (kept.leftOut > 0) console.log(`${kept.leftOut} world${kept.leftOut === 1 ? " is" : "s are"} private now, so the plain copy in the backup was left out.`);
     process.exit(0);
   } catch (err) {
     console.log(`Nothing was changed: ${err instanceof Error ? err.message : String(err)}`);

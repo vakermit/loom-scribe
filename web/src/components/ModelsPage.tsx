@@ -95,6 +95,13 @@ export function ModelsPage() {
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => void api.measuring().then((r) => setJob(r.job), () => {}), []);
   useEffect(() => void api.privacy().then(setPrivacy, () => setPrivacy(null)), [settings?.provider, settings?.baseUrl]);
+  const deleteLogs = () => {
+    if (!window.confirm("Delete everything in LM Studio's log folder? LM Studio must be quit fully first. This cannot be undone, and copies may remain in the recycle bin, OneDrive or backups.")) return;
+    void act("Deleting LM Studio's old logs…", async () => {
+      await api.deleteLmLogs();
+      setPrivacy(await api.privacy());
+    });
+  };
   const loggingOff = () => act("Turning LM Studio's prompt logging off…", async () => setPrivacy(await api.lmStudioLoggingOff()));
   // While a model is measured, ask how far it is every two seconds; when it ends, the lists change with its result.
   const running = active(job);
@@ -304,6 +311,13 @@ export function ModelsPage() {
                   <strong>{c.level === "warn" || c.level === "fail" ? "Look at this: " : c.level === "ok" ? "Good: " : ""}</strong>
                   {c.title}
                   {c.fix && c.level !== "ok" && <span className="field-hint">{c.fix}</span>}
+                  {c.title.startsWith("LM Studio's log folder holds") && (
+                    <span>
+                      <button type="button" className="btn" disabled={!!busy} onClick={deleteLogs}>
+                        Delete these logs
+                      </button>
+                    </span>
+                  )}
                   {privacy.canTurnOff && c.level === "warn" && c.title.startsWith("LM Studio writes your prompts") && (
                     <span>
                       <button type="button" className="btn" disabled={!!busy} onClick={() => void loggingOff()}>

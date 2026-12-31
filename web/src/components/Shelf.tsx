@@ -164,7 +164,11 @@ export function PrivacyPanel({ worldId, isPrivate, onChanged }: { worldId: strin
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = () => void api.shelf().then(setShelf, (err) => setError(errorText(err)));
+  const [oldBackups, setOldBackups] = useState<string[]>([]);
+  const load = () => {
+    void api.shelf().then(setShelf, (err) => setError(errorText(err)));
+    if (isPrivate) void api.oldBackups(worldId).then((r) => setOldBackups(r.backups), () => setOldBackups([]));
+  };
   useEffect(load, [worldId, isPrivate]);
   const mine = shelf?.worlds.find((w) => w.id === worldId);
   useEffect(() => {
@@ -232,7 +236,31 @@ export function PrivacyPanel({ worldId, isPrivate, onChanged }: { worldId: strin
               </button>
             )}
           </div>
-          {!isPrivate && <p className="field-hint">Copies made before, such as backups and files you downloaded, are not changed by this.</p>}
+          {isPrivate && oldBackups.length > 0 && (
+            <p className="field-hint">
+              {oldBackups.length === 1 ? "One backup made before it was private still holds" : `${oldBackups.length} backups made before it was private still hold`} it in plain
+              form.{" "}
+              <button
+                type="button"
+                className="link-btn"
+                disabled={busy}
+                onClick={() => {
+                  if (window.confirm("Delete the backups that hold this world in plain form? They hold your other worlds as they were then too, and cannot be brought back.")) void act("Those backups are deleted.", () => api.deleteOldBackups(worldId));
+                }}
+              >
+                Delete those backups
+              </button>
+            </p>
+          )}
+          <details className="field-hint">
+            <summary>What making it private cannot reach</summary>
+            <ul>
+              <li>Copies made before: backups older than this, files you exported, and earlier versions kept by OneDrive, Dropbox or Windows' own file history and shadow copies.</li>
+              <li>What the model server kept: LM Studio's logs, if it was logging prompts (the Models page shows them).</li>
+              <li>Screenshots you imported a chat from, wherever you keep them, and pictures your browser stored while the world was not private.</li>
+              <li>Deleted data on the disk itself: an SSD may keep old blocks until it reuses them. Full-disk encryption (BitLocker, FileVault) covers this.</li>
+            </ul>
+          </details>
         </>
       )}
       {dialog === "setup" && <SetUpDialog onClose={() => setDialog(null)} onDone={() => (setDialog(null), load())} />}
@@ -273,6 +301,55 @@ export function GateDialog({ reason, onClose, onAllowed }: { reason: string; onC
           Send anyway until I lock
         </button>
       </div>
+    </Dialog>
+  );
+}
+
+/** Asks for a password for a sealed file: to make one, or to open one. */
+export function FilePasswordDialog({ mode, onClose, onPassword }: { mode: "export" | "import"; onClose: () => void; onPassword: (password: string) => Promise<void> }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (mode === "export" && password !== again) return setError("The two passwords are not the same.");
+    setBusy(true);
+    setError("");
+    try {
+      await onPassword(password);
+      onClose();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={mode === "export" ? "Export it sealed" : "Open a sealed world"} onClose={onClose}>
+      <form className="shelf-form" onSubmit={(e) => void submit(e)}>
+        {error && <p className="banner-inline">{error}</p>}
+        <p className="field-hint">
+          {mode === "export"
+            ? "The file opens only with the password you choose here, on any computer with Loom Scribe. Its name says nothing about the world."
+            : "It comes in as a private world."}
+        </p>
+        <label className="field">
+          <span>The file's password</span>
+          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        {mode === "export" && (
+          <label className="field">
+            <span>The same again</span>
+            <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+          </label>
+        )}
+        <div className="row-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy || !password}>
+            {busy ? "Working…" : mode === "export" ? "Export" : "Open"}
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

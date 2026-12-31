@@ -8,12 +8,12 @@ import { importChat, parseChat } from "./stchat.ts";
 import { exportTemplate, worldFromTemplate } from "./share.ts";
 import { parseLorebook } from "./lorebook.ts";
 import { deletePortrait, getPortrait, imageType, portraitStamps, setPortrait } from "./portraits.ts";
-import { KEEP, backupDir, backupIfDue, listBackups, makeBackup } from "./backup.ts";
+import { KEEP, backupDir, backupIfDue, listBackups, makeBackup, backupsHolding, deleteBackups } from "./backup.ts";
 import { suggestMoves } from "./suggest.ts";
 import { cleanDirection, continueTurn, deleteLastMessage, editMessage, readLastAgain, regenerateTurn, runTurn, showOpening, showVersion } from "./chat.ts";
 import { branchCheckpoint, branchWorld, deleteCheckpoint, listCheckpoints, loadCheckpoint, saveCheckpoint } from "./checkpoints.ts";
 import type { Asset } from "../embedded.ts";
-import type { DB } from "./db.ts";
+import { openDb, type DB } from "./db.ts";
 import { getEvent, listEvents, loadEntities, recordEvents, transitionEvent } from "./events.ts";
 import { timeline } from "./timeline.ts";
 import { exportSession, importSession, overview, removeSession, resetSession, resetWorld, sessionStory } from "./manage.ts";
@@ -28,7 +28,7 @@ import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { checkImage, readScreenshot } from "./screens.ts";
 import { loadModel, modelGuide, unloadModel, type LmsLike } from "./models.ts";
 import { Measurer, getMeasured } from "./measure.ts";
-import { lmStudioHome, privacyChecks, privacyFacts, turnOffLmLogging } from "./privacy.ts";
+import { deleteLmLogs, lmStudioHome, privacyChecks, privacyFacts, turnOffLmLogging } from "./privacy.ts";
 import type { Gpu } from "./gpu.ts";
 import { isLocalUrl } from "../launcher.ts";
 import { setWorldModels, setCustomTypes,
@@ -64,6 +64,7 @@ import { HttpError, newId, norm } from "./util.ts";
 import { LOCKED, routedDb, Shelf } from "./shelf.ts";
 import { redactLogs } from "./routed.ts";
 import { Gate, GATE_STATUS, gated } from "./gate.ts";
+import { isSealedFile, openBundle, sealBundle } from "./loomx.ts";
 import { folderStore, memoryStore } from "./vault.ts";
 
 export const VERSION = "0.8.0";
@@ -486,6 +487,19 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     ],
     [
       "POST",
+      /^\/api\/privacy\/lmstudio-logs-delete$/,
+      async () => {
+        try {
+          const gone = await deleteLmLogs(lmStudioHome(options.home), options.lmStudioRunning);
+          return { deleted: gone };
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          throw status ? new HttpError(status, (err as Error).message) : err;
+        }
+      },
+    ],
+    [
+      "POST",
       /^\/api\/privacy\/lmstudio-logging-off$/,
       async () => {
         try {
@@ -742,6 +756,46 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const b = await body();
         shelf.makePrivate(p[0]!, { label: typeof b.label === "string" ? b.label : undefined, hidden: b.hidden === true });
         return shelf.within(p[0]!, () => worldView(p[0]!));
+      },
+    ],
+    [
+      // The backups made before the world was private, which still hold it in plain form.
+      "GET",
+      /^\/api\/worlds\/([\w-]+)\/private\/old-backups$/,
+      ({ p }) => ({ backups: dataDir ? backupsHolding(dataDir, p[0]!).map((b) => b.name) : [] }),
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)\/private\/old-backups$/,
+      ({ p }) => {
+        if (!dataDir) return { backups: [] };
+        deleteBackups(dataDir, backupsHolding(dataDir, p[0]!).map((b) => b.name));
+        return { backups: [] };
+      },
+    ],
+    [
+      // A world as a sealed file, under a password chosen for the file.
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/export-sealed$/,
+      async ({ p, body }) => {
+        const bytes = await sealBundle(exportWorld(db, getWorld(db, p[0]!).id, true), String((await body()).password ?? ""));
+        const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+        return new Response(new Blob([new Uint8Array(bytes)]), { headers: { "Content-Type": "application/octet-stream", "Content-Disposition": `attachment; filename="loom-world-${day}.loomx"`, "Cache-Control": "no-store" } });
+      },
+    ],
+    [
+      // The request body is the sealed file itself; its password comes in a header. It becomes a private world.
+      "POST",
+      /^\/api\/worlds\/import-sealed$/,
+      async ({ req, url }) => {
+        needUnlocked(req, url);
+        const bytes = new Uint8Array(await req.arrayBuffer());
+        if (!isSealedFile(bytes)) throw new HttpError(400, "That is not a sealed Loom Scribe world.");
+        const bundle = await openBundle(bytes, req.headers.get("x-loom-file-password") ?? "");
+        const mem = openDb(":memory:");
+        const world = importWorld(mem, bundle);
+        shelf.takeIn(mem, world.id);
+        return shelf.within(world.id, () => worldView(world.id));
       },
     ],
     [
@@ -1297,6 +1351,9 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         if (origin && new URL(origin).host !== req.headers.get("host")) throw new HttpError(403, "Cross-site requests are not allowed");
         if (!hasUnlocked(req, url)) throw new HttpError(423, LOCKED);
         inPrivate = worldId;
+        // A private world leaves only sealed.
+        if (req.method === "GET" && /\/(export|template|card)$/.test(url.pathname))
+          throw new HttpError(409, "A private world is not exported in plain form. Export it sealed, or make it not private first.");
       }
       for (const [method, pattern, handler] of routes) {
         const match = req.method === method ? pattern.exec(url.pathname) : null;

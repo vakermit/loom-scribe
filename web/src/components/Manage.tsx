@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BinnedWorld, SessionBundle, Template, WorldBundle, WorldOverview } from "../../../src/shared/types.ts";
 import { originLine, worldTree } from "../../../src/shared/tree.ts";
 import { api, errorText } from "../api.ts";
-import { PrivacyPanel } from "./Shelf.tsx";
+import { FilePasswordDialog, PrivacyPanel } from "./Shelf.tsx";
 
 interface Props {
   /** The world whose sessions are listed. Null lists the worlds. */
@@ -38,6 +38,8 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  /** A sealed file waiting for its password: a world to export, or a file to open. */
+  const [sealed, setSealed] = useState<{ mode: "export"; worldId: string } | { mode: "import"; file: File } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -71,7 +73,7 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
     }
   };
 
-  const picker = (label: string, onFile: (file: File) => void, accept = ".json,application/json") => (
+  const picker = (label: string, onFile: (file: File) => void, accept = ".json,.loomx,application/json") => (
     <>
       <input
         ref={fileInput}
@@ -127,6 +129,7 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
           <h2 id="manage-title">Worlds</h2>
           <div className="manage-actions">
             {picker("Import a world or template", (file) => {
+              if (/\.loomx$/i.test(file.name)) return setSealed({ mode: "import", file });
               // A template file makes a new, empty world set up the same way; a world file brings its whole story.
               let made = "";
               void act(
@@ -201,12 +204,20 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
                       <button type="button" className="link-btn" onClick={() => onOpen(world.id)}>
                         Open
                       </button>
-                      <a className="link-btn" href={api.exportUrl(world.id)} download>
-                        Export
-                      </a>
-                      <a className="link-btn" href={api.templateUrl(world.id)} download title="The world's kinds of entry, writing style and settings, with none of its story. Safe to share.">
-                        Template
-                      </a>
+                      {world.private ? (
+                        <button type="button" className="link-btn" onClick={() => setSealed({ mode: "export", worldId: world.id })}>
+                          Export sealed
+                        </button>
+                      ) : (
+                        <>
+                          <a className="link-btn" href={api.exportUrl(world.id)} download>
+                            Export
+                          </a>
+                          <a className="link-btn" href={api.templateUrl(world.id)} download title="The world's kinds of entry, writing style and settings, with none of its story. Safe to share.">
+                            Template
+                          </a>
+                        </>
+                      )}
                       <button
                         type="button"
                         className="link-btn"
@@ -240,6 +251,21 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
           The number under Sessions opens that world's sessions. Reset starts a world's story over and keeps the world itself: its characters, places and settings as you set them up. An export contains the
           whole story, so keep it somewhere private.
         </p>
+        {sealed && (
+          <FilePasswordDialog
+            mode={sealed.mode}
+            onClose={() => setSealed(null)}
+            onPassword={async (password) => {
+              if (sealed.mode === "export") await api.exportSealed(sealed.worldId, password);
+              else {
+                const made = await api.importSealed(sealed.file, password);
+                setNotice(`Opened "${made.world.name}" as a private world.`);
+                await load();
+                await onChanged();
+              }
+            }}
+          />
+        )}
         {bin.worlds.length > 0 && (
           <section className="bin" aria-labelledby="bin-title">
             <h3 id="bin-title">Bin</h3>

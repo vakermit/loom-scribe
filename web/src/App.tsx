@@ -74,7 +74,14 @@ export function App() {
 
   const boot = useCallback((open?: string) => {
     setBootError("");
-    void api.shelf().then(setShelf, () => setShelf(null));
+    void api.shelf().then(
+      (s) => {
+        // A server restart locks everything: an unlock this tab kept from before no longer opens anything.
+        if (!s.unlocked) setUnlockToken("");
+        setShelf(s);
+      },
+      () => setShelf(null),
+    );
     Promise.all([api.worlds(), api.templates(), api.settings()])
       .then(([w, t, s]) => {
         setWorlds(w);

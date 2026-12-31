@@ -5,7 +5,7 @@
  * logs themselves, and says what to change. The one change it makes, and only when asked, is to turn LM Studio's
  * prompt logging off in its server settings file, with LM Studio quit and a copy of the file kept.
  */
-import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Check } from "../launcher.ts";
@@ -131,6 +131,18 @@ export async function turnOffLmLogging(dir: string, running: (dir: string) => Pr
   writeFileSync(`${path}.tmp`, JSON.stringify(next, null, 2));
   renameSync(`${path}.tmp`, path);
   return readLmLogging(dir);
+}
+
+/**
+ * Deletes what is in LM Studio's log folder, the folder itself staying. Refused while LM Studio runs. Deleting is not
+ * wiping: the files may stay in the recycle bin's reach, OneDrive or backups, and on an SSD in its spare blocks.
+ */
+export async function deleteLmLogs(dir: string, running: (dir: string) => Promise<boolean> = lmStudioRunning): Promise<LogFolder> {
+  const folder = logFolder(dir);
+  if (!folder) return { path: join(dir, "server-logs"), bytes: 0, files: 0 };
+  if (await running(dir)) throw Object.assign(new Error("Quit LM Studio fully first, from its window and from its icon by the clock, then try again."), { status: 409 });
+  for (const name of readdirSync(folder.path)) rmSync(join(folder.path, name), { recursive: true, force: true });
+  return folder;
 }
 
 export async function privacyFacts(input: { provider: string; baseUrl: string; linkStatus?: () => Promise<string>; home?: string; env?: Record<string, string | undefined> }): Promise<PrivacyFacts> {

@@ -17,6 +17,12 @@ How it is kept: each private world is a SQLite database sealed with AES-256-GCM 
 
 **Locking** waits for a reply still being written, so that it is sealed too. If something from a private world was sent to the model since the last unlock, locking also unloads the chat, reading and recall models chosen in Settings from LM Studio, which keeps what it was sent in memory while a model stays loaded. While a request runs inside a private world, Loom Scribe's own log says only that something happened there, never what.
 
+**Leaving a private world.** A private world is never exported in plain form: on the Manage page its **Export sealed** asks for a password for the file, and the file (`loom-world-<date>.loomx`, a name that says nothing about the world) opens only with it, on any computer with Loom Scribe. Importing a `.loomx` file brings it in as a private world. Its session exports, template and character cards are refused while it is private; make it not private first to share them.
+
+**Backups** made from now on carry the private worlds' sealed files beside the main database, still sealed. Backups made before a world was private hold it in plain form: its privacy panel counts them and offers to delete them. **Restoring** a backup (`loom-scribe restore`) keeps every private world private: a world that is private now is left out of the restored copy, whatever the backup held, and a private world deleted since comes back from the sealed copy beside the backup.
+
+**LM Studio's old logs** can be deleted from the Models page, with LM Studio quit fully, once you are sure you no longer want them. Loom Scribe never opens them.
+
 What it protects: copies of your data folder (a backup drive, a synced folder, a copied file) and a person opening Loom Scribe on your computer without the password. What it does not: anyone using your computer account while the worlds are unlocked, programs running as you, and the model server, which is sent the story with every turn (see below). For someone who shares your computer, a separate Windows or macOS account is the real wall. Copies made before a world was made private (backups, downloaded files) are not changed. Private worlds open only on the computer Loom Scribe runs on, not from a phone over remote access, and the OpenAI-compatible proxy refuses them.
 
 ## Where your stories may go

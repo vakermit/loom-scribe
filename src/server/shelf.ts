@@ -416,6 +416,11 @@ export class Shelf {
     this.seat(this.dbFor(parentId), childId, cover);
   }
 
+  /** Takes in a world built in a database of its own, such as an imported sealed file, as a private world. */
+  takeIn(from: DB, worldId: string, cover: { label?: string; hidden?: boolean } = {}): void {
+    this.seat(from, worldId, cover);
+  }
+
   /** Copies a world from `from` into a new sealed file, records its stub, and deletes it from `from`. */
   private seat(from: DB, worldId: string, cover: { label?: string; hidden?: boolean }, alsoInMain?: () => void): void {
     if (!this.key) throw new HttpError(423, "Unlock your private worlds first.");

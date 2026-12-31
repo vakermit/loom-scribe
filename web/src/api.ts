@@ -283,6 +283,25 @@ export const api = {
   shelfUnlock: (secret: { password?: string; recoveryKey?: string }) => request<{ token: string }>("POST", "/api/shelf/unlock", secret),
   shelfLock: () => request<{ ok: true }>("POST", "/api/shelf/lock"),
   privacyAllow: () => request<{ allowed: string[] }>("POST", "/api/privacy/allow"),
+  /** A world as a sealed file, downloaded under a neutral name. */
+  exportSealed: async (id: string, password: string) => {
+    const res = await fetch(`/api/worlds/${id}/export-sealed`, { method: "POST", headers: { ...unlockHeader(), "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+    if (!res.ok) throw await failure(res);
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "loom-world.loomx";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  },
+  importSealed: async (file: File, password: string) => {
+    const res = await fetch("/api/worlds/import-sealed", { method: "POST", headers: { ...unlockHeader(), "Content-Type": "application/octet-stream", "x-loom-file-password": password }, body: file });
+    if (!res.ok) throw await failure(res);
+    return (await res.json()) as WorldView;
+  },
+  oldBackups: (id: string) => request<{ backups: string[] }>("GET", `/api/worlds/${id}/private/old-backups`),
+  deleteOldBackups: (id: string) => request<{ backups: string[] }>("DELETE", `/api/worlds/${id}/private/old-backups`),
+  deleteLmLogs: () => request<{ deleted: { path: string; bytes: number; files: number } }>("POST", "/api/privacy/lmstudio-logs-delete"),
   shelfPassword: (password: string) => request<{ ok: true }>("POST", "/api/shelf/password", { password }),
   makePrivate: (id: string, cover: { label: string; hidden: boolean }) => request<WorldView>("POST", `/api/worlds/${id}/private`, cover),
   setCover: (id: string, cover: { label?: string; hidden?: boolean }) => request<WorldView>("PATCH", `/api/worlds/${id}/private`, cover),

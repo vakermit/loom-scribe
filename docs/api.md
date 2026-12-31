@@ -237,6 +237,10 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | `POST /api/shelf/unlock` | `{ password }` or `{ recoveryKey }` | `{ token }` for this tab, sent back as the `X-Loom-Unlock` header (or `?u=` on a picture or a download). 401 when wrong |
 | `POST /api/shelf/lock` | | Seals and closes every private world, and ends every tab's unlock |
 | `POST /api/privacy/allow` | | Lets private worlds' requests through the gate, for the reasons that stand now, until the next lock: `{ allowed }`. A request the gate holds gets 428 with `{ error, gate: true }` |
+| `POST /api/worlds/:id/export-sealed` | `{ password }` | The world as a sealed `.loomx` file under that password |
+| `POST /api/worlds/import-sealed` | the file; password in `X-Loom-File-Password` | Opens a sealed file as a new private world. 401 when the password is wrong |
+| `GET /api/worlds/:id/private/old-backups` | | `{ backups }`: backups that hold the world in plain form. `DELETE` deletes them |
+| `POST /api/privacy/lmstudio-logs-delete` | | Deletes what is in LM Studio's log folder; 409 while LM Studio runs |
 | `POST /api/shelf/password` | `{ password }` | A new password, while unlocked |
 | `POST /api/worlds/:id/private` | `{ label?, hidden? }` | Makes the world private |
 | `PATCH /api/worlds/:id/private` | `{ label?, hidden? }` | What it is called while locked, and whether it is listed then |
