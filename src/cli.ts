@@ -2,7 +2,7 @@
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
-import { lmStudioHome, privacyChecks, privacyFacts, turnOffLmLogging } from "./server/privacy.ts";
+import { lmStudioHome, lmStudioRunning, privacyChecks, privacyFacts, turnOffLmLogging } from "./server/privacy.ts";
 import { DEFAULT_TRIAL_MINUTES } from "./shared/catalog.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
@@ -22,6 +22,7 @@ import {
   openCommand,
   printChecks,
   readState,
+  run,
   serverModels,
   spawnServer,
   waitFor,
@@ -52,6 +53,8 @@ const has = (name: string) => rest.includes(`--${name}`);
 
 const dataDir = flag("data") ?? process.env.LOOM_SCRIBE_DATA ?? join(root, "data");
 const dbPath = join(dataDir, "loom-scribe.db");
+/** Whether LM Studio is running: commands that only look at it leave it closed when it is. */
+const whenOpen = () => lmStudioRunning(lmStudioHome());
 const wantedPort = () => Number(flag("port") ?? process.env.LOOM_SCRIBE_PORT ?? 4747);
 
 const HELP = `Loom Scribe ${VERSION}
@@ -287,7 +290,8 @@ async function doctor(): Promise<boolean> {
     }
   }
   const bin = config.provider === "lmstudio" ? findLms() : undefined;
-  const lms = bin ? new Lms(bin) : undefined;
+  // Looking only: asking lms anything while LM Studio is closed would start it.
+  const lms = bin ? new Lms(bin, run, whenOpen) : undefined;
   console.log(`Loom Scribe ${VERSION}\nData: ${dataDir}\n`);
   // Where the story may be kept outside Loom Scribe: the model server's logs and LM Link.
   const privacy = privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus }));
@@ -308,6 +312,7 @@ async function doctor(): Promise<boolean> {
       embedModel: config.embedModel,
       served: await serverModels(config.baseUrl, config.apiKey),
       lmsFound: lms !== undefined,
+      lmsClosed: lms ? !(await lms.open()) : false,
       onDisk: lms ? await lms.onDisk() : [],
       loaded: lms ? await lms.loaded() : [],
       worldContext: worldContext(),
@@ -529,7 +534,7 @@ if (command === "serve") {
     listening: () => remoteServer?.port,
   };
   const lmsBin = findLms();
-  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir, remote, localPort: port, lms: lmsBin ? new Lms(lmsBin) : undefined, gpu: () => detectGpu() });
+  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir, remote, localPort: port, lms: lmsBin ? new Lms(lmsBin, run, whenOpen) : undefined, gpu: () => detectGpu() });
   // A fault in one request must not end the session: say what happened and keep serving.
   process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
@@ -600,7 +605,7 @@ if (command === "serve") {
     }
   }
   const bin = config.provider === "lmstudio" ? findLms() : undefined;
-  const checks = privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: bin ? new Lms(bin).linkStatus : undefined }));
+  const checks = privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: bin ? new Lms(bin, run, whenOpen).linkStatus : undefined }));
   process.exit(printChecks(checks.length ? checks : [{ level: "ok", title: "Nothing found that keeps your stories outside Loom Scribe" }]) ? 0 : 1);
 } else if (command === "doctor") {
   process.exit((await doctor()) ? 0 : 1);

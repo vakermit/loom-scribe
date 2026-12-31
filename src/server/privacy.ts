@@ -111,7 +111,7 @@ export async function lmStudioRunning(dir: string, platform = process.platform):
   try {
     const cmd = platform === "win32" ? ["tasklist", "/FO", "CSV", "/NH"] : ["ps", "-A", "-o", "comm="];
     const out = await new Response(Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore" }).stdout).text();
-    return /lm studio|llmster/i.test(out);
+    return /lm[ -]?studio|llmster/i.test(out);
   } catch {
     return false;
   }

@@ -177,13 +177,30 @@ const parseModels = (text: string): LmsModel[] => {
   }
 };
 
+/**
+ * LM Studio's command-line tool. Any lms command starts LM Studio in the background when it is not running, so with
+ * isOpen given, the calls that only look (server status, ls, ps, link status) and the ones with nothing to do while it
+ * is closed (unload, server stop) are not made then. Starting the server and loading a model still start it: that is
+ * what they are asked for.
+ */
 export class Lms {
+  private seen?: { at: number; open: Promise<boolean> };
+
   constructor(
     readonly bin: string,
     private readonly exec: Run = run,
+    private readonly isOpen?: () => Promise<boolean>,
   ) {}
 
+  /** Whether LM Studio is running, so that asking lms will not start it. Looked at once every few seconds. */
+  async open(): Promise<boolean> {
+    if (!this.isOpen) return true;
+    if (!this.seen || Date.now() - this.seen.at > 3000) this.seen = { at: Date.now(), open: this.isOpen().catch(() => true) };
+    return this.seen.open;
+  }
+
   async serverRunning(): Promise<boolean> {
+    if (!(await this.open())) return false;
     const { out } = await this.exec([this.bin, "server", "status", "--json"]);
     try {
       return (JSON.parse(out.slice(out.indexOf("{"))) as { running?: boolean }).running === true;
@@ -192,16 +209,18 @@ export class Lms {
     }
   }
   startServer = async () => (await this.exec([this.bin, "server", "start"])).code === 0;
-  stopServer = async () => (await this.exec([this.bin, "server", "stop"])).code === 0;
-  /** Models downloaded to this machine. */
-  onDisk = async () => parseModels((await this.exec([this.bin, "ls", "--json"])).out);
-  /** Models in memory right now. */
-  loaded = async () => parseModels((await this.exec([this.bin, "ps", "--json"])).out);
+  stopServer = async () => !(await this.open()) || (await this.exec([this.bin, "server", "stop"])).code === 0;
+  /** Models downloaded to this machine, or none listed while LM Studio is closed, unless wake says to start it. */
+  onDisk = async (wake = false) => (wake || (await this.open()) ? parseModels((await this.exec([this.bin, "ls", "--json"])).out) : []);
+  /** Models in memory right now: none while LM Studio is closed. */
+  loaded = async () => ((await this.open()) ? parseModels((await this.exec([this.bin, "ps", "--json"])).out) : []);
   load = async (key: string, contextLength?: number) =>
     this.exec([this.bin, "load", key, ...(contextLength ? ["-c", String(contextLength)] : []), "-y"]);
-  unload = async (key: string) => (await this.exec([this.bin, "unload", key])).code === 0;
-  /** What `lms link status` says, as text. */
+  /** A closed LM Studio holds no model, so there is nothing to unload. */
+  unload = async (key: string) => !(await this.open()) || (await this.exec([this.bin, "unload", key])).code === 0;
+  /** What `lms link status` says, as text: nothing while LM Studio is closed. */
   linkStatus = async () => {
+    if (!(await this.open())) return "";
     const r = await this.exec([this.bin, "link", "status"]);
     return r.out;
   };
@@ -262,6 +281,8 @@ export interface DoctorInput {
   /** Model ids the server offers, or undefined when it does not answer. */
   served?: string[];
   lmsFound: boolean;
+  /** LM Studio is not running, so it was not asked which models it has: asking would have started it. */
+  lmsClosed?: boolean;
   onDisk: LmsModel[];
   loaded: LmsModel[];
   /** The largest context length any world is set to. */
@@ -319,7 +340,9 @@ export function diagnose(d: DoctorInput): Check[] {
   if (lmStudio && local) {
     out.push(
       d.lmsFound
-        ? { level: "ok", title: "LM Studio command-line tool found" }
+        ? d.lmsClosed
+          ? { level: "info", title: "LM Studio is not open, so its models were not listed (asking would start it)", fix: "Open LM Studio and run this again to check the models, or run: loom-scribe start" }
+          : { level: "ok", title: "LM Studio command-line tool found" }
         : {
             level: d.served ? "warn" : "fail",
             title: "LM Studio's command-line tool (lms) was not found",
@@ -345,7 +368,9 @@ export function diagnose(d: DoctorInput): Check[] {
     });
 
   const llms = d.onDisk.filter((m) => m.type === "llm");
-  if (lmStudio && local && d.lmsFound) {
+  // A closed LM Studio was not asked what it has, so what is on disk is not known.
+  const listed = d.lmsFound && !d.lmsClosed;
+  if (lmStudio && local && listed) {
     out.push(
       llms.length > 0
         ? { level: "ok", title: `${llms.length} chat ${llms.length === 1 ? "model" : "models"} on disk` }
@@ -359,13 +384,13 @@ export function diagnose(d: DoctorInput): Check[] {
 
   const known = (id: string) => d.onDisk.some((m) => m.key === id) || d.loaded.some((m) => m.key === id) || (d.served ?? []).includes(id);
   const checkModel = (role: string, id: string, sized = true) => {
-    const canList = d.served !== undefined || (lmStudio && d.lmsFound);
+    const canList = d.served !== undefined || (lmStudio && listed);
     if (canList && !known(id)) {
       out.push({ level: "fail", title: `The ${role} model "${id}" is not available`, fix: d.provider === "ollama" ? `Choose another in Settings, or fetch it with: ollama pull ${id}` : d.provider === "koboldcpp" ? "KoboldCpp serves the one model it was started with: choose that one in Settings" : lmStudio ? "Choose another in Settings, or download it in LM Studio" : "Choose another in Settings" });
       return;
     }
     const mem = d.loaded.find((m) => m.key === id);
-    if (!lmStudio || !d.lmsFound) out.push({ level: canList ? "ok" : "info", title: `${role[0]!.toUpperCase()}${role.slice(1)} model: ${id}` });
+    if (!lmStudio || !listed) out.push({ level: canList ? "ok" : "info", title: `${role[0]!.toUpperCase()}${role.slice(1)} model: ${id}` });
     else if (!mem && !d.running) out.push({ level: "info", title: `The ${role} model "${id}" is on disk and not loaded`, fix: "loom-scribe start will load it" });
     else if (!mem) out.push({ level: "warn", title: `The ${role} model "${id}" is not loaded`, fix: sized ? `Run: lms load ${id} -c ${d.worldContext}` : `Run: lms load ${id}` });
     else if (sized && mem.contextLength !== undefined && mem.contextLength < d.worldContext)
@@ -386,7 +411,7 @@ export function diagnose(d: DoctorInput): Check[] {
   } else checkModel("chat", d.chatModel);
   if (d.extractModel && d.extractModel !== d.chatModel) checkModel("reader", d.extractModel);
   if (d.embedModel) checkModel("recall", d.embedModel, false);
-  else if (lmStudio && d.lmsFound) {
+  else if (lmStudio && listed) {
     const have = d.onDisk.filter((m) => m.type === "embedding");
     out.push({
       level: "info",

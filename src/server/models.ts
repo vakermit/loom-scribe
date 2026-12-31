@@ -13,7 +13,8 @@ import { HttpError } from "./util.ts";
 
 /** The part of the lms helper the app uses, so tests can give a pretend one. */
 export interface LmsLike {
-  onDisk(): Promise<LmsModel[]>;
+  /** With wake, LM Studio is asked even when it is closed, which starts it: for loading a model, which needs it. */
+  onDisk(wake?: boolean): Promise<LmsModel[]>;
   loaded(): Promise<LmsModel[]>;
   load(key: string, contextLength?: number): Promise<{ code: number; out: string }>;
   unload(key: string): Promise<boolean>;
@@ -99,7 +100,8 @@ export async function modelGuide(deps: { provider: Provider; lms?: LmsLike; gpu:
  * one loaded with another is loaded again.
  */
 export async function loadModel(lms: LmsLike, input: { id: unknown; contextLength?: unknown; unload?: unknown }): Promise<void> {
-  const disk = await lms.onDisk();
+  // Loading is asked for, so LM Studio is started if it is closed.
+  const disk = await lms.onDisk(true);
   const id = typeof input.id === "string" ? input.id : "";
   if (!disk.some((m) => m.key === id)) throw new HttpError(404, `LM Studio has no model "${id}" on this computer`);
   const context = typeof input.contextLength === "number" && Number.isFinite(input.contextLength) ? Math.min(262144, Math.max(512, Math.round(input.contextLength))) : undefined;

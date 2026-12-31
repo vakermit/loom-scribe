@@ -6,6 +6,7 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ### Changed
 
+- Looking no longer starts LM Studio. Any `lms` command starts LM Studio in the background when it is closed, so `doctor`, `privacy`, the Models page and Settings now check whether it is running first, and leave it closed when it is. `doctor` then says LM Studio is not open instead of calling your models missing. Starting Loom Scribe with `loom-scribe start`, and loading a model, still start it.
 - The model lists in Settings are easier to widen. Each list ends with "Show N more models…", and the switch below them reads "Show every model (N more)" in a bordered box, so the models that fit the card but are not suggested are easy to find.
 
 ## 0.9.0 (2026-12-31)

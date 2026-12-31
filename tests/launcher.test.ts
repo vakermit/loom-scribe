@@ -60,6 +60,18 @@ describe("doctor", () => {
     expect(line({ ...up, served: [] }, "is not loaded")?.level).toBe("warn");
   });
 
+  test("LM Studio closed is not asked about models, and what it would say is not called missing", () => {
+    const closed = found({ lmsClosed: true, served: undefined, onDisk: [], loaded: [], embedModel: "embed-small" });
+    expect(levels(closed)).not.toContain("fail");
+    expect(levels(closed)).not.toContain("warn");
+    expect(line(closed, "LM Studio is not open")?.level).toBe("info");
+    expect(line(closed, "LM Studio is not open")?.fix).toContain("Open LM Studio");
+    expect(line(closed, "No chat model has been downloaded")).toBeUndefined();
+    expect(line(closed, "is not available")).toBeUndefined();
+    expect(line(closed, "Chat model: story-12b")?.level).toBe("info");
+    expect(line(closed, "Recall model: embed-small")?.level).toBe("info");
+  });
+
   test("LM Studio missing is a failure, unless a server answers anyway", () => {
     const none = found({ lmsFound: false, served: undefined, onDisk: [], loaded: [] });
     expect(line(none, "command-line tool (lms) was not found")?.level).toBe("fail");
@@ -149,6 +161,27 @@ describe("launcher pieces", () => {
     expect(await lms.loaded()).toEqual([{ key: "story", type: "llm", name: "story-12b", sizeBytes: 7000000000, contextLength: 8192, vision: false, modelKey: "story-12b" }]);
     await lms.load("story-12b", 16384);
     expect(calls.at(-1)).toEqual(["load", "story-12b", "-c", "16384", "-y"]);
+    // Closed, LM Studio is not asked anything only to look: any lms command would start it.
+    const asked: string[] = [];
+    let opens = 0;
+    const closed = new Lms("lms", async (cmd) => (asked.push(cmd.slice(1).join(" ")), { code: 0, out: "[]" }), async () => (opens++, false));
+    expect(await closed.serverRunning()).toBe(false);
+    expect(await closed.onDisk()).toEqual([]);
+    expect(await closed.loaded()).toEqual([]);
+    expect(await closed.linkStatus()).toBe("");
+    expect(await closed.unload("story")).toBe(true);
+    expect(await closed.stopServer()).toBe(true);
+    expect(asked).toEqual([]);
+    expect(opens).toBe(1);
+    // Loading is asked for, so it goes ahead and starts LM Studio.
+    await closed.onDisk(true);
+    await closed.load("story-12b");
+    expect(asked).toEqual(["ls --json", "load story-12b -y"]);
+    // Open, or when whether it is open cannot be told, it is asked as before.
+    const open = new Lms("lms", async (cmd) => (asked.push(cmd.slice(1).join(" ")), { code: 0, out: '{"running":true}' }), async () => true);
+    expect(await open.serverRunning()).toBe(true);
+    const unsure = new Lms("lms", async () => ({ code: 0, out: '{"running":true}' }), async () => Promise.reject(new Error("no process list")));
+    expect(await unsure.serverRunning()).toBe(true);
     const broken = new Lms("lms", async () => ({ code: 1, out: "lms: command failed" }));
     expect(await broken.serverRunning()).toBe(false);
     expect(await broken.onDisk()).toEqual([]);
