@@ -67,7 +67,7 @@ import { Gate, GATE_STATUS, gated } from "./gate.ts";
 import { isSealedFile, openBundle, sealBundle } from "./loomx.ts";
 import { folderStore, memoryStore } from "./vault.ts";
 
-export const VERSION = "0.8.0";
+export const VERSION = "0.9.0";
 
 /** A name made safe for a download's file name: plain letters and digits only, since a header cannot carry anything else. */
 const fileSlug = (s: string) => norm(s).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
