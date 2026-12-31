@@ -2,12 +2,11 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
-## Unreleased
+## 0.8.0 (2026-12-31)
 
 ### Added
 
 - **Import a chat from screenshots.** Add the screenshots of a roleplay played in any app, and a model that reads images (such as GLM-4.6V Flash) copies the chat out of each. The pages are joined where they overlap, you check the chat and say which speaker is you, and the adventure builder plans a world from it whose first session is that chat, so you carry on from where it ends. The pictures go to your model server only and are not kept.
-
 - **Suggested models.** The model lists in Settings show the models the benchmark measured as good that fit your graphics card (read from the card, or set by hand), with what each is best at and how long a reading takes. **Show every model** lists the rest. With nothing measured that fits, a small starter model is suggested in place of an empty list, with how to get it and how to measure your own.
 - **The Models page** lists every model on this computer with its size, whether it fits, whether it is loaded, and its benchmark figures, and chooses it for a job. With LM Studio on this computer it loads and unloads models too. Measured models that would fit and are missing are listed with their pages.
 - **Measure it.** The Models page runs the reading benchmark on any model, in the background, with progress and a Stop button, loading it alone and putting back what was loaded. The result is kept on this computer and the model lists suggest from it.
