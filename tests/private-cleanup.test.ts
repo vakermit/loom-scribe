@@ -10,6 +10,8 @@ import { folderStore } from "../src/server/vault.ts";
 import { sampleApp } from "./helpers.ts";
 
 const PASSWORD = "lantern harbour midnight";
+/** These set up and lock the shelf themselves, which the run with every world private does for every test. */
+const ON_THEIR_OWN = !!process.env.LOOM_TEST_ALL_PRIVATE;
 const FAST = { kdf: { N: 2 ** 14, r: 8, p: 1 } };
 
 async function privateApp() {
@@ -20,7 +22,7 @@ async function privateApp() {
   return t;
 }
 
-describe("leaving a private world", () => {
+describe.skipIf(ON_THEIR_OWN)("leaving a private world", () => {
   test("plain exports are refused; a sealed file says nothing and opens only with its password, as a new private world", async () => {
     const t = await privateApp();
     for (const path of [`/api/worlds/${t.worldId}/export`, `/api/worlds/${t.worldId}/template`, `/api/sessions/${t.sessionId}/export`]) expect((await t.call("GET", path)).status).toBe(409);
@@ -41,7 +43,7 @@ describe("leaving a private world", () => {
   });
 });
 
-describe("backups and restores", () => {
+describe.skipIf(ON_THEIR_OWN)("backups and restores", () => {
   test("backups carry the sealed files; a restore keeps private worlds private and leaves out their plain copies", async () => {
     const dir = mkdtempSync(join(tmpdir(), "loom-restore-"));
     try {
@@ -84,7 +86,7 @@ describe("backups and restores", () => {
   });
 });
 
-describe("LM Studio's old logs", () => {
+describe.skipIf(ON_THEIR_OWN)("LM Studio's old logs", () => {
   test("deleted only with LM Studio quit; the folder stays", async () => {
     const home = mkdtempSync(join(tmpdir(), "loom-logs-"));
     try {

@@ -19,6 +19,7 @@ bun run dev
 | `bun run start` | Serves the built UI and the API on port 4747 |
 | `bun run bench` | Measures how well a model reads story text |
 | `bun test` | The test suite |
+| `bun run test:private` | The suite again with every world private; see [privacy.md](privacy.md) |
 | `bun run typecheck` | `tsc --noEmit` over server, UI, tests and scripts |
 | `bun run check:private` | Scans every file headed for the repository for personal details |
 

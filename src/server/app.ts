@@ -100,6 +100,11 @@ export interface AppOptions {
   lmStudioRunning?: (dir: string) => Promise<boolean>;
   /** Private worlds. Made from dataDir when not given: sealed files under `private`, or in memory without a data folder. */
   shelf?: Shelf;
+  /**
+   * For the test run with every world private (LOOM_TEST_ALL_PRIVATE): each world is made private before the next
+   * request, and every request counts as unlocked. The server never sets it.
+   */
+  everyWorldPrivate?: boolean;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -224,7 +229,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
   redactLogs(() => shelf.current() !== undefined);
   /** The unlock this browser tab was given: a header, or for a picture or a download, part of the address. */
   const unlockOf = (req: Request, url: URL) => req.headers.get("x-loom-unlock") ?? (req.method === "GET" ? url.searchParams.get("u") : null);
-  const hasUnlocked = (req: Request, url: URL) => shelf.checkToken(unlockOf(req, url));
+  const hasUnlocked = (req: Request, url: URL) => (options.everyWorldPrivate ? shelf.unlocked : shelf.checkToken(unlockOf(req, url)));
   const needUnlocked = (req: Request, url: URL) => {
     if (!hasUnlocked(req, url)) throw new HttpError(423, "Unlock your private worlds first.");
   };
@@ -1343,6 +1348,11 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       } else assertLocal(req);
       const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
       if (!isApi) return await serveStatic(url.pathname);
+      if (options.everyWorldPrivate) {
+        if (!shelf.setUp) await shelf.setUpShelf("every world private, for the test run");
+        if (!shelf.unlocked) await shelf.unlock({ password: "every world private, for the test run" });
+        for (const { id } of mainDb.query<{ id: string }, []>("SELECT id FROM worlds WHERE deleted_at IS NULL").all()) shelf.makePrivate(id);
+      }
       const worldId = await worldOfRequest(req, url);
       if (worldId !== undefined && shelf.isPrivate(worldId)) {
         if (from.remote) throw new HttpError(423, "Private worlds open only on the computer Loom Scribe runs on.");

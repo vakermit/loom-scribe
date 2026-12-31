@@ -11,6 +11,8 @@ import type { LmsLike } from "../src/server/models.ts";
 import { change, sampleApp } from "./helpers.ts";
 
 const PASSWORD = "lantern harbour midnight";
+/** These set up and lock the shelf themselves, which the run with every world private does for every test. */
+const ON_THEIR_OWN = !!process.env.LOOM_TEST_ALL_PRIVATE;
 
 /** A sample world with a session, its shelf set up, and the unlock sent with every request. */
 async function privateApp(options: Parameters<typeof sampleApp>[0] = {}) {
@@ -21,7 +23,7 @@ async function privateApp(options: Parameters<typeof sampleApp>[0] = {}) {
 }
 const mainHas = (t: { db: ReturnType<typeof openDb> }, sql: string, arg: string) => t.db.query(sql).get(arg) !== null;
 
-describe("the locks", () => {
+describe.skipIf(ON_THEIR_OWN)("the locks", () => {
   test("sealing opens only with the same key and the same label, and any changed byte is caught", () => {
     const key = new Uint8Array(32).fill(7);
     const sealed = seal(key, new TextEncoder().encode("Mara keeps the desk key"), "world a");
@@ -47,7 +49,7 @@ describe("the locks", () => {
   });
 });
 
-describe("private worlds", () => {
+describe.skipIf(ON_THEIR_OWN)("private worlds", () => {
   test("making a world private moves every row out of the main database", async () => {
     const t = await privateApp();
     const view = await t.json("POST", `/api/worlds/${t.worldId}/private`, { label: "Evening story" });
@@ -148,7 +150,7 @@ describe("private worlds", () => {
   });
 });
 
-describe("sealed files on disk", () => {
+describe.skipIf(ON_THEIR_OWN)("sealed files on disk", () => {
   test("a private world is written sealed, replaced whole, and read back after a restart", () => {
     const dir = mkdtempSync(join(tmpdir(), "loom-shelf-"));
     try {
@@ -186,7 +188,7 @@ function loggingHome(): string {
   return home;
 }
 
-describe("the gate in front of the model", () => {
+describe.skipIf(ON_THEIR_OWN)("the gate in front of the model", () => {
   const lm = (logging: Partial<Record<"found" | "logSensitiveData" | "verbose" | "logIncomingTokens", boolean | null>>, link: "on" | "off" | "unknown" = "off") => ({
     provider: "lmstudio",
     baseUrl: "http://localhost:1234/v1",

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Shelf } from "../src/server/shelf.ts";
+import { routedDb, Shelf } from "../src/server/shelf.ts";
 import { memoryStore } from "../src/server/vault.ts";
 import type { LmsLike } from "../src/server/models.ts";
 import type { Measurer } from "../src/server/measure.ts";
@@ -142,7 +142,7 @@ export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Pro
   const provider = new ScriptedProvider();
   // Private worlds sealed in memory, with a quick key setting so that unlocking takes milliseconds.
   const shelf = new Shelf(db, memoryStore(), { kdf: { N: 2 ** 14, r: 8, p: 1 } });
-  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home ?? CLEAN_HOME, lmStudioRunning: options.lmStudioRunning, shelf });
+  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home ?? CLEAN_HOME, lmStudioRunning: options.lmStudioRunning, shelf, everyWorldPrivate: !!process.env.LOOM_TEST_ALL_PRIVATE });
   /** Sent with every request: a test that unlocks private worlds puts the unlock here. */
   const always: Record<string, string> = {};
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -169,7 +169,9 @@ export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Pro
       .filter((l) => l.startsWith("data: "))
       .map((l) => JSON.parse(l.slice(6)) as TurnEvent);
   };
-  return { db, provider, call, send, json, turn, shelf, always, app };
+  // With every world private, what a test reads or writes directly lands in the (one) private world's database.
+  const seen = process.env.LOOM_TEST_ALL_PRIVATE ? routedDb(db, () => shelf.openDbs()[0]?.db) : db;
+  return { db: seen, provider, call, send, json, turn, shelf, always, app };
 }
 
 const enc = new TextEncoder();
