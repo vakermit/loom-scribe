@@ -1,3 +1,4 @@
+import { homeDb } from "./routed.ts";
 import type { BinnedWorld, Message, MessageVersion, Origin, Session, TurnDebug, World, WorldModels, WorldSettings, Opening, Sampler } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
@@ -433,15 +434,15 @@ const DEFAULT_PROVIDER: ProviderConfig = {
 };
 
 export function getProviderConfig(db: DB): ProviderConfig {
-  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
+  const row = homeDb(db).query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
   const cfg = { ...DEFAULT_PROVIDER, ...(row ? JSON.parse(row.value) : {}) };
   return { ...cfg, apiKey: process.env.LOOM_SCRIBE_API_KEY ?? cfg.apiKey };
 }
 
 export function setProviderConfig(db: DB, patch: Partial<ProviderConfig>): ProviderConfig {
-  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
+  const row = homeDb(db).query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("provider");
   const next = { ...DEFAULT_PROVIDER, ...(row ? JSON.parse(row.value) : {}), ...patch };
-  db.query("INSERT INTO settings (key, value) VALUES ('provider', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+  homeDb(db).query("INSERT INTO settings (key, value) VALUES ('provider', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
     JSON.stringify(next),
   );
   return getProviderConfig(db);

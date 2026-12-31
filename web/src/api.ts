@@ -60,11 +60,35 @@ export interface WorldView {
   sessions: Session[];
   /** Which entities have a picture, each with a short hash that changes when the picture does. */
   portraits: Record<string, string>;
+  /** For a private world: what it is called while locked, and whether it is listed then. */
+  privacy?: { label: string; hidden: boolean } | null;
 }
+
+/** The private worlds' shelf, as this tab sees it. */
+export interface ShelfStatus {
+  setUp: boolean;
+  unlocked: boolean;
+  idleMinutes: number;
+  worlds: { id: string; label: string; hidden: boolean; name?: string }[];
+  where: string;
+}
+
+/**
+ * This tab's unlock for private worlds. Kept for the tab only (sessionStorage): closing the tab ends it, and it is sent
+ * as a header rather than a cookie, which other programs' pages on this computer could ride on.
+ */
+const UNLOCK = "loom-scribe-unlock";
+export const unlockToken = () => sessionStorage.getItem(UNLOCK) ?? "";
+export const setUnlockToken = (token: string) => (token ? sessionStorage.setItem(UNLOCK, token) : sessionStorage.removeItem(UNLOCK));
+const withUnlock = (url: string) => (unlockToken() ? `${url}${url.includes("?") ? "&" : "?"}u=${unlockToken()}` : url);
+const unlockHeader = (): Record<string, string> => (unlockToken() ? { "x-loom-unlock": unlockToken() } : {});
+
+/** Sent when the server says a private world is locked, so that the page can ask for the password. */
+export const LOCKED_EVENT = "loom:locked";
 
 /** Where an entity's picture is served, or nothing when it has none. */
 export const portraitUrl = (view: WorldView, entityId: string): string | undefined =>
-  view.portraits?.[entityId] ? `/api/worlds/${view.world.id}/portraits/${entityId}?v=${view.portraits[entityId]}` : undefined;
+  view.portraits?.[entityId] ? (view.privacy ? withUnlock : (u: string) => u)(`/api/worlds/${view.world.id}/portraits/${entityId}?v=${view.portraits[entityId]}`) : undefined;
 
 export interface WorldPatch {
   name?: string;
@@ -101,9 +125,10 @@ export const SIGN_IN_EVENT = "loom:sign-in";
 async function failure(res: Response): Promise<Error> {
   let message = `Request failed (${res.status})`;
   try {
-    const body = (await res.json()) as { error?: string; signIn?: boolean };
+    const body = (await res.json()) as { error?: string; signIn?: boolean; locked?: boolean };
     if (body.error) message = body.error;
     if (res.status === 401 && body.signIn) window.dispatchEvent(new Event(SIGN_IN_EVENT));
+    if (res.status === 423 && body.locked) window.dispatchEvent(new Event(LOCKED_EVENT));
   } catch {
     // The body was not JSON; the status line is all there is to report.
   }
@@ -117,7 +142,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": raw ? "application/octet-stream" : "application/json" },
+      headers: { ...unlockHeader(), ...(body === undefined ? {} : { "Content-Type": raw ? "application/octet-stream" : "application/json" }) },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
       signal,
     });
@@ -132,7 +157,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 async function stream(path: string, body: unknown, onEvent: (event: TurnEvent) => void, signal: AbortSignal): Promise<void> {
   const res = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...unlockHeader(), "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
@@ -246,7 +271,15 @@ export const api = {
   resetWorld: (id: string) => request<WorldView>("POST", `/api/worlds/${id}/reset`, {}),
   backups: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("GET", "/api/backups"),
   backUpNow: () => request<{ backups: BackupInfo[]; folder: string; keep: number }>("POST", "/api/backups"),
-  exportUrl: (id: string) => `/api/worlds/${id}/export`,
+  exportUrl: (id: string) => withUnlock(`/api/worlds/${id}/export`),
+  shelf: () => request<ShelfStatus>("GET", "/api/shelf"),
+  shelfSetUp: (password: string) => request<{ recoveryKey: string; token: string }>("POST", "/api/shelf/setup", { password }),
+  shelfUnlock: (secret: { password?: string; recoveryKey?: string }) => request<{ token: string }>("POST", "/api/shelf/unlock", secret),
+  shelfLock: () => request<{ ok: true }>("POST", "/api/shelf/lock"),
+  shelfPassword: (password: string) => request<{ ok: true }>("POST", "/api/shelf/password", { password }),
+  makePrivate: (id: string, cover: { label: string; hidden: boolean }) => request<WorldView>("POST", `/api/worlds/${id}/private`, cover),
+  setCover: (id: string, cover: { label?: string; hidden?: boolean }) => request<WorldView>("PATCH", `/api/worlds/${id}/private`, cover),
+  makePlain: (id: string) => request<WorldView>("DELETE", `/api/worlds/${id}/private`),
   templateUrl: (id: string) => `/api/worlds/${id}/template`,
   /** A new, empty world from a template file: kinds of entry, writing style and settings, no story. */
   worldFromTemplate: (template: unknown) => request<WorldView>("POST", "/api/worlds/from-template", { template }),
@@ -277,7 +310,7 @@ export const api = {
   /** A SillyTavern chat (.jsonl), sent as it is. */
   importChat: (worldId: string, file: File) => request<{ session: Session; notes: string[] }>("POST", `/api/worlds/${worldId}/sessions/chat`, file),
   importSession: (worldId: string, bundle: SessionBundle) => request<Session>("POST", `/api/worlds/${worldId}/sessions/import`, bundle),
-  sessionExportUrl: (id: string) => `/api/sessions/${id}/export`,
+  sessionExportUrl: (id: string) => withUnlock(`/api/sessions/${id}/export`),
   sessionStoryUrl: (id: string) => `/api/sessions/${id}/story`,
   editMessage: (id: string, content: string) => request<SessionView>("PATCH", `/api/messages/${id}`, { content }),
   startFrom: (sessionId: string, index: number) => request<SessionView>("POST", `/api/sessions/${sessionId}/opening`, { index }),

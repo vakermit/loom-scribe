@@ -3,7 +3,8 @@ import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "..
 import type { TurnOptions } from "./api.ts";
 import { WorldModelsBar } from "./components/WorldModelsBar.tsx";
 import { worldTree } from "../../src/shared/tree.ts";
-import { api, errorText, portraitUrl } from "./api.ts";
+import { api, errorText, LOCKED_EVENT, portraitUrl, setUnlockToken, type ShelfStatus } from "./api.ts";
+import { UnlockDialog } from "./components/Shelf.tsx";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
 import { Chat } from "./components/Chat.tsx";
 import type { StreamState } from "./components/Chat.tsx";
@@ -20,6 +21,8 @@ type Tab = "world" | "review" | "log" | "find" | "notes" | "saves" | "debug";
 type Turn = (onEvent: (event: TurnEvent) => void, signal: AbortSignal) => Promise<void>;
 
 const NEW = "__new";
+/** A locked private world in the world list: choosing it asks for the password. */
+const LOCKED = "__locked:";
 const MANAGE = "__manage";
 
 /** The Manage pages live behind the address's hash, so Back and a reload behave as they would on any page. */
@@ -60,23 +63,46 @@ export function App() {
   const [openEntry, setOpenEntry] = useState<{ id: string; n: number } | null>(null);
   const [acting, setActing] = useState(false);
   const [route, setRoute] = useState<Route>(readRoute);
+  const [shelf, setShelf] = useState<ShelfStatus | null>(null);
+  /** The unlock dialog is open; with a world to open once unlocked. */
+  const [unlocking, setUnlocking] = useState<{ worldId?: string } | null>(null);
   const abort = useRef<AbortController | null>(null);
   const lastReplyId = useRef<string | null>(null);
   const busy = stream !== null;
 
-  const boot = useCallback(() => {
+  const boot = useCallback((open?: string) => {
     setBootError("");
+    void api.shelf().then(setShelf, () => setShelf(null));
     Promise.all([api.worlds(), api.templates(), api.settings()])
       .then(([w, t, s]) => {
         setWorlds(w);
         setTemplates(t);
         setSettings(s);
-        setWorldId((prev) => (w.some((x) => x.id === prev) ? prev : (w[0]?.id ?? "")));
+        setWorldId((prev) => (open && w.some((x) => x.id === open) ? open : w.some((x) => x.id === prev) ? prev : (w[0]?.id ?? "")));
       })
       .catch((err) => setBootError(errorText(err)));
   }, []);
 
-  useEffect(boot, [boot]);
+  useEffect(() => boot(), [boot]);
+
+  // A private world answered that it is locked: this tab's unlock ended (locked elsewhere, or left idle).
+  useEffect(() => {
+    const onLocked = () => {
+      setUnlockToken("");
+      setUnlocking((u) => u ?? {});
+    };
+    window.addEventListener(LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(LOCKED_EVENT, onLocked);
+  }, []);
+
+  const lockShelf = async () => {
+    try {
+      await api.shelfLock();
+    } finally {
+      setUnlockToken("");
+      boot();
+    }
+  };
 
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
@@ -314,6 +340,7 @@ export function App() {
   /** After the Manage pages changed something: worlds may be gone, sessions emptied or removed, the record rolled back. */
   const resync = async () => {
     try {
+      void api.shelf().then(setShelf, () => undefined);
       const ws = await api.worlds();
       setWorlds(ws);
       if (!ws.some((w) => w.id === worldId)) {
@@ -422,7 +449,7 @@ export function App() {
         <div className="create-card">
           <h1>Loom Scribe</h1>
           <p className="banner-inline">{bootError}</p>
-          <button type="button" className="btn btn-primary" onClick={boot}>
+          <button type="button" className="btn btn-primary" onClick={() => boot()}>
             Try again
           </button>
         </div>
@@ -457,7 +484,22 @@ export function App() {
         <button type="button" className="link-btn" onClick={() => setSettingsOpen(true)}>
           Settings and import
         </button>
-        {settingsDialog}
+        {shelf?.setUp && (
+          <button type="button" className="link-btn" onClick={() => setUnlocking({ worldId: shelf.worlds[0]?.id })}>
+            Unlock private worlds
+          </button>
+        )}
+        {unlocking && (
+        <UnlockDialog
+          onClose={() => setUnlocking(null)}
+          onUnlocked={() => {
+            const open = unlocking.worldId;
+            setUnlocking(null);
+            boot(open);
+          }}
+        />
+      )}
+      {settingsDialog}
       </main>
     );
   }
@@ -508,6 +550,7 @@ export function App() {
             onChange={(e) => {
               if (e.target.value === NEW) setCreating(true);
               else if (e.target.value === MANAGE) go("#/manage");
+              else if (e.target.value.startsWith(LOCKED)) setUnlocking({ worldId: e.target.value.slice(LOCKED.length) });
               else {
                 setWorldId(e.target.value);
                 go("");
@@ -520,6 +563,13 @@ export function App() {
                 {w.name}
               </option>
             ))}
+            {!shelf?.unlocked &&
+              shelf?.worlds.map((w) => (
+                <option key={w.id} value={LOCKED + w.id}>
+                  {"\u{1F512} "}
+                  {w.label}
+                </option>
+              ))}
             <option value={NEW}>+ New world</option>
             <option value={MANAGE}>Manage worlds…</option>
           </select>
@@ -565,6 +615,11 @@ export function App() {
           <span className="dot" aria-hidden="true" />
           {settings.chatModel || "No model selected"}
         </button>
+        {shelf?.setUp && (
+          <button type="button" className="btn btn-quiet" title={shelf.unlocked ? "Close every private world in this tab and the others" : "Open your private worlds in this tab"} onClick={() => (shelf.unlocked ? void lockShelf() : setUnlocking({}))}>
+            {shelf.unlocked ? "Lock private" : "Unlock private"}
+          </button>
+        )}
         <button type="button" className="btn btn-quiet" aria-pressed={debugOn} onClick={() => setDebugOn((d) => !d)}>
           Debug {debugOn ? "on" : "off"}
         </button>
@@ -724,6 +779,16 @@ export function App() {
             <CreateWorld templates={templates} firstRun={false} onCreated={adoptWorld} onCancel={() => setCreating(false)} />
           </div>
         </div>
+      )}
+      {unlocking && (
+        <UnlockDialog
+          onClose={() => setUnlocking(null)}
+          onUnlocked={() => {
+            const open = unlocking.worldId;
+            setUnlocking(null);
+            boot(open);
+          }}
+        />
       )}
       {settingsDialog}
     </div>

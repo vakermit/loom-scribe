@@ -2822,3 +2822,48 @@ pre {
 .privacy-list li.privacy-fail {
   border-left: 3px solid var(--danger);
 }
+
+.dialog-small {
+  max-width: 460px;
+}
+
+.shelf-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recovery-key {
+  font-family: ui-monospace, monospace;
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  text-align: center;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+.privacy-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 16px 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+
+.privacy-panel h3 {
+  margin: 0;
+}
+
+.tag-private {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  vertical-align: middle;
+  background: var(--accent-soft);
+}

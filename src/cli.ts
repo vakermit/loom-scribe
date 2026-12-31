@@ -215,6 +215,8 @@ async function stop(): Promise<void> {
   }
   const h = await health(state.port);
   if (h && h.pid === state.pid) {
+    // Seals open private worlds to their files first: ending the process gives it no chance to.
+    await fetch(`http://localhost:${state.port}/api/shelf/lock`, { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
     process.kill(state.pid);
     const still = await waitFor(() => health(state.port, 400), (v) => v === undefined, 8000);
     if (still) {

@@ -1,3 +1,5 @@
+import { Shelf } from "../src/server/shelf.ts";
+import { memoryStore } from "../src/server/vault.ts";
 import type { LmsLike } from "../src/server/models.ts";
 import type { Measurer } from "../src/server/measure.ts";
 import type { Gpu } from "../src/server/gpu.ts";
@@ -127,18 +129,22 @@ export class ScriptedProvider implements Provider {
 export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Promise<Gpu | undefined>; measurer?: Measurer; home?: string; lmStudioRunning?: (dir: string) => Promise<boolean> } = {}) {
   const db = openDb(":memory:");
   const provider = new ScriptedProvider();
-  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home, lmStudioRunning: options.lmStudioRunning });
+  // Private worlds sealed in memory, with a quick key setting so that unlocking takes milliseconds.
+  const shelf = new Shelf(db, memoryStore(), { kdf: { N: 2 ** 14, r: 8, p: 1 } });
+  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home, lmStudioRunning: options.lmStudioRunning, shelf });
+  /** Sent with every request: a test that unlocks private worlds puts the unlock here. */
+  const always: Record<string, string> = {};
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app(
       new Request(`http://localhost:4747${path}`, {
         method,
-        headers: { host: "localhost:4747", "content-type": "application/json", ...headers },
+        headers: { host: "localhost:4747", "content-type": "application/json", ...always, ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
   /** Sends a body as-is (bytes, text), optionally with an abort signal. */
   const send = (method: string, path: string, body?: BodyInit, headers: Record<string, string> = {}, signal?: AbortSignal) =>
-    app(new Request(`http://localhost:4747${path}`, { method, headers: { host: "localhost:4747", ...headers }, body, signal }));
+    app(new Request(`http://localhost:4747${path}`, { method, headers: { host: "localhost:4747", ...always, ...headers }, body, signal }));
   const json = async (method: string, path: string, body?: unknown) => {
     const res = await call(method, path, body);
     const data = (await res.json()) as any;
@@ -152,7 +158,7 @@ export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Pro
       .filter((l) => l.startsWith("data: "))
       .map((l) => JSON.parse(l.slice(6)) as TurnEvent);
   };
-  return { db, provider, call, send, json, turn };
+  return { db, provider, call, send, json, turn, shelf, always, app };
 }
 
 const enc = new TextEncoder();

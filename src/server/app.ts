@@ -61,6 +61,8 @@ import { CLOCK_SEED, MAX_CUSTOM_TYPES, TEMPLATES, TIMES_OF_DAY, customType, getT
 import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { baseOf, cleanBase, createRemoteGuard, getRemote, lanAddresses, newToken, pairUrl, qrSvg, remotePort, setRemote, type RemoteConfig } from "./remote.ts";
 import { HttpError, newId, norm } from "./util.ts";
+import { LOCKED, routedDb, Shelf } from "./shelf.ts";
+import { folderStore, memoryStore } from "./vault.ts";
 
 export const VERSION = "0.8.0";
 
@@ -93,6 +95,8 @@ export interface AppOptions {
   home?: string;
   /** Whether LM Studio runs, before its settings are changed. Tests give a pretend one. */
   lmStudioRunning?: (dir: string) => Promise<boolean>;
+  /** Private worlds. Made from dataDir when not given: sealed files under `private`, or in memory without a data folder. */
+  shelf?: Shelf;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -110,6 +114,9 @@ export interface RequestFrom {
   /** The other end's address, for a remote request. */
   ip?: string;
 }
+
+/** Requests that came in on the remote listener. */
+const fromRemote = new WeakMap<Request, boolean>();
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -170,7 +177,51 @@ function sse(req: Request, run: (signal: AbortSignal) => AsyncGenerator<TurnEven
 const optionalName = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 export function createApp(options: AppOptions): (req: Request, from?: RequestFrom) => Promise<Response> {
-  const { db } = options;
+  const mainDb = options.db;
+  const shelf = options.shelf ?? new Shelf(mainDb, options.dataDir ? folderStore(join(options.dataDir, "private")) : memoryStore());
+  // Reads and writes go to the database of the private world a request is about, or else to the main one.
+  const db = routedDb(mainDb, () => shelf.scope.getStore()?.db);
+  /** The unlock this browser tab was given: a header, or for a picture or a download, part of the address. */
+  const unlockOf = (req: Request, url: URL) => req.headers.get("x-loom-unlock") ?? (req.method === "GET" ? url.searchParams.get("u") : null);
+  const hasUnlocked = (req: Request, url: URL) => shelf.checkToken(unlockOf(req, url));
+  const needUnlocked = (req: Request, url: URL) => {
+    if (!hasUnlocked(req, url)) throw new HttpError(423, "Unlock your private worlds first.");
+  };
+  /** The world a request is about, when its address names it or something in it. */
+  const worldOfRequest = async (req: Request, url: URL): Promise<string | undefined> => {
+    const path = url.pathname;
+    const owner = (sql: string, arg: string | number): string | undefined => {
+      const row = mainDb.query<{ w: string | null }, [string | number]>(sql).get(arg);
+      if (row) return row.w ?? undefined;
+      if (!shelf.hasPrivate()) return undefined;
+      // Not in the main database: it may be in a private world, which only an unlocked tab may look in.
+      if (!hasUnlocked(req, url)) throw new HttpError(423, LOCKED);
+      return shelf.ownerIn(sql, arg);
+    };
+    let m: RegExpExecArray | null;
+    if ((m = /^\/api\/worlds\/([\w-]+)(?:\/|$)/.exec(path))) return m[1] === "import" || m[1] === "from-template" ? undefined : m[1];
+    if ((m = /^\/api\/sessions\/([\w-]+)(?:\/|$)/.exec(path))) return owner("SELECT world_id AS w FROM sessions WHERE id = ?", m[1]!);
+    if ((m = /^\/api\/messages\/([\w-]+)$/.exec(path))) return owner("SELECT s.world_id AS w FROM messages m JOIN sessions s ON s.id = m.session_id WHERE m.id = ?", m[1]!);
+    if ((m = /^\/api\/events\/(\d+)\//.exec(path))) return owner("SELECT world_id AS w FROM events WHERE id = ?", Number(m[1]));
+    if ((m = /^\/api\/checkpoints\/([\w-]+)(?:\/|$)/.exec(path))) return owner("SELECT world_id AS w FROM checkpoints WHERE id = ?", m[1]!);
+    if ((m = /^\/api\/builder\/([\w-]+)(?:\/|$)/.exec(path))) return owner("SELECT world_id AS w FROM drafts WHERE id = ?", m[1]!);
+    if (path === "/api/builder" && req.method === "POST") {
+      const b = (await req.clone().json().catch(() => null)) as { worldId?: unknown } | null;
+      return typeof b?.worldId === "string" ? b.worldId : undefined;
+    }
+    if (path.startsWith("/v1/")) {
+      const wanted = req.headers.get("x-loom-world") ?? getProviderConfig(mainDb).proxyWorldId;
+      if (wanted && shelf.isPrivate(wanted)) throw new HttpError(423, "The proxy does not serve private worlds: their story would leave Loom Scribe with every request.");
+    }
+    return undefined;
+  };
+  /** A world made inside a private world (a branch) goes into a private file of its own; then its view. */
+  const madeHere = (worldId: string) => {
+    const here = shelf.current();
+    if (!here) return worldView(worldId);
+    shelf.adopt(here, worldId);
+    return shelf.within(worldId, () => worldView(worldId));
+  };
   const guard = createRemoteGuard(db);
   const localPort = options.localPort ?? 4747;
   let remoteError: string | undefined;
@@ -260,6 +311,8 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       sessions: listSessions(db, id),
       /** Which entities have a picture, each with a short hash that changes when the picture does. */
       portraits: portraitStamps(db, id),
+      /** For a private world: what it is called while locked, and whether it is listed then. */
+      privacy: shelf.cover(id),
     };
   };
 
@@ -567,8 +620,71 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       },
     ],
 
-    ["GET", /^\/api\/worlds$/, () => listWorlds(db)],
-    ["GET", /^\/api\/overview$/, () => overview(db)],
+    ["GET", /^\/api\/worlds$/, ({ req, url }) => [...listWorlds(db), ...(hasUnlocked(req, url) ? shelf.openWorlds() : [])]],
+    [
+      "GET",
+      /^\/api\/overview$/,
+      ({ req, url }) => [
+        ...overview(db),
+        ...(hasUnlocked(req, url) ? shelf.openDbs().flatMap(({ id }) => shelf.within(id, () => overview(db).map((o) => ({ ...o, world: { ...o.world, private: true } })))) : []),
+      ],
+    ],
+    // Private worlds: the shelf password, unlocking for this tab, locking, and moving a world in or out.
+    ["GET", /^\/api\/shelf$/, ({ req, url }) => shelf.status(hasUnlocked(req, url))],
+    ["POST", /^\/api\/shelf\/setup$/, async ({ body }) => shelf.setUpShelf(String((await body()).password ?? ""))],
+    [
+      "POST",
+      /^\/api\/shelf\/unlock$/,
+      async ({ req, body }) => {
+        if (fromRemote.get(req)) throw new HttpError(423, "Private worlds open only on the computer Loom Scribe runs on.");
+        const b = await body();
+        return { token: await shelf.unlock({ password: typeof b.password === "string" ? b.password : undefined, recoveryKey: typeof b.recoveryKey === "string" ? b.recoveryKey : undefined }) };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/shelf\/lock$/,
+      () => {
+        shelf.lock();
+        return { ok: true };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/shelf\/password$/,
+      async ({ req, url, body }) => {
+        needUnlocked(req, url);
+        await shelf.changePassword(String((await body()).password ?? ""));
+        return { ok: true };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/worlds\/([\w-]+)\/private$/,
+      async ({ req, url, p, body }) => {
+        needUnlocked(req, url);
+        const b = await body();
+        shelf.makePrivate(p[0]!, { label: typeof b.label === "string" ? b.label : undefined, hidden: b.hidden === true });
+        return shelf.within(p[0]!, () => worldView(p[0]!));
+      },
+    ],
+    [
+      "PATCH",
+      /^\/api\/worlds\/([\w-]+)\/private$/,
+      async ({ p, body }) => {
+        const b = await body();
+        shelf.setCover(p[0]!, { label: typeof b.label === "string" ? b.label : undefined, hidden: typeof b.hidden === "boolean" ? b.hidden : undefined });
+        return worldView(p[0]!);
+      },
+    ],
+    [
+      "DELETE",
+      /^\/api\/worlds\/([\w-]+)\/private$/,
+      ({ p }) => {
+        shelf.makePlain(p[0]!);
+        return shelf.outside(() => worldView(p[0]!));
+      },
+    ],
     [
       "GET",
       /^\/api\/worlds\/([\w-]+)\/search$/,
@@ -641,8 +757,10 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       "DELETE",
       /^\/api\/worlds\/([\w-]+)$/,
       ({ p, url }) => {
+        // A private world has no bin: it goes for good, so no copy of it waits anywhere.
+        if (shelf.current() === p[0]) shelf.remove(p[0]!);
         // Deleting puts a world in the bin. `?forever=1` removes it for good, from the bin or straight away.
-        if (url.searchParams.get("forever") === "1") purgeWorld(db, p[0]!);
+        else if (url.searchParams.get("forever") === "1") purgeWorld(db, p[0]!);
         else deleteWorld(db, p[0]!);
         return { ok: true };
       },
@@ -775,12 +893,12 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     [
       "POST",
       /^\/api\/checkpoints\/([\w-]+)\/branch$/,
-      async ({ p, body }) => worldView(branchCheckpoint(db, p[0]!, optionalName((await body()).name)).id),
+      async ({ p, body }) => madeHere(branchCheckpoint(db, p[0]!, optionalName((await body()).name)).id),
     ],
     [
       "POST",
       /^\/api\/worlds\/([\w-]+)\/branch$/,
-      async ({ p, body }) => worldView(branchWorld(db, getWorld(db, p[0]!).id, optionalName((await body()).name)).id),
+      async ({ p, body }) => madeHere(branchWorld(db, getWorld(db, p[0]!).id, optionalName((await body()).name)).id),
     ],
     ["DELETE", /^\/api\/checkpoints\/([\w-]+)$/, ({ p }) => listCheckpoints(db, deleteCheckpoint(db, p[0]!))],
     [
@@ -830,7 +948,9 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const found = getPortrait(db, getWorld(db, p[0]!).id, p[1]!);
         if (!found) throw new HttpError(404, "No picture");
         // The address carries the picture's hash, so a stored copy never goes stale.
-        return new Response(new Blob([new Uint8Array(found.image)]), { headers: { "Content-Type": found.mime, "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+        // A private world's pictures are not kept by the browser, whose cache is a plain folder on disk.
+        const cache = shelf.current() ? "no-store" : "private, max-age=31536000, immutable";
+        return new Response(new Blob([new Uint8Array(found.image)]), { headers: { "Content-Type": found.mime, "Cache-Control": cache, "X-Content-Type-Options": "nosniff" } });
       },
     ],
     [
@@ -1084,13 +1204,24 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
 
   return async (req, from = {}) => {
     const url = new URL(req.url);
+    let inPrivate: string | undefined;
     try {
       if (from.remote) {
+        fromRemote.set(req, true);
         const answer = await guard.check(req, url, from.ip ?? "unknown");
         if (answer) return answer;
       } else assertLocal(req);
       const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
       if (!isApi) return await serveStatic(url.pathname);
+      const worldId = await worldOfRequest(req, url);
+      if (worldId !== undefined && shelf.isPrivate(worldId)) {
+        if (from.remote) throw new HttpError(423, "Private worlds open only on the computer Loom Scribe runs on.");
+        // The page must be Loom Scribe's own, port and all: another program on this computer is another site.
+        const origin = req.headers.get("origin");
+        if (origin && new URL(origin).host !== req.headers.get("host")) throw new HttpError(403, "Cross-site requests are not allowed");
+        if (!hasUnlocked(req, url)) throw new HttpError(423, LOCKED);
+        inPrivate = worldId;
+      }
       for (const [method, pattern, handler] of routes) {
         const match = req.method === method ? pattern.exec(url.pathname) : null;
         if (!match) continue;
@@ -1101,14 +1232,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
             throw new HttpError(400, "Request body must be JSON");
           }
         };
-        const result = await handler({ req, url, p: match.slice(1), body });
+        const run = () => handler({ req, url, p: match.slice(1), body });
+        const result = await (inPrivate ? shelf.within(inPrivate, run) : run());
         return result instanceof Response ? result : Response.json(result);
       }
       throw new HttpError(404, "No such route");
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;
-      if (status === 500) console.error(err);
-      return Response.json({ error: err instanceof Error ? err.message : String(err) }, { status });
+      // Inside a private world the log gets the kind of fault only: a message may quote the story.
+      if (status === 500) console.error(...(inPrivate ? ["[loom-scribe] fault in a private world:", err instanceof Error ? err.name : "unknown"] : [err]));
+      return Response.json({ error: err instanceof Error ? err.message : String(err), ...(status === 423 ? { locked: true } : {}) }, { status });
     }
   };
 }

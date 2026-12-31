@@ -3,6 +3,7 @@
  * this computer the model is loaded alone first, as the benchmark's figures assume, and what was loaded before is put
  * back afterwards. The result is kept on this computer and the model lists suggest from it.
  */
+import { homeDb } from "./routed.ts";
 import { type BenchProgress, type BenchResult, runBench } from "../bench/run.ts";
 import { DEFAULT_TRIAL_MINUTES } from "../shared/catalog.ts";
 import type { MeasureJob } from "../shared/types.ts";
@@ -15,7 +16,7 @@ import { HttpError } from "./util.ts";
 const BENCH_CONTEXT = 8192;
 
 export function getMeasured(db: DB): Record<string, BenchResult> {
-  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("measured");
+  const row = homeDb(db).query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("measured");
   try {
     return row ? (JSON.parse(row.value) as Record<string, BenchResult>) : {};
   } catch {
@@ -25,7 +26,7 @@ export function getMeasured(db: DB): Record<string, BenchResult> {
 
 export function saveMeasured(db: DB, result: BenchResult): void {
   const all = { ...getMeasured(db), [result.model]: result };
-  db.query("INSERT INTO settings (key, value) VALUES ('measured', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(all));
+  homeDb(db).query("INSERT INTO settings (key, value) VALUES ('measured', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(all));
 }
 
 type Bench = typeof runBench;

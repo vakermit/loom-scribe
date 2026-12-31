@@ -247,6 +247,8 @@ export interface World {
   createdAt: string;
   /** Set on a world that was branched from another. */
   origin?: Origin;
+  /** Set on a private world, kept in its own sealed file. */
+  private?: boolean;
 }
 
 export interface Session {

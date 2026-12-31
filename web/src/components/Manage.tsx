@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { BinnedWorld, SessionBundle, Template, WorldBundle, WorldOverview } from "../../../src/shared/types.ts";
 import { originLine, worldTree } from "../../../src/shared/tree.ts";
 import { api, errorText } from "../api.ts";
+import { PrivacyPanel } from "./Shelf.tsx";
 
 interface Props {
   /** The world whose sessions are listed. Null lists the worlds. */
@@ -317,7 +318,10 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
         <span>{world.name}</span>
       </nav>
       <header className="manage-head">
-        <h2 id="manage-title">Sessions in {world.name}</h2>
+        <h2 id="manage-title">
+          Sessions in {world.name}
+          {world.private && <span className="tag-private">Private</span>}
+        </h2>
         <div className="manage-actions">
           {picker(
             "Import a session or chat",
@@ -339,6 +343,14 @@ export function Manage({ worldId, templates, currentWorldId, currentSessionId, o
           </button>
         </div>
       </header>
+      <PrivacyPanel
+        worldId={world.id}
+        isPrivate={!!world.private}
+        onChanged={() => {
+          void load();
+          void onChanged();
+        }}
+      />
       {messages}
       {sessions.length === 0 ? (
         <p className="muted">This world has no sessions. One is started when you open it.</p>

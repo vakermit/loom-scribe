@@ -7,6 +7,7 @@
 //
 // Remote requests come in on a second listener, on its own port and every network interface. The first listener stays
 // on 127.0.0.1 and keeps its checks, so turning this on changes nothing for the browser on this machine.
+import { homeDb } from "./routed.ts";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { networkInterfaces } from "node:os";
 import qrcode from "qrcode-generator";
@@ -33,13 +34,13 @@ const MOST_FAILURES = 20;
 const LOCKOUT_MS = 15 * 60_000;
 
 export function getRemote(db: DB): RemoteConfig {
-  const row = db.query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("remote");
+  const row = homeDb(db).query<{ value: string }, [string]>("SELECT value FROM settings WHERE key = ?").get("remote");
   return { ...DEFAULT, ...(row ? JSON.parse(row.value) : {}) };
 }
 
 export function setRemote(db: DB, patch: Partial<RemoteConfig>): RemoteConfig {
   const next = { ...getRemote(db), ...patch };
-  db.query("INSERT INTO settings (key, value) VALUES ('remote', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
+  homeDb(db).query("INSERT INTO settings (key, value) VALUES ('remote', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(
     JSON.stringify(next),
   );
   return next;

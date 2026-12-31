@@ -232,6 +232,14 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | `GET /api/models/guide` | | `{ gpu, models, missing, canLoad }`: every model the server lists or LM Studio has on disk, each with `sizeGb`, `loaded`, `contextLength`, `tested` (benchmark figures), `fits` (`yes`, `tight` or `no` with 8K context) and `suggested`; measured models worth downloading; and whether Loom Scribe can load models itself |
 | `POST /api/models/load` | `{ id, contextLength?, unload?: string[] }` | Loads a model on disk with LM Studio's command line, first unloading those in `unload`. The guide. Only for LM Studio on this computer |
 | `POST /api/models/unload` | `{ id }` | Unloads it. The guide |
+| `GET /api/shelf` | | Private worlds as this tab sees them: `{ setUp, unlocked, idleMinutes, worlds: [{ id, label, hidden, name? }] }`. Hidden worlds and names are left out until this tab unlocks |
+| `POST /api/shelf/setup` | `{ password }` | Sets the password: `{ recoveryKey, token }`. 409 if one is set |
+| `POST /api/shelf/unlock` | `{ password }` or `{ recoveryKey }` | `{ token }` for this tab, sent back as the `X-Loom-Unlock` header (or `?u=` on a picture or a download). 401 when wrong |
+| `POST /api/shelf/lock` | | Seals and closes every private world, and ends every tab's unlock |
+| `POST /api/shelf/password` | `{ password }` | A new password, while unlocked |
+| `POST /api/worlds/:id/private` | `{ label?, hidden? }` | Makes the world private |
+| `PATCH /api/worlds/:id/private` | `{ label?, hidden? }` | What it is called while locked, and whether it is listed then |
+| `DELETE /api/worlds/:id/private` | | Makes it not private again |
 | `POST /api/privacy/lmstudio-logging-off` | | Turns LM Studio's prompt, verbose and token logging off in its server settings file, keeping a copy; 409 while LM Studio runs. `{ checks, canTurnOff }` |
 | `GET /api/privacy` | | `{ checks }`: where the model server may keep your stories (LM Studio's prompt logging and log folder, LM Link, a server off this computer, Ollama's debug log), each with `level`, `title` and `fix` |
 | `POST /api/models/measure` | `{ id, trialMinutes? }` | Starts the benchmark on a model in the background (409 while one runs). `{ job }` |

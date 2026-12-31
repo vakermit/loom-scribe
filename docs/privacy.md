@@ -1,5 +1,22 @@
 # Privacy
 
+## Private worlds
+
+A world can be made **private**: it is moved out of the main database into a file of its own, locked with a password, and opened only in a browser tab where the password was given.
+
+- **Set a password** on a world's Manage page, under **Make it private**. One password opens every private world. A few words in a row make a good one; it must be at least 10 characters.
+- **Keep the recovery key.** It is shown once, when the password is set, and you type part of it back. If the password is forgotten, the recovery key is the only other way in: nobody, including Loom Scribe, can open a private world without one of them.
+- **Unlock** from the top bar, or by choosing a locked world in the world list. The unlock lasts for that tab: closing the tab ends it. **Lock private** closes every private world, in every tab. They also lock after 30 minutes without use, and when `loom-scribe stop` ends the server.
+- **While locked**, a private world is listed under a name you choose ("Private world" unless you change it), or not listed at all if you tick **Leave it out of the list while locked**.
+- **Make it not private** moves it back into the main database. **Deleting** a private world deletes it for good; it does not go to the bin.
+- A **branch** of a private world is private too, in a file of its own.
+
+How it is kept: each private world is a SQLite database sealed with AES-256-GCM under its own random key, in `data/private/<id>.loomw`. While unlocked it is read into memory and sealed back to its file a few seconds after each change; the version before is kept as `.bak`. The world keys are sealed with a shelf key, and the shelf key with a key made from your password by scrypt (and again from the recovery key). When a world is made private, the main database overwrites the deleted rows and is compacted, so its story is not left in free pages or the write-ahead log. Requests about a private world need this tab's unlock, sent as a header rather than a cookie, and must come from Loom Scribe's own page, port and all.
+
+What it protects: copies of your data folder (a backup drive, a synced folder, a copied file) and a person opening Loom Scribe on your computer without the password. What it does not: anyone using your computer account while the worlds are unlocked, programs running as you, and the model server, which is sent the story with every turn (see below). For someone who shares your computer, a separate Windows or macOS account is the real wall. Copies made before a world was made private (backups, downloaded files) are not changed. Private worlds open only on the computer Loom Scribe runs on, not from a phone over remote access, and the OpenAI-compatible proxy refuses them.
+
+## Where your stories may go
+
 Loom Scribe keeps your worlds in one database on this computer and sends nothing to anyone but the model server you choose (and, only when you turn it on, Wikipedia or a Fandom wiki for the adventure builder's lookups). The model server is the part to look at: with every turn it is sent the world's record, the story so far and what you typed.
 
 ## What the model server may keep

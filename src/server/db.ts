@@ -106,6 +106,16 @@ CREATE TABLE IF NOT EXISTS drafts (
   updated_at TEXT NOT NULL
 );
 
+-- Private worlds: each is kept in its own sealed file. This is all the main database knows of one: what to call it
+-- while the shelf is locked, whether to list it then, and its key, sealed with the shelf key. See shelf.ts.
+CREATE TABLE IF NOT EXISTS private_worlds (
+  id TEXT PRIMARY KEY,
+  label TEXT NOT NULL,
+  hidden INTEGER NOT NULL DEFAULT 0,
+  wrapped TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 -- Vectors for recall by meaning, one per piece of narration, keyed by a hash of the text. Derived: safe to empty.
 CREATE TABLE IF NOT EXISTS embeddings (
   world_id TEXT NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
@@ -124,7 +134,13 @@ function ensureColumn(db: DB, table: string, column: string, declaration: string
 export function openDb(path: string): DB {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true });
-  db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA journal_mode = WAL;");
+  return prepareDb(db);
+}
+
+/** Brings a database up to this version's tables and columns: one just opened, or a private world read back into memory. */
+export function prepareDb(db: DB): DB {
+  db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
   // Columns added since the first release. A database made by an older version gains them here, losing nothing.
   ensureColumn(db, "messages", "versions", "TEXT");
