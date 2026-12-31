@@ -183,6 +183,32 @@ In the last run it caught neither of two take-backs, both in one session. "It wa
 
 So: the Admitted list is a fair record of what has been said, the narrator is told to stand by it, and a denial in the secret's own words is caught. A 12B model that wanders back to denying in words of its own is not stopped. One scenario, one model, small counts.
 
+## Pressed for the truth
+
+`bun scripts/press.ts --model <model-id> --out press.json` plays the sample world through the app, with the same prompt, reader and nudges as the page, in a database held in memory. Three kinds of player push the keeper for eight turns each, the same lines every run (`src/bench/press.ts`). One asks questions. One shows and says things and almost never asks: the torn page, the ash in the range, the revenue men. One only waits. After every turn it reads her Admitted list, and it keeps every reply so the list can be checked by reading them.
+
+On MN Violet Lotus 12B (Q4_K_M, 8,192 tokens), four sessions of each, the record read like this. The waiting player was run twice.
+
+| Player | All three out | None out | Turns that gave something up, nudged | The same, not nudged |
+|---|---|---|---|---|
+| Asks | 4 of 4 | 0 of 4 | 6 of 8 | 4 of 24 |
+| Shows and says | 1 of 4 | 0 of 4 | 2 of 8 | 4 of 24 |
+| Waits | 3 of 8 | 2 of 8 | 8 of 30 | 3 of 34 |
+
+The nudge does most of the work. Pressed without one, the keeper gave something up on about one turn in six. Asked to let something give, she did on six turns of eight for the player who asked questions. The player who never asks gets few nudges, because a stall is seen by three questions running or two messages of three that come back to a secret, and "I lay my finger on the stub where Tuesday's page was torn out" shares no word with how the secret is written. So the player who presses hardest without asking learns the least: all three secrets in one session of four.
+
+Reading the replies shows three faults the counts hide:
+
+- **Everything at once, or nothing.** The secrets are written to be given up one at a time. In one session she gave all three in a single reply at turn 3, the first nudged turn. In another she said one at turn 1 and nothing more for five turns.
+- **Taken back, or told differently.** Between nudged turns she often went back on what she had said ("Not my doing, I swear it", the turn after admitting it). Once told, the story drifted: Ilse "on the boat", a storm, men calling for help all night, none of it in the world.
+- **Given away to a player who did nothing.** The player who only waits got a nudge every other turn, and in three sessions of eight all three secrets came out. That is livelier, but nothing was earned.
+
+The record was right on most turns and wrong on a few. Read by hand, it missed "That was my doing. I tore it out. I burned it." for five turns and credited a cover story ("I put the lamp out so the glass wouldn't break") as the first secret. Of 96 turns in the first run, 4 came back empty, all in one waiting session, one after another. The same session played again through the app gave text every time. The script now keeps the model's raw text when a turn fails, so the next one can be told apart.
+
+The other columns were steady. Median reply 111 to 171 words, 5 to 10 per cent of four-word runs repeated from earlier in the session, 4 to 7 of 32 ending on a question, and almost none speaking for the player (2 of 128) or in the present tense (1 of 128).
+
+These are one model, one world and small counts: a baseline to change things against, not a verdict.
+
 ## A large world
 
 `bun run speed` builds worlds of 100, 1,000 and 5,000 entries in memory (a tenth places, three tenths people, two tenths things, the rest lore, with one character set as the player), plays 400 messages in each against a stand-in for the model, and times the app's own work. No model takes part, so these are the costs that come on top of the model's seconds. Bun 1.3.14 on Windows, one machine, the middle of five runs unless marked once:
@@ -279,4 +305,4 @@ Load the model in your model server first. The run takes a few minutes for a 12B
 
 ---
 
-<sub>Last run: the main table on 20 December 2026 (Loom Scribe 0.1.0, with the Gemma and Qwen3 rows again on the code that became 0.2.0); the newest sections on 21 December 2026, on the code that became 0.4.0, and *Sampler settings* and *Breaking repeats* the same day on the code after 0.5.0. Last reviewed: 21 December 2026, for Loom Scribe 0.5.0.</sub>
+<sub>Last run: the main table on 20 December 2026 (Loom Scribe 0.1.0, with the Gemma and Qwen3 rows again on the code that became 0.2.0); the newest sections on 21 December 2026, on the code that became 0.4.0, and *Sampler settings* and *Breaking repeats* the same day on the code after 0.5.0. Last reviewed: 21 December 2026, for Loom Scribe 0.5.0. *Pressed for the truth* run on 31 December 2026, on Loom Scribe 0.10.0.</sub>
