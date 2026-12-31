@@ -418,6 +418,8 @@ export interface ModelGuide {
   missing: { name: string; tag: string; note: string; link?: string; fileGb: number }[];
   /** Whether Loom Scribe can load and unload models itself: LM Studio on this computer, with its command line. */
   canLoad: boolean;
+  /** The model to start with, when no model on this computer has been measured. */
+  starter?: { name: string; note: string; link: string; get: string; fileGb: number; /** Its id, when it is on this computer already. */ have?: string };
 }
 
 export type RollOutcome = "disaster" | "failure" | "partial" | "success" | "triumph";

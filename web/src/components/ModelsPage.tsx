@@ -190,6 +190,38 @@ export function ModelsPage() {
 
         {!guide && !error && <p className="page-plain">Looking for models…</p>}
 
+        {guide?.starter && (
+          <section className="builder-block" aria-labelledby="starter-title">
+            <h2 id="starter-title">Start with</h2>
+            <p className="field-hint">No model on this computer that was measured fits this card, so there is nothing to suggest from them.</p>
+            <ul className="model-list">
+              <li className="model-card">
+                <div className="model-head">
+                  <h3>{guide.starter.name}</h3>
+                  <span className="chip-tag model-tag-fast">Works on most computers</span>
+                </div>
+                <p className="model-scores">
+                  {guide.starter.note}{" "}
+                  <a href={guide.starter.link} target="_blank" rel="noreferrer">
+                    The page
+                  </a>
+                </p>
+                <p className="field-hint">
+                  {guide.starter.have ? (
+                    <>It is on this computer already, listed below as {guide.starter.have}; on this card part of it runs in main memory, which is slower. </>
+                  ) : (
+                    <>
+                      Get it in LM Studio's Discover tab, or run <code>lms get {guide.starter.get}</code>.{" "}
+                    </>
+                  )}
+                  To measure a model you have instead, run{" "}
+                  <code>loom-scribe bench --model &lt;id&gt;</code> with it loaded (BENCH.md says what the figures mean).
+                </p>
+              </li>
+            </ul>
+          </section>
+        )}
+
         {suggested.length > 0 && (
           <section className="builder-block" aria-labelledby="suggested-title">
             <h2 id="suggested-title">Suggested{guide?.gpu ? ` for ${guide.gpu.memoryGb} GB` : ""}</h2>

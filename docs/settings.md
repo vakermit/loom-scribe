@@ -37,7 +37,7 @@ Using a different extraction model means your model server must be able to serve
 
 ### Which models are listed
 
-The chat and extraction lists show only the **suggested** models: those [the benchmark](../BENCH.md) measured as good at following the story, that are on this computer, and that fit the graphics card with 8K of context. Each says what it is best at and how long a reading takes. Tick **Show every model** for the rest. With nothing measured on this computer, every model is listed.
+The chat and extraction lists show only the **suggested** models: those [the benchmark](../BENCH.md) measured as good at following the story, that are on this computer, and that fit the graphics card with 8K of context. Each says what it is best at and how long a reading takes. Tick **Show every model** for the rest. With nothing measured on this computer that fits, every model is listed, and a starter is suggested in its place: MN Violet Lotus 12B, small, quick and one of the best readers measured, with how to get it. To measure a model of your own, load it and run `loom-scribe bench --model <id>` (see [BENCH.md](../BENCH.md)); then add it to the catalog as [Development](development.md) says.
 
 The graphics memory is read from the card: NVIDIA's own tool (nvidia-smi), or on a Mac the share of its memory the graphics side may use. Anywhere else, or to override it, set it on the Models page.
 

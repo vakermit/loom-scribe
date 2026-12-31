@@ -331,6 +331,19 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
               {" · "}
               <a href="/models">The Models page</a> has them all, with their sizes and scores.
             </p>
+            {guide?.starter && (
+              <p className="banner-inline models-starter">
+                No measured model here fits this card, so every model is listed. To start with one that is: <strong>{guide.starter.name}</strong>. {guide.starter.note}{" "}
+                {guide.starter.have ? (
+                  <>It is on this computer already ({guide.starter.have}).</>
+                ) : (
+                  <>
+                    Get it in LM Studio's Discover tab, or run <code>lms get {guide.starter.get}</code>.
+                  </>
+                )}{" "}
+                To measure one of yours: <code>loom-scribe bench --model &lt;id&gt;</code>.
+              </p>
+            )}
             <div className="field">
               <label className="field-label" htmlFor="read-limit">
                 Longest reading, in seconds

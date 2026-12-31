@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { STARTER } from "./shared/catalog.ts";
 
 /** What `start` did, so that `stop` can undo exactly that and nothing it did not do. */
 export interface RunState {
@@ -273,7 +274,7 @@ export interface DoctorInput {
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 
 /** A model the benchmark in BENCH.md was developed against, offered when nothing is on disk yet. */
-export const SUGGESTED_MODEL = { get: "mradermacher/MN-Violet-Lotus-12B-GGUF", name: "MN Violet Lotus 12B", size: "about 7 GB at Q4" };
+export const SUGGESTED_MODEL = { get: STARTER.get, name: STARTER.name, size: "about 7 GB at Q4" };
 
 /** Turns what was found on the machine into a list of findings. No side effects, so it can be tested as a table. */
 export function diagnose(d: DoctorInput): Check[] {

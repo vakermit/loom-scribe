@@ -3,7 +3,7 @@
  * whether it fits this machine's card. Loading and unloading go through LM Studio's command line, and only for
  * LM Studio on this computer: a model server elsewhere loads its own models.
  */
-import { CATALOG, SUGGESTED_TAGS, findInCatalog, fits, type ModelTag } from "../shared/catalog.ts";
+import { CATALOG, STARTER, SUGGESTED_TAGS, findInCatalog, fits, type ModelTag } from "../shared/catalog.ts";
 import type { GuideModel, ModelGuide } from "../shared/types.ts";
 import type { LmsModel } from "../launcher.ts";
 import type { Gpu } from "./gpu.ts";
@@ -68,7 +68,10 @@ export async function modelGuide(deps: { provider: Provider; lms?: LmsLike; gpu:
     link: e.link,
     fileGb: e.fileGb,
   }));
-  return { gpu: deps.gpu, models, missing };
+  // Nothing measured to suggest: the starter, rather than an empty list. It is then not listed again among the missing.
+  const have = models.find((m) => m.tested?.name === STARTER.name && m.onDisk)?.id;
+  const starter = models.some((m) => m.suggested) ? undefined : { ...STARTER, ...(have ? { have } : {}) };
+  return { gpu: deps.gpu, models, missing: starter ? missing.filter((m) => m.name !== STARTER.name) : missing, ...(starter ? { starter } : {}) };
 }
 
 /**

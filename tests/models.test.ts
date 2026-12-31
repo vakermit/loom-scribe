@@ -92,6 +92,23 @@ describe("the model guide", () => {
     expect(guide.missing.map((m: any) => m.name)).not.toContain("Qwen3 30B-A3B abliterated");
   });
 
+  test("with nothing measured on the computer, the starter is offered instead of an empty list", async () => {
+    const { lms } = fakeLms([{ key: "omega-arsenal-31b-final", modelKey: "omega-arsenal-31b-final", sizeBytes: 18.7 * GB }]);
+    const t = testApp({ lms, gpu: async () => ({ name: "Test card", memoryGb: 8 }) });
+    t.provider.listModels = async () => [];
+    const guide = await t.json("GET", "/api/models/guide");
+    expect(guide.models.some((m: any) => m.suggested)).toBe(false);
+    expect(guide.starter).toMatchObject({ name: "MN Violet Lotus 12B", get: "mradermacher/MN-Violet-Lotus-12B-GGUF" });
+    expect(guide.missing.map((m: any) => m.name)).not.toContain("MN Violet Lotus 12B");
+    // Once a measured model is there, it is suggested and the starter goes.
+    const { lms: withLotus } = fakeLms([{ key: "mn-violet-lotus-12b", modelKey: "mn-violet-lotus-12b", sizeBytes: 7.1 * GB }]);
+    const t2 = testApp({ lms: withLotus, gpu: async () => ({ name: "Test card", memoryGb: 12 }) });
+    expect((await t2.json("GET", "/api/models/guide")).starter).toBeUndefined();
+    // On a card too small for it, it is still the starter, and the guide says it is here already.
+    const t3 = testApp({ lms: withLotus, gpu: async () => ({ name: "Test card", memoryGb: 4 }) });
+    expect((await t3.json("GET", "/api/models/guide")).starter.have).toBe("mn-violet-lotus-12b");
+  });
+
   test("a size set in Settings wins over the card", async () => {
     const t = testApp({ gpu: async () => ({ name: "Test card", memoryGb: 16 }) });
     await t.json("PUT", "/api/settings", { gpuMemoryGb: 24 });

@@ -131,6 +131,18 @@ export const CATALOG: CatalogEntry[] = [
   },
 ];
 
+/**
+ * The model to start with when nothing on the computer has been measured: small, quick, and among the best readers
+ * measured. It fits a 12 GB card at Q4, an 8 GB card as i1-IQ3_M, and runs on less with part of it in main memory.
+ */
+export const STARTER = {
+  name: "MN Violet Lotus 12B",
+  note: "Small, quick and one of the best readers measured. About 7 GB at Q4_K_S; on an 8 GB card take i1-IQ3_M (5.7 GB).",
+  link: "https://huggingface.co/mradermacher/MN-Violet-Lotus-12B-i1-GGUF",
+  get: "mradermacher/MN-Violet-Lotus-12B-GGUF",
+  fileGb: 7.1,
+};
+
 export const findInCatalog = (id: string): CatalogEntry | undefined => CATALOG.find((e) => e.match.test(id));
 
 export type Fit = "yes" | "tight" | "no";
