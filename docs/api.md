@@ -236,6 +236,7 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | `POST /api/shelf/setup` | `{ password }` | Sets the password: `{ recoveryKey, token }`. 409 if one is set |
 | `POST /api/shelf/unlock` | `{ password }` or `{ recoveryKey }` | `{ token }` for this tab, sent back as the `X-Loom-Unlock` header (or `?u=` on a picture or a download). 401 when wrong |
 | `POST /api/shelf/lock` | | Seals and closes every private world, and ends every tab's unlock |
+| `POST /api/privacy/allow` | | Lets private worlds' requests through the gate, for the reasons that stand now, until the next lock: `{ allowed }`. A request the gate holds gets 428 with `{ error, gate: true }` |
 | `POST /api/shelf/password` | `{ password }` | A new password, while unlocked |
 | `POST /api/worlds/:id/private` | `{ label?, hidden? }` | Makes the world private |
 | `PATCH /api/worlds/:id/private` | `{ label?, hidden? }` | What it is called while locked, and whether it is listed then |

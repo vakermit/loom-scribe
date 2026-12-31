@@ -62,6 +62,8 @@ import { draftUpgrade, gapsOf } from "./upgrade.ts";
 import { baseOf, cleanBase, createRemoteGuard, getRemote, lanAddresses, newToken, pairUrl, qrSvg, remotePort, setRemote, type RemoteConfig } from "./remote.ts";
 import { HttpError, newId, norm } from "./util.ts";
 import { LOCKED, routedDb, Shelf } from "./shelf.ts";
+import { redactLogs } from "./routed.ts";
+import { Gate, GATE_STATUS, gated } from "./gate.ts";
 import { folderStore, memoryStore } from "./vault.ts";
 
 export const VERSION = "0.8.0";
@@ -113,6 +115,43 @@ export interface RequestFrom {
   remote?: boolean;
   /** The other end's address, for a remote request. */
   ip?: string;
+}
+
+/** Requests in a private world that send its story to the model. */
+const MODEL_ROUTE = /^\/api\/(sessions\/[\w-]+\/(turn|continue|opening|read|regenerate|suggest)|builder\/[\w-]+\/(opening|outline|read|weave|pieces\/[\w-]+\/fill)|worlds\/[\w-]+\/upgrade)$/;
+
+/**
+ * The same response, with `release` called once its body has been sent or given up, and `tick` at each piece: a turn's
+ * stream holds its private world open, and counts as use, until it ends.
+ */
+function holding(res: Response, release: () => void, tick: () => void): Response {
+  if (!res.body) {
+    release();
+    return res;
+  }
+  const reader = res.body.getReader();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const next = await reader.read();
+        if (next.done) {
+          release();
+          controller.close();
+        } else {
+          tick();
+          controller.enqueue(next.value);
+        }
+      } catch (err) {
+        release();
+        controller.error(err);
+      }
+    },
+    cancel(reason) {
+      release();
+      return reader.cancel(reason);
+    },
+  });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
 }
 
 /** Requests that came in on the remote listener. */
@@ -181,6 +220,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
   const shelf = options.shelf ?? new Shelf(mainDb, options.dataDir ? folderStore(join(options.dataDir, "private")) : memoryStore());
   // Reads and writes go to the database of the private world a request is about, or else to the main one.
   const db = routedDb(mainDb, () => shelf.scope.getStore()?.db);
+  redactLogs(() => shelf.current() !== undefined);
   /** The unlock this browser tab was given: a header, or for a picture or a download, part of the address. */
   const unlockOf = (req: Request, url: URL) => req.headers.get("x-loom-unlock") ?? (req.method === "GET" ? url.searchParams.get("u") : null);
   const hasUnlocked = (req: Request, url: URL) => shelf.checkToken(unlockOf(req, url));
@@ -282,9 +322,29 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
 
   const deps = () => {
     const config = getProviderConfig(db);
-    const provider = options.provider ?? createProvider(config.provider, config);
+    const server = options.provider ?? createProvider(config.provider, config);
+    // Inside a private world, nothing reaches the model server past the gate.
+    const provider = shelf.current() ? gated(server, () => gate.check()) : server;
     return { db, config, provider };
   };
+  const factsNow = () => {
+    const config = getProviderConfig(mainDb);
+    const lms = config.provider === "lmstudio" ? options.lms : undefined;
+    return privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus ? () => lms.linkStatus!() : undefined, home: options.home });
+  };
+  const gate = new Gate(factsNow);
+  shelf.onLock(() => {
+    const sent = gate.sent;
+    gate.reset();
+    // The model server keeps what it was sent in memory while the model stays loaded: unload the chosen models.
+    const config = getProviderConfig(mainDb);
+    const lms = lmsFor(config);
+    if (!sent || !lms) return;
+    const chosen = new Set([config.chatModel, config.extractModel, config.embedModel].filter(Boolean));
+    void (async () => {
+      for (const m of await lms.loaded()) if (chosen.has(m.key)) await lms.unload(m.key);
+    })().catch(() => undefined);
+  });
 
   const settings = (config: ProviderConfig): AppSettings & { proxyWorldId: string; providers: ReturnType<typeof listProviders> } => ({
     provider: config.provider,
@@ -421,7 +481,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const { config } = deps();
         const lms = config.provider === "lmstudio" ? options.lms : undefined;
         const facts = await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus ? () => lms.linkStatus!() : undefined, home: options.home });
-        return { checks: privacyChecks(facts), canTurnOff: facts.lmStudio?.logging.found === true };
+        return { checks: privacyChecks(facts), canTurnOff: facts.lmStudio?.logging.found === true, gate: { reasons: await gate.reasons(), allowed: gate.allowedNow } };
       },
     ],
     [
@@ -630,7 +690,23 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       ],
     ],
     // Private worlds: the shelf password, unlocking for this tab, locking, and moving a world in or out.
-    ["GET", /^\/api\/shelf$/, ({ req, url }) => shelf.status(hasUnlocked(req, url))],
+    [
+      "GET",
+      /^\/api\/shelf$/,
+      ({ req, url }) => {
+        const mine = hasUnlocked(req, url);
+        return { ...shelf.status(mine), allowed: mine ? gate.allowedNow : [] };
+      },
+    ],
+    [
+      // Lets a private world's story through the gate until the next lock, for the reasons that stand now.
+      "POST",
+      /^\/api\/privacy\/allow$/,
+      async ({ req, url }) => {
+        needUnlocked(req, url);
+        return { allowed: await gate.allow() };
+      },
+    ],
     ["POST", /^\/api\/shelf\/setup$/, async ({ body }) => shelf.setUpShelf(String((await body()).password ?? ""))],
     [
       "POST",
@@ -644,8 +720,8 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     [
       "POST",
       /^\/api\/shelf\/lock$/,
-      () => {
-        shelf.lock();
+      async () => {
+        await shelf.lock();
         return { ok: true };
       },
     ],
@@ -1233,15 +1309,29 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
           }
         };
         const run = () => handler({ req, url, p: match.slice(1), body });
-        const result = await (inPrivate ? shelf.within(inPrivate, run) : run());
-        return result instanceof Response ? result : Response.json(result);
+        if (!inPrivate) {
+          const result = await run();
+          return result instanceof Response ? result : Response.json(result);
+        }
+        // Asks the model: the gate answers first, before a stream starts that could only report it as a broken turn.
+        if (req.method === "POST" && MODEL_ROUTE.test(url.pathname)) await gate.check();
+        const release = shelf.lease();
+        let handedOn = false;
+        try {
+          const result = await shelf.within(inPrivate, run);
+          if (!(result instanceof Response)) return Response.json(result);
+          handedOn = true;
+          return holding(result, release, () => shelf.touch());
+        } finally {
+          if (!handedOn) release();
+        }
       }
       throw new HttpError(404, "No such route");
     } catch (err) {
       const status = err instanceof HttpError ? err.status : 500;
       // Inside a private world the log gets the kind of fault only: a message may quote the story.
       if (status === 500) console.error(...(inPrivate ? ["[loom-scribe] fault in a private world:", err instanceof Error ? err.name : "unknown"] : [err]));
-      return Response.json({ error: err instanceof Error ? err.message : String(err), ...(status === 423 ? { locked: true } : {}) }, { status });
+      return Response.json({ error: err instanceof Error ? err.message : String(err), ...(status === 423 ? { locked: true } : {}), ...(status === GATE_STATUS ? { gate: true } : {}) }, { status });
     }
   };
 }

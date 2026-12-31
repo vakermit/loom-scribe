@@ -240,3 +240,39 @@ export function PrivacyPanel({ worldId, isPrivate, onChanged }: { worldId: strin
     </section>
   );
 }
+
+/** The gate held a private world's turn: says why, and offers to let it through until the next lock. */
+export function GateDialog({ reason, onClose, onAllowed }: { reason: string; onClose: () => void; onAllowed: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const allow = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await api.privacyAllow();
+      onAllowed();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title="Held back: this world is private" onClose={onClose}>
+      {error && <p className="banner-inline">{error}</p>}
+      <p>{reason}</p>
+      <p className="field-hint">
+        A turn sends the world and the story so far to the model server. The Models page, under Where your stories may be kept, says how to stop it keeping them. Letting
+        it through lasts until you lock your private worlds, and says so on screen meanwhile.
+      </p>
+      <div className="row-actions">
+        <a className="btn btn-quiet" href="/models" onClick={onClose}>
+          Open the Models page
+        </a>
+        <button type="button" className="btn" disabled={busy} onClick={() => void allow()}>
+          Send anyway until I lock
+        </button>
+      </div>
+    </Dialog>
+  );
+}

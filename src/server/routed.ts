@@ -20,3 +20,20 @@ export function routedDb(main: DB, current: () => DB | undefined): DB {
     },
   });
 }
+
+const REDACTING = Symbol.for("loom-scribe.redacting");
+
+/**
+ * While a request runs inside a private world, the log is told that something happened there, not what: an error's
+ * message may quote the story, and the log is a plain file. Set once per process; each app adds its own test.
+ */
+export function redactLogs(inPrivate: () => boolean): void {
+  const holder = console as unknown as Record<symbol, (() => boolean)[] | undefined>;
+  const tests = (holder[REDACTING] ??= []);
+  tests.push(inPrivate);
+  if (tests.length > 1) return;
+  for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    const plain = console[level].bind(console);
+    console[level] = (...args: unknown[]) => (tests.some((t) => t()) ? plain(`[loom-scribe] ${level} in a private world, left out of the log`) : plain(...args));
+  }
+}

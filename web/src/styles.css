@@ -2867,3 +2867,10 @@ pre {
   vertical-align: middle;
   background: var(--accent-soft);
 }
+
+.gate-note {
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  background: var(--danger-soft);
+  border-bottom: 1px solid var(--danger);
+}

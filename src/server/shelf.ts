@@ -105,6 +105,11 @@ export class Shelf {
   private failures = 0;
   private lastActive = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** Requests in a private world still running, such as a turn streaming its reply. */
+  private leases = 0;
+  /** Locking is waiting for those to finish: no new request gets in meanwhile. */
+  private closing = false;
+  private lockHooks: (() => void)[] = [];
   readonly idleMinutes: number;
 
   constructor(
@@ -170,7 +175,7 @@ export class Shelf {
 
   /** True for a token this shelf gave out since it was last unlocked. */
   checkToken(token: string | null | undefined): boolean {
-    if (!token || !this.key || !this.tokens.has(token)) return false;
+    if (!token || !this.key || this.closing || !this.tokens.has(token)) return false;
     this.touch();
     return true;
   }
@@ -233,8 +238,47 @@ export class Shelf {
     this.saveRecord({ ...r, kdf, salt: b64(salt), key: b64(seal(await deriveKey(password, salt, kdf), this.key, SHELF_AAD)) });
   }
 
-  /** Seals every open world to its file, forgets the keys, and ends every tab's unlock. */
-  lock(): void {
+  /** Holds the shelf open while a request runs in a private world; call what it returns when the request is done. */
+  lease(): () => void {
+    this.leases++;
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      this.leases--;
+      this.touch();
+    };
+  }
+
+  /** Called after each lock, for what must end with it. */
+  onLock(fn: () => void): void {
+    this.lockHooks.push(fn);
+  }
+
+  /**
+   * Seals every open world to its file, forgets the keys, and ends every tab's unlock. A turn still running is let
+   * finish first, up to `waitMs`, so that what it writes is sealed too.
+   */
+  async lock(waitMs = 120_000): Promise<void> {
+    if (!this.key) return;
+    this.closing = true;
+    const until = this.clock() + waitMs;
+    while (this.leases > 0 && this.clock() < until) await Bun.sleep(100);
+    try {
+      this.closeAll();
+    } finally {
+      this.closing = false;
+    }
+    for (const fn of this.lockHooks) {
+      try {
+        fn();
+      } catch {
+        // What a hook does is its own business; the lock has happened.
+      }
+    }
+  }
+
+  private closeAll(): void {
     this.saveChanged();
     for (const o of this.opened.values()) {
       o.db.close();
@@ -330,7 +374,7 @@ export class Shelf {
     this.timer ??= setInterval(() => {
       try {
         this.saveChanged();
-        if (this.key && this.idleMinutes > 0 && this.clock() - this.lastActive > this.idleMinutes * 60_000) this.lock();
+        if (this.key && this.leases === 0 && this.idleMinutes > 0 && this.clock() - this.lastActive > this.idleMinutes * 60_000) void this.lock();
       } catch (err) {
         // Said without the story: only that sealing failed.
         console.error("[loom-scribe] could not seal a private world:", err instanceof Error ? err.message : "unknown error");

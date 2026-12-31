@@ -3,8 +3,8 @@ import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "..
 import type { TurnOptions } from "./api.ts";
 import { WorldModelsBar } from "./components/WorldModelsBar.tsx";
 import { worldTree } from "../../src/shared/tree.ts";
-import { api, errorText, LOCKED_EVENT, portraitUrl, setUnlockToken, type ShelfStatus } from "./api.ts";
-import { UnlockDialog } from "./components/Shelf.tsx";
+import { api, errorText, GATE_EVENT, LOCKED_EVENT, portraitUrl, setUnlockToken, type ShelfStatus } from "./api.ts";
+import { GateDialog, UnlockDialog } from "./components/Shelf.tsx";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
 import { Chat } from "./components/Chat.tsx";
 import type { StreamState } from "./components/Chat.tsx";
@@ -66,6 +66,8 @@ export function App() {
   const [shelf, setShelf] = useState<ShelfStatus | null>(null);
   /** The unlock dialog is open; with a world to open once unlocked. */
   const [unlocking, setUnlocking] = useState<{ worldId?: string } | null>(null);
+  /** Why the gate held back a private world's turn. */
+  const [held, setHeld] = useState("");
   const abort = useRef<AbortController | null>(null);
   const lastReplyId = useRef<string | null>(null);
   const busy = stream !== null;
@@ -92,7 +94,12 @@ export function App() {
       setUnlocking((u) => u ?? {});
     };
     window.addEventListener(LOCKED_EVENT, onLocked);
-    return () => window.removeEventListener(LOCKED_EVENT, onLocked);
+    const onGate = (e: Event) => setHeld((e as CustomEvent<string>).detail || "Not sent, because this world is private.");
+    window.addEventListener(GATE_EVENT, onGate);
+    return () => {
+      window.removeEventListener(LOCKED_EVENT, onLocked);
+      window.removeEventListener(GATE_EVENT, onGate);
+    };
   }, []);
 
   const lockShelf = async () => {
@@ -499,6 +506,16 @@ export function App() {
           }}
         />
       )}
+      {held && (
+        <GateDialog
+          reason={held}
+          onClose={() => setHeld("")}
+          onAllowed={() => {
+            setHeld("");
+            void api.shelf().then(setShelf, () => undefined);
+          }}
+        />
+      )}
       {settingsDialog}
       </main>
     );
@@ -632,6 +649,12 @@ export function App() {
       </header>
 
       {view && settings && <WorldModelsBar view={view} settings={settings} onSettings={setSettings} onView={setView} />}
+
+      {view?.privacy && shelf && shelf.allowed.length > 0 && (
+        <div className="gate-note" role="status">
+          This private world is sent to the model even though: {shelf.allowed.join(" ")} Until you lock.
+        </div>
+      )}
 
       {error && (
         <div className="banner" role="alert">
@@ -787,6 +810,16 @@ export function App() {
             const open = unlocking.worldId;
             setUnlocking(null);
             boot(open);
+          }}
+        />
+      )}
+      {held && (
+        <GateDialog
+          reason={held}
+          onClose={() => setHeld("")}
+          onAllowed={() => {
+            setHeld("");
+            void api.shelf().then(setShelf, () => undefined);
           }}
         />
       )}

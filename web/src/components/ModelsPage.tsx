@@ -314,6 +314,9 @@ export function ModelsPage() {
                 </li>
               ))}
             </ul>
+            {privacy.gate && privacy.gate.reasons.length > 0 && (
+              <p className="field-hint">While any of these stands, turns in a private world are held back, unless you let them through until you next lock your private worlds.</p>
+            )}
           </section>
         )}
 

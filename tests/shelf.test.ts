@@ -5,13 +5,16 @@ import { join } from "node:path";
 import { openDb } from "../src/server/db.ts";
 import { Shelf } from "../src/server/shelf.ts";
 import { cappedKdf, folderStore, newRecoveryKey, normalizeRecoveryKey, passwordProblem, seal, unseal } from "../src/server/vault.ts";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { gateReasons } from "../src/server/gate.ts";
+import type { LmsLike } from "../src/server/models.ts";
 import { change, sampleApp } from "./helpers.ts";
 
 const PASSWORD = "lantern harbour midnight";
 
 /** A sample world with a session, its shelf set up, and the unlock sent with every request. */
-async function privateApp() {
-  const t = await sampleApp();
+async function privateApp(options: Parameters<typeof sampleApp>[0] = {}) {
+  const t = await sampleApp(options);
   const { recoveryKey, token } = await t.json("POST", "/api/shelf/setup", { password: PASSWORD });
   t.always["x-loom-unlock"] = token;
   return { ...t, recoveryKey: recoveryKey as string, token: token as string };
@@ -158,7 +161,7 @@ describe("sealed files on disk", () => {
         shelf.makePrivate("w1");
         shelf.within("w1", () => shelf.dbFor("w1").query("UPDATE worlds SET style = 'terse' WHERE id = 'w1'").run());
         shelf.saveChanged();
-        shelf.lock();
+        await shelf.lock();
         const files = readdirSync(join(dir, "private"));
         expect(files.sort()).toEqual(["w1.loomw", "w1.loomw.bak"]);
         for (const f of files) expect(readFileSync(join(dir, "private", f)).includes(Buffer.from("CANARY-7731"))).toBe(false);
@@ -167,10 +170,90 @@ describe("sealed files on disk", () => {
         await again.unlock({ recoveryKey });
         const row = again.dbFor("w1").query<{ premise: string; style: string }, []>("SELECT premise, style FROM worlds").get()!;
         expect(row).toEqual({ premise: "CANARY-7731 secret premise", style: "terse" });
-        again.lock();
+        await again.lock();
       })();
     } finally {
       setTimeout(() => rmSync(dir, { recursive: true, force: true }), 1000);
     }
+  });
+});
+
+/** A pretend home where LM Studio logs prompts. */
+function loggingHome(): string {
+  const home = mkdtempSync(join(tmpdir(), "loom-logging-"));
+  mkdirSync(join(home, ".lmstudio", ".internal"), { recursive: true });
+  writeFileSync(join(home, ".lmstudio", ".internal", "http-server-config.json"), JSON.stringify({ logSensitiveData: true, verbose: false, logIncomingTokens: false }));
+  return home;
+}
+
+describe("the gate in front of the model", () => {
+  const lm = (logging: Partial<Record<"found" | "logSensitiveData" | "verbose" | "logIncomingTokens", boolean | null>>, link: "on" | "off" | "unknown" = "off") => ({
+    provider: "lmstudio",
+    baseUrl: "http://localhost:1234/v1",
+    lmStudio: { logging: { found: true, logSensitiveData: false, verbose: false, logIncomingTokens: false, ...logging } as never, logs: null, link },
+  });
+
+  test("it says why: prompts logged or not known, LM Link on, a server elsewhere, Ollama's debug log", () => {
+    expect(gateReasons(lm({}))).toEqual([]);
+    expect(gateReasons(lm({}, "unknown"))).toEqual([]);
+    expect(gateReasons(lm({ logSensitiveData: true }))).toEqual(["LM Studio writes prompts to its log files."]);
+    expect(gateReasons(lm({ verbose: null }))[0]).toStartWith("Some of LM Studio's logging settings could not be read");
+    expect(gateReasons(lm({ found: false }))[0]).toStartWith("LM Studio's logging settings could not be read");
+    expect(gateReasons({ provider: "lmstudio", baseUrl: "http://localhost:1234/v1" })[0]).toStartWith("LM Studio's logging settings could not be read");
+    expect(gateReasons(lm({}, "on"))).toEqual(["LM Link is on, so the model may run on another device."]);
+    expect(gateReasons({ provider: "openai-compatible", baseUrl: "http://10.0.0.9:8080/v1" })).toEqual(["The model server is at 10.0.0.9:8080, not on this computer."]);
+    expect(gateReasons({ provider: "ollama", baseUrl: "http://localhost:11434/v1", ollamaDebug: true })).toEqual(["OLLAMA_DEBUG is set, so Ollama logs what it is sent."]);
+  });
+
+  test("a private world's turn is held while LM Studio logs prompts, until allowed; a plain world is not held", async () => {
+    const t = await privateApp({ home: loggingHome() });
+    await t.json("POST", `/api/worlds/${t.worldId}/branch`, { name: "Plain copy" });
+    await t.json("POST", `/api/worlds/${t.worldId}/private`, {});
+    const held = await t.call("POST", `/api/sessions/${t.sessionId}/turn`, { text: "I wait." });
+    expect(held.status).toBe(428);
+    const body = await held.json();
+    expect(body.gate).toBe(true);
+    expect(body.error).toContain("LM Studio writes prompts to its log files.");
+    expect(t.provider.chatCalls).toHaveLength(0);
+    // The plain world plays on.
+    const plain = (await t.json("GET", "/api/worlds")).find((w: { name: string }) => w.name === "Plain copy");
+    const plainView = await t.json("GET", `/api/worlds/${plain.id}`);
+    t.provider.narration = ["The gulls wheeled."];
+    t.provider.extraction = [{}];
+    expect((await t.turn(`/api/sessions/${plainView.sessions[0].id}/turn`, { text: "I look out." })).some((e) => e.type === "done")).toBe(true);
+    // Allowed until the lock: the reason stays listed meanwhile.
+    expect((await t.json("POST", "/api/privacy/allow")).allowed).toEqual(["LM Studio writes prompts to its log files."]);
+    expect((await t.json("GET", "/api/shelf")).allowed).toEqual(["LM Studio writes prompts to its log files."]);
+    t.provider.narration = ["Mara nodded."];
+    t.provider.extraction = [{}];
+    expect((await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I wait." })).some((e) => e.type === "done")).toBe(true);
+    await t.json("POST", "/api/shelf/lock");
+    t.always["x-loom-unlock"] = (await t.json("POST", "/api/shelf/unlock", { password: PASSWORD })).token;
+    expect((await t.call("POST", `/api/sessions/${t.sessionId}/turn`, { text: "Again." })).status).toBe(428);
+  });
+
+  test("locking waits for a running turn, seals what it wrote, and unloads the chosen model", async () => {
+    const unloaded: string[] = [];
+    const lms: LmsLike = {
+      onDisk: async () => [],
+      loaded: async () => [{ key: "test-model", type: "llm", name: "Test", sizeBytes: 1 } as never],
+      load: async () => ({ code: 0, out: "" }),
+      unload: async (key) => (unloaded.push(key), true),
+    };
+    const t = await privateApp({ lms });
+    await t.json("POST", `/api/worlds/${t.worldId}/private`, {});
+    t.provider.narration = ["Mara wound the lamp's clockwork, slowly, one turn at a time."];
+    t.provider.extraction = [{}];
+    t.provider.streamDelayMs = 30;
+    const turn = t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I watch her." });
+    await Bun.sleep(50);
+    const lock = t.json("POST", "/api/shelf/lock");
+    const [events] = await Promise.all([turn, lock]);
+    expect(events.some((e) => e.type === "done")).toBe(true);
+    t.always["x-loom-unlock"] = (await t.json("POST", "/api/shelf/unlock", { password: PASSWORD })).token;
+    const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
+    expect(messages.at(-1).content).toContain("one turn at a time");
+    await Bun.sleep(20);
+    expect(unloaded).toEqual(["test-model"]);
   });
 });

@@ -71,7 +71,12 @@ export interface ShelfStatus {
   idleMinutes: number;
   worlds: { id: string; label: string; hidden: boolean; name?: string }[];
   where: string;
+  /** What this tab let through the gate until the next lock. */
+  allowed: string[];
 }
+
+/** Sent when the gate held back a private world's turn, with the reason as the event's detail. */
+export const GATE_EVENT = "loom:gate";
 
 /**
  * This tab's unlock for private worlds. Kept for the tab only (sessionStorage): closing the tab ends it, and it is sent
@@ -125,7 +130,8 @@ export const SIGN_IN_EVENT = "loom:sign-in";
 async function failure(res: Response): Promise<Error> {
   let message = `Request failed (${res.status})`;
   try {
-    const body = (await res.json()) as { error?: string; signIn?: boolean; locked?: boolean };
+    const body = (await res.json()) as { error?: string; signIn?: boolean; locked?: boolean; gate?: boolean };
+    if (res.status === 428 && body.gate) window.dispatchEvent(new CustomEvent(GATE_EVENT, { detail: body.error ?? "" }));
     if (body.error) message = body.error;
     if (res.status === 401 && body.signIn) window.dispatchEvent(new Event(SIGN_IN_EVENT));
     if (res.status === 423 && body.locked) window.dispatchEvent(new Event(LOCKED_EVENT));
@@ -244,7 +250,7 @@ export const api = {
   modelGuide: () => request<ModelGuide>("GET", "/api/models/guide"),
   loadModel: (id: string, contextLength?: number, unload: string[] = []) => request<ModelGuide>("POST", "/api/models/load", { id, contextLength, unload }),
   unloadModel: (id: string) => request<ModelGuide>("POST", "/api/models/unload", { id }),
-  privacy: () => request<{ checks: { level: "ok" | "warn" | "fail" | "info"; title: string; fix?: string }[]; canTurnOff: boolean }>("GET", "/api/privacy"),
+  privacy: () => request<{ checks: { level: "ok" | "warn" | "fail" | "info"; title: string; fix?: string }[]; canTurnOff: boolean; gate?: { reasons: string[]; allowed: string[] } }>("GET", "/api/privacy"),
   lmStudioLoggingOff: () => request<{ checks: { level: "ok" | "warn" | "fail" | "info"; title: string; fix?: string }[]; canTurnOff: boolean }>("POST", "/api/privacy/lmstudio-logging-off"),
   measuring: () => request<{ job: MeasureJob | null }>("GET", "/api/models/measure"),
   measureModel: (id: string, trialMinutes: number) => request<{ job: MeasureJob }>("POST", "/api/models/measure", { id, trialMinutes }),
@@ -276,6 +282,7 @@ export const api = {
   shelfSetUp: (password: string) => request<{ recoveryKey: string; token: string }>("POST", "/api/shelf/setup", { password }),
   shelfUnlock: (secret: { password?: string; recoveryKey?: string }) => request<{ token: string }>("POST", "/api/shelf/unlock", secret),
   shelfLock: () => request<{ ok: true }>("POST", "/api/shelf/lock"),
+  privacyAllow: () => request<{ allowed: string[] }>("POST", "/api/privacy/allow"),
   shelfPassword: (password: string) => request<{ ok: true }>("POST", "/api/shelf/password", { password }),
   makePrivate: (id: string, cover: { label: string; hidden: boolean }) => request<WorldView>("POST", `/api/worlds/${id}/private`, cover),
   setCover: (id: string, cover: { label?: string; hidden?: boolean }) => request<WorldView>("PATCH", `/api/worlds/${id}/private`, cover),

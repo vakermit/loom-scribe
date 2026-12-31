@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Shelf } from "../src/server/shelf.ts";
 import { memoryStore } from "../src/server/vault.ts";
 import type { LmsLike } from "../src/server/models.ts";
@@ -126,12 +129,20 @@ export class ScriptedProvider implements Provider {
 }
 
 /** `fetch` stands in for the internet, for the builder's lookups. */
+/** A pretend home folder where LM Studio logs nothing, so private worlds may send to the scripted model. */
+const CLEAN_HOME = (() => {
+  const home = mkdtempSync(join(tmpdir(), "loom-home-"));
+  mkdirSync(join(home, ".lmstudio", ".internal"), { recursive: true });
+  writeFileSync(join(home, ".lmstudio", ".internal", "http-server-config.json"), JSON.stringify({ logSensitiveData: false, verbose: false, logIncomingTokens: false }));
+  return home;
+})();
+
 export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Promise<Gpu | undefined>; measurer?: Measurer; home?: string; lmStudioRunning?: (dir: string) => Promise<boolean> } = {}) {
   const db = openDb(":memory:");
   const provider = new ScriptedProvider();
   // Private worlds sealed in memory, with a quick key setting so that unlocking takes milliseconds.
   const shelf = new Shelf(db, memoryStore(), { kdf: { N: 2 ** 14, r: 8, p: 1 } });
-  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home, lmStudioRunning: options.lmStudioRunning, shelf });
+  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home ?? CLEAN_HOME, lmStudioRunning: options.lmStudioRunning, shelf });
   /** Sent with every request: a test that unlocks private worlds puts the unlock here. */
   const always: Record<string, string> = {};
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
@@ -183,8 +194,8 @@ export function pngWithText(text: Record<string, string>): Uint8Array<ArrayBuffe
 }
 
 /** A sample world with a chat model chosen, ready for turns. */
-export async function sampleApp() {
-  const t = testApp();
+export async function sampleApp(options: Parameters<typeof testApp>[0] = {}) {
+  const t = testApp(options);
   await t.json("PUT", "/api/settings", { chatModel: "test-model" });
   const view = await t.json("POST", "/api/worlds", { sample: true });
   const id = (name: string) => view.entities.find((e: any) => e.name === name).id as string;
