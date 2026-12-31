@@ -331,6 +331,8 @@ export interface TurnDebug {
   nudged?: boolean;
   /** Why: three questions running ("press"), or a message that held back ("lead"). */
   nudgeKind?: "press" | "lead";
+  /** With a "press" nudge: the one secret the narrator was asked to let go of. */
+  give?: string;
   /** Repeats broken while the reply was written: the run it would have copied, and the word taken in place of its last. */
   loops?: { run: string; took: string }[];
   /** Phrases the narrator had used in several of the replies before this one. Reported only: see worn.ts for why they are not sent back. */

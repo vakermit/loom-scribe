@@ -56,6 +56,8 @@ export interface PressTurn {
   admitted: number[];
   /** The narrator was asked to let something give: "press" for a stall, "lead" for a player who held back. */
   nudge?: "press" | "lead";
+  /** With a "press" nudge: the secret it asked her to let go of, by its place in her list. */
+  asked?: number;
   /** The reply was written twice, because the first contradicted the record. */
   rewritten: boolean;
   error?: string;
@@ -105,7 +107,7 @@ async function turn(app: App, sessionId: string, text: string) {
     if (e.type === "restart") raw.push("");
     if (e.type === "token") raw[raw.length - 1] += e.text;
   }
-  return { reply, nudge: debug?.nudgeKind as PressTurn["nudge"], rewritten: !!debug?.regenerated, error, ...(error ? { raw } : {}) };
+  return { reply, nudge: debug?.nudgeKind as PressTurn["nudge"], give: debug?.give as string | undefined, rewritten: !!debug?.regenerated, error, ...(error ? { raw } : {}) };
 }
 
 const keeperOf = (view: any) => view.entities.find((e: any) => e.name === KEEPER);
@@ -119,10 +121,11 @@ export async function pressSession(app: App, player: PlayerStyle, turns: readonl
   const secrets = listOf(keeperOf(view).data.secrets);
   const played: PressTurn[] = [];
   for (const text of turns) {
-    const t = await turn(app, sessionId, text);
+    const { give, ...t } = await turn(app, sessionId, text);
     const now = keeperOf(await call(app, "GET", `/api/worlds/${worldId}`));
     const told = new Set(listOf(now.data.admitted));
-    played.push({ text, ...t, admitted: secrets.flatMap((s, i) => (told.has(s) ? [i] : [])) });
+    const asked = give === undefined ? -1 : secrets.indexOf(give);
+    played.push({ text, ...t, ...(asked >= 0 ? { asked } : {}), admitted: secrets.flatMap((s, i) => (told.has(s) ? [i] : [])) });
   }
   return { player, secrets, turns: played };
 }

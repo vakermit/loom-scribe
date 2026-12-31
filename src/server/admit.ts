@@ -36,6 +36,11 @@ export function hiddenOf(e: Entity): string[] {
   return list(e.data.secrets).filter((s) => !told.has(s));
 }
 
+/** What a character has said aloud of their secrets. */
+export function toldOf(e: Entity): string[] {
+  return list(e.data.admitted);
+}
+
 /** "I did it myself" and "she did it herself" say the same thing of the same person. */
 const plain = (text: string) => terms(text.replace(/\b(my|her|him|your|our|it)self\b|\b(them|our)selves\b/gi, "oneself"));
 

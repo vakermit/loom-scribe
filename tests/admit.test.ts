@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildAdmitLook, hiddenOf, isSpoken, ownWords, parseAdmitLook } from "../src/server/admit.ts";
-import { circling } from "../src/server/chat.ts";
+import { circling, nextToGive } from "../src/server/chat.ts";
 import { renderEntity } from "../src/server/context.ts";
 import { loadEntities } from "../src/server/events.ts";
 import { templateOf } from "../src/server/templates.ts";
@@ -243,7 +243,49 @@ describe("pressed and getting nowhere", () => {
     expect(circling([msg("user", "Mara, good morning."), msg("assistant", "a"), msg("user", "Mara, some tea?"), msg("assistant", "b"), msg("user", "Mara, thank you.")], ["Mara Venn put the lamp out."], names)).toBe(false);
     const admitted = msg("assistant", "b", { events: [{ status: "applied", change: { field: "admitted" } }] });
     expect(circling([three[0], three[1], three[2], admitted, three[4]], hidden, names)).toBe(false);
-    expect(circling([three[0], msg("assistant", "a", { debug: { nudged: true } }), three[2], three[3], three[4]], hidden, names)).toBe(false);
+    expect(circling([three[0], three[1], three[2], msg("assistant", "b", { debug: { nudged: true } }), three[4]], hidden, names)).toBe(false);
+  });
+
+  test("a nudge or an admission two replies back no longer holds it off, so a scene pressed without let-up is nudged every other turn", () => {
+    const admitted = msg("assistant", "a", { events: [{ status: "applied", change: { field: "admitted" } }] });
+    expect(circling([three[0], admitted, three[2], three[3], three[4]], hidden, names)).toBe(true);
+    expect(circling([three[0], msg("assistant", "a", { debug: { nudged: true } }), three[2], three[3], three[4]], hidden, names)).toBe(true);
+  });
+
+  test("pressing on what was already told counts, as long as something is still hidden", () => {
+    const told = ["She did it to keep a boat off the rock, with revenue men waiting at the landing stage."];
+    const pressing = [msg("user", "I say the revenue men read the logs."), msg("assistant", "a"), msg("user", "You were here alone."), msg("assistant", "b"), msg("user", "The landing stage was watched.")];
+    expect(circling(pressing, ["She burned the page."], names)).toBe(false);
+    expect(circling(pressing, ["She burned the page."], names, told)).toBe(true);
+    expect(circling(pressing, [], names, told)).toBe(false);
+  });
+
+  test("the press names the next secret of whoever the player keeps coming back to, and only when they do", () => {
+    const keeper = { id: "m", type: "character", name: "Mara Venn", data: { secrets: ["She put the lamp out.", "She burned the page."], admitted: ["She put the lamp out."] } } as any;
+    const pilot = { id: "i", type: "character", name: "Ilse Brandt", data: { secrets: ["The boat was her brother's."] } } as any;
+    const about = (...texts: string[]) => texts.flatMap((text, i) => [msg("user", text), msg("assistant", `r${i}`)]).slice(0, -1);
+    expect(nextToGive(about("The page is gone.", "Who burned it?", "Tell me."), [pilot, keeper], names)).toEqual({ name: "Mara Venn", secret: "She burned the page." });
+    expect(nextToGive(about("Whose boat?", "The boat had no lights.", "Tell me."), [pilot, keeper], names)).toEqual({ name: "Ilse Brandt", secret: "The boat was her brother's." });
+    expect(nextToGive(about("How old is the tower?", "Who built it?", "When?"), [pilot, keeper], names)).toBeUndefined();
+  });
+
+  test("the reply that says the named secret aloud is kept whole, though the request quoted it", async () => {
+    const t = await sampleApp();
+    // A small model told the secret's words often writes them out as they stand.
+    const said = 'Mara looked at the range for a long time. She put it out herself and sat in the dark beside it until dawn. "There," she said. "Now you know."';
+    for (const text of ["I tell her a lamp like that does not fail on its own.", "I open the log and point at the stub where the page was torn out."]) {
+      t.provider.narration = [denial];
+      await t.turn(`/api/sessions/${t.sessionId}/turn`, { text });
+    }
+    t.provider.narration = [said];
+    await t.turn(`/api/sessions/${t.sessionId}/turn`, { text: "I tell her the revenue men were seen at the landing stage." });
+    const sent = t.provider.streamCalls.at(-1)!.messages.at(-1)!.content;
+    expect(sent).toContain('Mara Venn let go of this one thing, said aloud in Mara Venn\'s own words: "The lamp did not fail on Tuesday.');
+    expect(sent).toContain("Everything else Mara Venn was hiding stayed hidden.");
+    expect(sent).not.toContain("Jory");
+    const last = (await t.json("GET", `/api/sessions/${t.sessionId}`)).messages.at(-1);
+    expect(last.content).toBe(said);
+    expect(last.debug.give).toContain("The lamp did not fail on Tuesday.");
   });
 
   test("the turn then carries the request to let something give, with no question asked", async () => {

@@ -472,6 +472,8 @@ describe("a player who holds back", () => {
     expect([0, 1, 2, 3, 4].map((i) => lastUser(t, i).includes(ask))).toEqual([true, false, true, false, true]);
     expect(lastUser(t, 0)).toContain("[Tom Arden held back and left the next move to the others. In this reply, have one of them take it:");
     expect(lastUser(t, 0)).toContain("Keep to the past tense.");
+    // A player who waits is not handed what the others hide.
+    expect(lastUser(t, 0)).toContain("What they were hiding stayed hidden for now.");
     const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
     expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.debug.nudgeKind)).toEqual(["lead", undefined, "lead", undefined, "lead"]);
     expect(messages.some((m: any) => m.content.includes(ask))).toBe(false);
@@ -500,12 +502,13 @@ describe("a player who keeps asking", () => {
   test("the third question in a row asks for something to give, and the request is not repeated at once", async () => {
     const t = await sampleApp();
     await play(t, q(7));
-    expect([0, 1, 2, 3, 4, 5, 6].map((i) => lastUser(t, i).includes(ask))).toEqual([false, false, true, false, false, false, true]);
-    expect(lastUser(t, 2)).toContain("[Three times in a row Tom Arden pressed for an answer. In this reply, make something give:");
+    // Questions about the dark lamp come back to what the keeper hides, so the press goes on every other turn.
+    expect([0, 1, 2, 3, 4, 5, 6].map((i) => lastUser(t, i).includes(ask))).toEqual([false, false, true, false, true, false, true]);
+    expect(lastUser(t, 2)).toContain("[Again Tom Arden pressed for an answer. In this reply, make something give: Mara Venn let go of this one thing");
     expect(lastUser(t, 2)).toContain("Keep to the past tense.");
 
     const { messages } = await t.json("GET", `/api/sessions/${t.sessionId}`);
-    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.debug.nudged === true)).toEqual([false, false, true, false, false, false, true]);
+    expect(messages.filter((m: any) => m.role === "assistant").map((m: any) => m.debug.nudged === true)).toEqual([false, false, true, false, true, false, true]);
     // The request is sent to the model and never stored in the chat.
     expect(messages.some((m: any) => m.content.includes(ask))).toBe(false);
   });
@@ -518,6 +521,9 @@ describe("a player who keeps asking", () => {
     expect([0, 1, 2, 3, 4].some((i) => lastUser(t, i).includes(ask))).toBe(false);
     await play(t, other(1));
     expect(lastUser(t, 5)).toContain(ask);
+    // Questions that come back to nothing anyone hides draw nothing of it out.
+    expect(lastUser(t, 5)).toContain("[Three times in a row Tom Arden pressed for an answer.");
+    expect(lastUser(t, 5)).not.toContain("let go of this one thing");
   });
 
   test("nothing is asked when the world turns it off, and it does not need the record to be kept", async () => {

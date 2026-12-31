@@ -20,7 +20,7 @@ import {
 } from "./store.ts";
 import { MIN_FOR_MEANING, allPieces, recall, recallBudget, terms } from "./recall.ts";
 import { similarities } from "./embeddings.ts";
-import { hiddenOf } from "./admit.ts";
+import { hiddenOf, toldOf } from "./admit.ts";
 import { type Shape, shapeReply, styleParagraphs, tailBegun } from "./shape.ts";
 import { restyleOpening } from "./opening.ts";
 import { cleanRoll, ruling } from "./dice.ts";
@@ -171,17 +171,45 @@ export function pressing(messages: Message[]): boolean {
  *
  * "Came back to" is a shared word of substance between the message and the secret, names aside. Two of three and
  * not all three, because the message between is often the push itself and shares nothing: "You were here alone. So
- * it was you." Talk about other things never counts, however much of it there is.
+ * it was you." Talk about other things never counts, however much of it there is. What they have already told counts
+ * as well as what they still hide: a player pressing on the revenue men, once the boat is known, is still pressing.
+ *
+ * Only the reply just before is looked at for a nudge or an admission, so a scene pressed without let-up is nudged
+ * every other turn. Waiting three replies, the keeper could be asked twice in eight turns, which is two of three
+ * secrets at one a time, and a player who never asked a question was nudged about once a session.
  */
-export function circling(messages: Message[], hidden: string[], names: string[]): boolean {
+export function circling(messages: Message[], hidden: string[], names: string[], told: string[] = []): boolean {
   if (hidden.length === 0) return false;
-  const replies = messages.filter((m) => m.role === "assistant").slice(-3);
-  if (replies.some((m) => m.debug?.nudged || m.events.some((e) => e.change.field === "admitted" && e.status === "applied"))) return false;
+  const last = messages.filter((m) => m.role === "assistant").at(-1);
+  if (last?.debug?.nudged || last?.events.some((e) => e.change.field === "admitted" && e.status === "applied")) return false;
   const asked = messages.filter((m) => m.role === "user").slice(-3);
   if (asked.length < 3) return false;
+  return asked.filter((m) => touches(m.content, [...hidden, ...told], names)).length >= 2;
+}
+
+/** The message shares a word of substance with one of the secrets, names aside. */
+function touches(text: string, secrets: string[], names: string[]): boolean {
   const own = new Set(terms(names.join(" ")));
-  const secret = new Set(hidden.flatMap((s) => terms(s)).filter((t) => !own.has(t)));
-  return asked.filter((m) => terms(m.content).some((t) => secret.has(t))).length >= 2;
+  const secret = new Set(secrets.flatMap((s) => terms(s)).filter((t) => !own.has(t)));
+  return terms(text).some((t) => secret.has(t));
+}
+
+/**
+ * Whose secret a press is about, and the next of it to let go: of the characters in the scene who still hide
+ * something, the one whose secrets the player's last three messages come back to most often. Undefined when they come
+ * back to none, so that questions about the tower's age never draw out the keeper's.
+ */
+export function nextToGive(messages: Message[], talking: Entity[], names: string[]): { name: string; secret: string } | undefined {
+  const asked = messages.filter((m) => m.role === "user").slice(-3);
+  let best: { name: string; secret: string; score: number } | undefined;
+  for (const e of talking) {
+    const hidden = hiddenOf(e);
+    if (hidden.length === 0) continue;
+    const all = [...hidden, ...toldOf(e)];
+    const score = asked.filter((m) => touches(m.content, all, names)).length;
+    if (score > 0 && (!best || score > best.score)) best = { name: e.name, secret: hidden[0]!, score };
+  }
+  return best && { name: best.name, secret: best.secret };
 }
 
 const HOLDING =
@@ -608,7 +636,8 @@ async function* generateReply(
   // for that. A name inside someone's speech does not count: being talked about is not being there.
   const newest = (stored.findLast((m) => m.role === "assistant")?.content ?? "").replace(/"[^"\n]*"|\u201c[^\u201d\n]*\u201d/g, " ").toLowerCase();
   const talking = [...others, ...cast.filter((c) => c.id !== world.playerId && !inScene.has(c.id) && namedIn(newest, c))];
-  const stuck = () => circling(stored, talking.flatMap(hiddenOf), [...talking.map((e) => e.name), entities.get(world.playerId ?? "")?.name ?? ""]);
+  const talkNames = [...talking.map((e) => e.name), entities.get(world.playerId ?? "")?.name ?? ""];
+  const stuck = () => circling(stored, talking.flatMap(hiddenOf), talkNames, talking.flatMap(toldOf));
   const nudge = carryOn ? ("lead" as const) : !world.settings.nudge ? undefined : pressing(stored) || stuck() ? ("press" as const) : passive(stored) ? ("lead" as const) : undefined;
   // A model that thinks before it answers needs that much more of the context kept free.
   const reserve = world.settings.replyReserve + (provider.reasoningAllowance?.(config.chatModel) ?? 0);
@@ -630,7 +659,8 @@ async function* generateReply(
     else turns.push({ ...m });
   }
   if (carryOn) turns.push({ role: "user", content: `(Nothing from ${playerName ?? "the player"} this time.)` });
-  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, corrections: [], direction, speaker, ruling: roll ? ruling(roll, playerName) : undefined };
+  const give = nudge === "press" ? nextToGive(stored, talking, talkNames) : undefined;
+  const told: Parameters<typeof assembleContext>[0] = { world: { ...world, settings: { ...world.settings, replyReserve: reserve } }, template, entities, history: turns, summary: session.summary, nudge, give, corrections: [], direction, speaker, ruling: roll ? ruling(roll, playerName) : undefined };
   let ctx = assembleContext({ ...told, corrections: session.corrections });
   // Recall: what the narrator wrote earlier and can no longer see, either folded into the summary or left out for room.
   if (world.settings.recall) {
@@ -660,6 +690,7 @@ async function* generateReply(
   }
   const debug = ctx.debug;
   if (nudge) (debug.nudged = true), (debug.nudgeKind = nudge);
+  if (give) debug.give = give.secret;
   if (worn.length > 0) debug.worn = worn;
   if (direction) debug.direction = direction;
   if (roll) debug.roll = roll;

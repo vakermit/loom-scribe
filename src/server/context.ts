@@ -103,11 +103,17 @@ export function styleTense(style: string): "past" | "present" | undefined {
  * What the narrator is told when the player has asked three questions running. It is worded without present-tense
  * verbs, because a small model tends to narrate in the tense it is addressed in.
  */
-export function nudgeText(style: string, player?: string, kind: "press" | "lead" = "press"): string {
+export function nudgeText(style: string, player?: string, kind: "press" | "lead" = "press", give?: { name: string; secret: string }): string {
   const tense = /past tense/i.test(style) ? " Keep to the past tense." : "";
-  // The player held back: someone else has to move the scene, or it stands still with them.
+  // The player held back: someone else has to move the scene, or it stands still with them. Not by giving away what
+  // they hide, though: asked only to "let something give", the sample world's keeper told all three of her secrets to a
+  // player who did nothing but wait, in three sessions of eight (BENCH.md, "Pressed for the truth").
   if (kind === "lead")
-    return `[${player || "The player"} held back and left the next move to the others. In this reply, have one of them take it: do or say something of their own accord, for what they wanted. ${player || "The player"}'s own part stayed unwritten.${tense}]`;
+    return `[${player || "The player"} held back and left the next move to the others. In this reply, have one of them take it: do or say something of their own accord, for what they wanted. What they were hiding stayed hidden for now. ${player || "The player"}'s own part stayed unwritten.${tense}]`;
+  // Pressed on what someone hides, the next piece of it is named, and only that one. Asked only to let "something"
+  // give, the keeper told all three of her secrets in one reply, or one and then nothing more for five turns.
+  if (give)
+    return `[Again ${player || "the player"} pressed for an answer. In this reply, make something give: ${give.name} let go of this one thing, said aloud in ${give.name}'s own words: "${give.secret}" Everything else ${give.name} was hiding stayed hidden.${tense}]`;
   return `[Three times in a row ${player || "the player"} pressed for an answer. In this reply, make something give: have a character let go of part of what they were hiding, say what they had held back, or act on what they wanted.${tense}]`;
 }
 
@@ -157,6 +163,8 @@ export function assembleContext(input: {
   summary?: string;
   /** A one-turn request to move the story: "press" after three questions running, "lead" when the player held back. `true` means "press". */
   nudge?: boolean | "press" | "lead";
+  /** With "press": the one secret to let go of this time, and whose it is. */
+  give?: { name: string; secret: string };
   /** Passages from earlier in the session, already chosen, to show word for word. */
   recalled?: string[];
   /** The outcome of a die rolled for the player's move, already worded for the narrator. */
@@ -288,7 +296,11 @@ export function assembleContext(input: {
   const systemTokens = estimateTokens(system);
 
   // The same rules ride along with the newest message as well: a small model weighs what it read last far above the system prompt.
-  const push = input.nudge ? nudgeText(world.style, who, input.nudge === true ? "press" : input.nudge) : "";
+  const kind = input.nudge === true ? "press" : input.nudge || undefined;
+  const push = kind ? nudgeText(world.style, who, kind, kind === "press" ? input.give : undefined) : "";
+  // A reply is cleaned of sentences lifted from its instructions. The secret named in the request is left out of those,
+  // or the confession it asked for would be cleaned out of the reply.
+  const pushRules = kind ? nudgeText(world.style, who, kind) : "";
   // The player usually writes "I sit down…": first person, present tense. About one first reply in five followed that
   // into the present tense (16 of 80), whatever the style line at the head of the note said. Naming the tense again as
   // the very last words did nothing on its own; naming it with a verb in each form brought it down to 2 of 40.
@@ -348,7 +360,7 @@ export function assembleContext(input: {
 
   return {
     messages: [{ role: "system", content: system }, ...kept],
-    rules: [rules, tenseLast, push].filter(Boolean).join(" "),
+    rules: [rules, tenseLast, pushRules].filter(Boolean).join(" "),
     debug: {
       system,
       sections,
