@@ -1,4 +1,4 @@
-import type { ModelGuide, WorldModels, AdventureDraft, BackupInfo, BinnedWorld, SearchResult,
+import type { MeasureJob, ModelGuide, WorldModels, AdventureDraft, BackupInfo, BinnedWorld, SearchResult,
   CustomTypeInput,
   AppSettings,
   Change,
@@ -219,6 +219,9 @@ export const api = {
   modelGuide: () => request<ModelGuide>("GET", "/api/models/guide"),
   loadModel: (id: string, contextLength?: number, unload: string[] = []) => request<ModelGuide>("POST", "/api/models/load", { id, contextLength, unload }),
   unloadModel: (id: string) => request<ModelGuide>("POST", "/api/models/unload", { id }),
+  measuring: () => request<{ job: MeasureJob | null }>("GET", "/api/models/measure"),
+  measureModel: (id: string, trialMinutes: number) => request<{ job: MeasureJob }>("POST", "/api/models/measure", { id, trialMinutes }),
+  stopMeasuring: () => request<{ job: MeasureJob | null }>("DELETE", "/api/models/measure"),
   setWorldModels: (worldId: string, models: WorldModels) => request<{ world: World }>("PUT", `/api/worlds/${worldId}/models`, models),
   templates: () => request<Template[]>("GET", "/api/templates"),
 

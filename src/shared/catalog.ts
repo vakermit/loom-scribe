@@ -143,6 +143,21 @@ export const STARTER = {
   fileGb: 7.1,
 };
 
+/** Minutes the first readings of a benchmark run may take together before the model is called too slow. */
+export const DEFAULT_TRIAL_MINUTES = 8;
+
+/** A tag from benchmark figures, by the rules the catalog's own entries follow. */
+export function tagFor(r: { changes: number; changesWanted: number; conflicts: number; conflictsWanted: number; secondsPerReading: number }): ModelTag {
+  // Scaled to the full corpus of 32 changes and 9 conflicts, so a run cut short is judged on the same terms.
+  const changes = (32 * r.changes) / Math.max(1, r.changesWanted);
+  const conflicts = (9 * r.conflicts) / Math.max(1, r.conflictsWanted);
+  // Too slow for play outweighs everything else: every reply would wait on it.
+  if (r.secondsPerReading > 25) return "slow";
+  if (!(changes >= 29 || (changes >= 27 && conflicts >= 9))) return "weak";
+  if (changes >= 32 && conflicts >= 9 && r.secondsPerReading < 14.4) return "best";
+  return changes >= 29 && r.secondsPerReading <= 6 ? "fast" : "good";
+}
+
 export const findInCatalog = (id: string): CatalogEntry | undefined => CATALOG.find((e) => e.match.test(id));
 
 export type Fit = "yes" | "tight" | "no";

@@ -59,16 +59,67 @@ function satisfied(exp: NonNullable<BenchCase["expect"]>[number], events: NewEve
   });
 }
 
+/** What a run measured, for Loom Scribe to keep and to suggest models from. Counts cover the exchanges that were read. */
+export interface BenchResult {
+  model: string;
+  /** When it was measured. */
+  at: string;
+  changes: number;
+  changesWanted: number;
+  conflicts: number;
+  conflictsWanted: number;
+  secondsPerReading: number;
+  failed: number;
+  /** Readings done, of how many. */
+  read: number;
+  total: number;
+  /** Why it ended early: too slow in the trial, or stopped by hand. */
+  stopped?: "slow" | "cancelled";
+}
+
+export interface BenchProgress {
+  done: number;
+  total: number;
+  /** Time spent so far, in ms. */
+  ms: number;
+  /** In the trial readings, which decide whether the model is quick enough to go on. */
+  trial: boolean;
+}
+
+/** How many readings open the run as its trial. */
+export const TRIAL_READINGS = 3;
+
 /**
  * `clock` puts the Time entry in the record for every exchange, to see what the two extra questions cost the rest of
  * the reading. `timeOnly` reads just the exchanges written for it.
  */
-export async function runBench(options: { provider: Provider; model: string; verbose?: boolean; clock?: boolean; timeOnly?: boolean; only?: string; limitMs?: number }): Promise<boolean> {
+export async function runBench(options: {
+  provider: Provider;
+  model: string;
+  verbose?: boolean;
+  clock?: boolean;
+  timeOnly?: boolean;
+  only?: string;
+  limitMs?: number;
+  /**
+   * The trial: the first readings must be done within this many minutes together, or the run stops there. A model that
+   * slow would hold up every reply in play, and a full run of it would take hours. 0 or absent for no trial.
+   */
+  trialMinutes?: number;
+  signal?: AbortSignal;
+  onProgress?: (p: BenchProgress) => void;
+  log?: (line: string) => void;
+}): Promise<BenchResult | null> {
+  const log = options.log ?? ((line: string) => console.log(line));
   if (!options.model) {
-    console.error("No model chosen. Pick one in Settings, or pass --model <id>.");
-    return false;
+    log("No model chosen. Pick one in Settings, or pass --model <id>.");
+    return null;
   }
-  console.log(`Reading ${options.timeOnly ? TIME.length : CORPUS.length} sample exchanges with ${options.model}${options.clock ? ", with the Time entry on record" : ""}\n`);
+  const started = Date.now();
+  const trialMs = (options.trialMinutes ?? 0) * 60_000;
+  let stopped: BenchResult["stopped"];
+  let read = 0;
+  log(`Reading ${options.timeOnly ? TIME.length : CORPUS.length} sample exchanges with ${options.model}${options.clock ? ", with the Time entry on record" : ""}\n`);
   let wanted = 0;
   let found = 0;
   let clashWanted = 0;
@@ -96,15 +147,38 @@ export async function runBench(options: { provider: Provider; model: string; ver
   let timeExtra = 0;
 
   const wantedCase = (c: BenchCase) => !options.only || c.name.toLowerCase().includes(options.only.toLowerCase());
-  for (const c of (options.timeOnly ? TIME : [...CORPUS, ...LONG, ...UNTUNED, ...TIME]).filter(wantedCase)) {
+  const cases = (options.timeOnly ? TIME : [...CORPUS, ...LONG, ...UNTUNED, ...TIME]).filter(wantedCase);
+  for (const c of cases) {
+    if (options.signal?.aborted) {
+      stopped = "cancelled";
+      break;
+    }
+    const inTrial = trialMs > 0 && read < TRIAL_READINGS;
+    const trialLeft = trialMs - (Date.now() - started);
+    if (inTrial && trialLeft <= 0) {
+      stopped = "slow";
+      break;
+    }
+    options.onProgress?.({ done: read, total: cases.length, ms: Date.now() - started, trial: inTrial });
     const timed = TIME.includes(c);
     const untuned = UNTUNED.includes(c);
     const long = timed || untuned || LONG.includes(c);
-    if (c === TIME[0]) console.log("\nDay and time of day");
-    if (c === LONG[0]) console.log("\nLong replies from real play");
-    if (c === UNTUNED[0]) console.log("\nLong replies the reader was never tuned on");
+    if (c === TIME[0]) log("\nDay and time of day");
+    if (c === LONG[0]) log("\nLong replies from real play");
+    if (c === UNTUNED[0]) log("\nLong replies the reader was never tuned on");
     const { world, entities } = prepare(c, timed || options.clock === true);
-    const result = await runExtraction({ ...options, world, template, entities, userText: c.user, replyText: c.reply });
+    // In the trial a reading may take only what is left of it, so a model that never answers is not waited on for long.
+    const limitMs = inTrial ? Math.min(trialLeft, options.limitMs ?? Infinity) : options.limitMs;
+    const result = await runExtraction({ ...options, limitMs, world, template, entities, userText: c.user, replyText: c.reply });
+    if (options.signal?.aborted) {
+      stopped = "cancelled";
+      break;
+    }
+    if (inTrial && Date.now() - started >= trialMs) {
+      stopped = "slow";
+      break;
+    }
+    read++;
     if (!long) (totalMs += result.ms), corpusRead++;
     if (result.error) failed++;
 
@@ -168,34 +242,53 @@ export async function runBench(options: { provider: Provider; model: string; ver
       surplus ? `${surplus} extra change${surplus > 1 ? "s" : ""}` : "",
       falseClashes ? `${falseClashes} false conflict${falseClashes > 1 ? "s" : ""}` : "",
     ].filter(Boolean);
-    console.log(`${ok ? "PASS" : "MISS"}  ${c.name.padEnd(36)} ${String(result.ms).padStart(6)} ms  ${notes.join(", ")}`);
+    log(`${ok ? "PASS" : "MISS"}  ${c.name.padEnd(36)} ${String(result.ms).padStart(6)} ms  ${notes.join(", ")}`);
     if (options.verbose || !ok) {
-      for (const e of result.events) console.log(`        ${e.status === "pending" ? "held " : unexpected.includes(e) ? "extra" : "saved"} ${JSON.stringify(e.change)}`);
-      for (const k of result.clashes) console.log(`        clash ${k.entityName} ${k.field}: record "${k.known}", text "${k.stated}"`);
-      for (const d of result.dropped) console.log(`        drop  ${d.reason}: ${JSON.stringify(d.item)}`);
+      for (const e of result.events) log(`        ${e.status === "pending" ? "held " : unexpected.includes(e) ? "extra" : "saved"} ${JSON.stringify(e.change)}`);
+      for (const k of result.clashes) log(`        clash ${k.entityName} ${k.field}: record "${k.known}", text "${k.stated}"`);
+      for (const d of result.dropped) log(`        drop  ${d.reason}: ${JSON.stringify(d.item)}`);
     }
-    if (options.verbose) console.log(`        raw   ${result.raw.replace(/\s+/g, " ")}`);
+    if (options.verbose) log(`        raw   ${result.raw.replace(/\s+/g, " ")}`);
   }
 
+  const result: BenchResult = {
+    model: options.model,
+    at: new Date().toISOString(),
+    changes: found,
+    changesWanted: wanted,
+    conflicts: clashFound,
+    conflictsWanted: clashWanted,
+    secondsPerReading: Math.round(totalMs / Math.max(1, corpusRead) / 100) / 10,
+    failed,
+    read,
+    total: cases.length,
+    ...(stopped ? { stopped } : {}),
+  };
+  options.onProgress?.({ done: read, total: cases.length, ms: Date.now() - started, trial: false });
+  if (stopped === "slow") {
+    log(`\nStopped: the first ${TRIAL_READINGS} readings took longer than ${options.trialMinutes} minutes together. A model this slow would hold up every reply.`);
+    return result;
+  }
+  if (stopped === "cancelled") log(`\nStopped by hand after ${read} of ${cases.length} readings. The figures below cover those.`);
   const pct = (a: number, b: number) => (b === 0 ? "n/a" : `${Math.round((100 * a) / b)}%`);
   const clockLine = `Day and time of day:      ${timeFound}/${timeWanted} changes found (${pct(timeFound, timeWanted)}), ${timeExtra} wrong changes to the clock, clock moved in ${timeMoved} of ${timeStill} exchanges where time is only spoken of`;
   if (options.timeOnly) {
-    console.log(`\n${clockLine}`);
-    return failed === 0;
+    log(`\n${clockLine}`);
+    return result;
   }
-  console.log(`\nExpected changes found:   ${found}/${wanted} (${pct(found, wanted)})`);
-  console.log(`Conflicts caught:         ${clashFound}/${clashWanted} (${pct(clashFound, clashWanted)})`);
-  console.log(`Unasked-for proposals:    ${extra} across ${CORPUS.length} exchanges`);
-  console.log(`  about a newcomer:       ${extraNewcomer} (someone or something the reply introduced, and its details)`);
-  console.log(`  about a known entry:    ${extraKnown}`);
-  console.log(`  false conflicts:        ${falseConflicts}`);
-  console.log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
-  console.log(`Needless rewrites:        ${needlessRewrites}`);
-  console.log(`Average time per reading: ${Math.round(totalMs / Math.max(1, corpusRead))} ms`);
-  console.log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
-  console.log(`In untuned long replies:  ${untunedFound}/${untunedWanted} expected changes found (${pct(untunedFound, untunedWanted)}), ${untunedWrong} wrong moves or handovers saved, ${Math.round(untunedMs / UNTUNED.length)} ms a reading`);
-  console.log(clockLine);
-  if (failed) console.log(`Readings that failed:     ${failed}`);
-  console.log("\nExtra proposals are not always wrong; run with --verbose to read them.");
-  return failed === 0;
+  log(`\nExpected changes found:   ${found}/${wanted} (${pct(found, wanted)})`);
+  log(`Conflicts caught:         ${clashFound}/${clashWanted} (${pct(clashFound, clashWanted)})`);
+  log(`Unasked-for proposals:    ${extra} across ${CORPUS.length} exchanges`);
+  log(`  about a newcomer:       ${extraNewcomer} (someone or something the reply introduced, and its details)`);
+  log(`  about a known entry:    ${extraKnown}`);
+  log(`  false conflicts:        ${falseConflicts}`);
+  log(`Quiet turns left alone:   ${quietClean}/${quiet} (no false move, handover or arrival)`);
+  log(`Needless rewrites:        ${needlessRewrites}`);
+  log(`Average time per reading: ${Math.round(totalMs / Math.max(1, corpusRead))} ms`);
+  log(`In long replies:          ${longFound}/${longWanted} expected changes found (${pct(longFound, longWanted)})`);
+  log(`In untuned long replies:  ${untunedFound}/${untunedWanted} expected changes found (${pct(untunedFound, untunedWanted)}), ${untunedWrong} wrong moves or handovers saved, ${Math.round(untunedMs / UNTUNED.length)} ms a reading`);
+  log(clockLine);
+  if (failed) log(`Readings that failed:     ${failed}`);
+  log("\nExtra proposals are not always wrong; run with --verbose to read them.");
+  return result;
 }

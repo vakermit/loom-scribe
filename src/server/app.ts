@@ -27,6 +27,7 @@ import { seedChanges } from "./seed.ts";
 import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { checkImage, readScreenshot } from "./screens.ts";
 import { loadModel, modelGuide, unloadModel, type LmsLike } from "./models.ts";
+import { Measurer, getMeasured } from "./measure.ts";
 import type { Gpu } from "./gpu.ts";
 import { isLocalUrl } from "../launcher.ts";
 import { setWorldModels, setCustomTypes,
@@ -85,6 +86,8 @@ export interface AppOptions {
   lms?: LmsLike;
   /** Reads the card's graphics memory. Asked once. Without it, only a size set in Settings is known. */
   gpu?: () => Promise<Gpu | undefined>;
+  /** Runs Measure it. Tests give one with a pretend benchmark. */
+  measurer?: Measurer;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -217,6 +220,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     const gpu = await detected;
     return gpu ? { ...gpu, source: "detected" as const } : null;
   };
+  const measurer = options.measurer ?? new Measurer();
   /** Loom Scribe loads models itself only from LM Studio on this computer. */
   const lmsFor = (config: ProviderConfig) => (options.lms && config.provider === "lmstudio" && isLocalUrl(config.baseUrl) ? options.lms : undefined);
 
@@ -348,9 +352,21 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       async () => {
         const { config, provider } = deps();
         const lms = lmsFor(config);
-        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config) })), canLoad: !!lms };
+        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config), measured: getMeasured(db) })), canLoad: !!lms };
       },
     ],
+    ["GET", /^\/api\/models\/measure$/, () => ({ job: measurer.job })],
+    [
+      "POST",
+      /^\/api\/models\/measure$/,
+      async ({ body }) => {
+        const { config, provider } = deps();
+        const b = await body();
+        const minutes = typeof b.trialMinutes === "number" && Number.isFinite(b.trialMinutes) ? Math.min(120, Math.max(0, b.trialMinutes)) : undefined;
+        return { job: measurer.start({ db, provider, lms: lmsFor(config), model: typeof b.id === "string" ? b.id : "", trialMinutes: minutes }) };
+      },
+    ],
+    ["DELETE", /^\/api\/models\/measure$/, () => ({ job: measurer.stop() })],
     [
       "POST",
       /^\/api\/models\/(load|unload)$/,
@@ -361,7 +377,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const b = await body();
         if (p[0] === "load") await loadModel(lms, b);
         else await unloadModel(lms, b.id);
-        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config) })), canLoad: true };
+        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config), measured: getMeasured(db) })), canLoad: true };
       },
     ],
     ["GET", /^\/api\/backups$/, () => ({ backups: dataDir ? listBackups(dataDir) : [], folder: dataDir ? backupDir(dataDir) : "", keep: KEEP })],

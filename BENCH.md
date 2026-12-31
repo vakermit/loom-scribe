@@ -8,6 +8,8 @@ Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in 
 bun run bench --model <model-id> --verbose
 ```
 
+A run stops early when its first 3 readings take longer than 8 minutes together: a model that slow would hold up every reply in play, and a full run of it would take hours. `--trial <minutes>` changes the limit and `--trial 0` removes it. The rows below were measured before this limit existed. **Measure it** on the Models page runs the same benchmark from the app ([Settings](docs/settings.md#the-models-page)).
+
 ## Results
 
 | Model | Size | Changes found | Conflicts caught | False conflicts | Unasked-for proposals | Quiet turns left alone | Needless rewrites | Long replies | Seconds per reading |

@@ -85,7 +85,7 @@ When you change behaviour, add or change a test that would have failed before. W
 
 ## Measuring a change to the reader
 
-Tests check that the code does what it says. They cannot tell you whether a prompt change helps a real model. When a new model is benchmarked, add it to `src/shared/catalog.ts` with its figures from BENCH.md: that list alone decides which models Loom Scribe suggests. A link there must be one docs/models.md gives.
+Tests check that the code does what it says. They cannot tell you whether a prompt change helps a real model. When a new model is benchmarked, add it to `src/shared/catalog.ts` with its figures from BENCH.md, tagged by `tagFor`: with what players measure themselves (Measure it, kept in their own database), that list alone decides which models Loom Scribe suggests. A link there must be one docs/models.md gives.
 
 For anything in `extract.ts` that changes what the model is asked, run the benchmark before and after on at least one model:
 

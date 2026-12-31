@@ -10,6 +10,9 @@ What changed in each version, newest first. Dates are year-month-day.
 
 - **Suggested models.** The model lists in Settings show the models the benchmark measured as good that fit your graphics card (read from the card, or set by hand), with what each is best at and how long a reading takes. **Show every model** lists the rest. With nothing measured that fits, a small starter model is suggested in place of an empty list, with how to get it and how to measure your own.
 - **The Models page** lists every model on this computer with its size, whether it fits, whether it is loaded, and its benchmark figures, and chooses it for a job. With LM Studio on this computer it loads and unloads models too. Measured models that would fit and are missing are listed with their pages.
+- **Measure it.** The Models page runs the reading benchmark on any model, in the background, with progress and a Stop button, loading it alone and putting back what was loaded. The result is kept on this computer and the model lists suggest from it.
+- **Slow models are given up on.** A benchmark run, from the app or `loom-scribe bench`, stops when its first 3 readings take longer than 8 minutes together, and the model is marked too slow for play. The limit is a setting on the Models page and `--trial <minutes>` on the command line.
+- **Models too large for the card** are left out of the model lists and gathered, closed, at the bottom of the Models page.
 - **A world remembers its models.** Playing records the chat and extraction models on the world, next to its own context length, temperature and sampling, and each reply records the model that wrote it. Opening a world set up for other models offers to load its own, at its context length, or to keep the current ones; a model loaded at another context length than the world's is pointed out too.
 
 ### Changed

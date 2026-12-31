@@ -2783,3 +2783,18 @@ pre {
   margin: 0 0 10px;
   max-width: 70ch;
 }
+
+.measure-panel progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
+.models-trial input {
+  width: 5em;
+}
+
+.models-too-big summary {
+  cursor: pointer;
+  font-weight: 600;
+}

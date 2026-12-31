@@ -2,6 +2,7 @@
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
+import { DEFAULT_TRIAL_MINUTES } from "./shared/catalog.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
   type ModelsUp,
@@ -68,7 +69,7 @@ Usage:
   loom-scribe backup [--data <dir>]
   loom-scribe restore <backup file> [--data <dir>]
   loom-scribe bench  [--model <id>] [--base-url <url>] [--verbose] [--time] [--clock] [--data <dir>]
-                     [--only <words in a case's name>] [--read-limit <seconds>]
+                     [--only <words in a case's name>] [--read-limit <seconds>] [--trial <minutes>]
   loom-scribe bench  --recall [--model <embedding model id>]
 
 start   Start the app in the background. With LM Studio, also start its server and load the
@@ -97,7 +98,8 @@ backup  Copy the whole database into the data folder's backups folder now, and l
 restore Put a backup in place of the database. Stop the app first. What was there is kept as a
         backup of its own, so a restore can be undone.
 bench   Measure how well a model reads story text for changes, using the built-in sample world.
-        Uses the model server saved in Settings unless --base-url and --model are given.`;
+        Uses the model server saved in Settings unless --base-url and --model are given.
+        Stops when the first 3 readings take over 8 minutes together (--trial sets the minutes, 0 for no limit).`;
 
 /** The largest context any world is set to, so a model is loaded with room for all of them. */
 function worldContext(): number {
@@ -588,8 +590,18 @@ if (command === "serve") {
   const model = flag("model") || saved.extractModel || saved.chatModel;
   const provider = createProvider(flag("base-url") ? "openai-compatible" : saved.provider, { baseUrl, apiKey: saved.apiKey });
   if (has("recall")) process.exit((await runRecallBench({ provider, model: flag("model") ?? saved.embedModel })) ? 0 : 1);
-  const ok = await runBench({ provider, model, verbose: rest.includes("--verbose"), clock: has("clock"), timeOnly: has("time"), only: flag("only"), limitMs: Number(flag("read-limit") ?? 0) * 1000 || undefined });
-  process.exit(ok ? 0 : 1);
+  const trial = flag("trial");
+  const result = await runBench({
+    provider,
+    model,
+    verbose: rest.includes("--verbose"),
+    clock: has("clock"),
+    timeOnly: has("time"),
+    only: flag("only"),
+    limitMs: Number(flag("read-limit") ?? 0) * 1000 || undefined,
+    trialMinutes: trial === undefined ? DEFAULT_TRIAL_MINUTES : Number(trial) || 0,
+  });
+  process.exit(result && !result.stopped && result.failed === 0 ? 0 : 1);
 } else {
   console.log(command === "--version" || command === "version" ? `Loom Scribe ${VERSION}` : HELP);
   process.exit(["help", "--help", "-h", "--version", "version"].includes(command) ? 0 : 1);

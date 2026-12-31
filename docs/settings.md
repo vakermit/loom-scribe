@@ -47,6 +47,12 @@ The graphics memory is read from the card: NVIDIA's own tool (nvidia-smi), or on
 
 With LM Studio on this computer and its command line (lms) installed, the page also loads and unloads models, with the context length you choose. **Unload the other chat models first** is on by default, as a 16 GB card holds one large model at a time. With any other model server, load models there.
 
+**Measure it** runs [the benchmark](../BENCH.md) on a model, in the background, one model at a time, with its progress and the time left shown at the top of the page and a **Stop** button. With LM Studio on this computer the model is loaded alone at 8,192 tokens first, as the benchmark's figures assume, and what was loaded before is put back afterwards. A run takes about 30 minutes to 2 hours; story replies wait their turn meanwhile. The result is kept on this computer and the lists go by it from then on, ahead of the figures in BENCH.md, as this card's speed is what matters. A run stopped by hand after fewer than half its changes is shown but not judged.
+
+**Measure it gives up after** (8 minutes by default) skips the rest of the run when a model's first 3 readings take longer than that together. Such a model is marked slow: every reply in play would wait on it. 0 never gives up.
+
+Models too large for the card, those most of which would run in main memory, are gathered under **Too large**, closed, at the bottom of the page, and left out of the lists in Settings, even with **Show every model** ticked. A model chosen already is still listed.
+
 ### Providers
 
 All four talk to the model through the server's OpenAI-compatible `/v1` address. What differs is how much each can tell you in the model list.

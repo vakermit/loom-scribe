@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { GuideModel, ModelGuide } from "../../../src/shared/types.ts";
-import { TAG_LABEL } from "../../../src/shared/catalog.ts";
+import type { GuideModel, MeasureJob, ModelGuide } from "../../../src/shared/types.ts";
+import { DEFAULT_TRIAL_MINUTES, TAG_LABEL } from "../../../src/shared/catalog.ts";
 import { api, errorText, type SettingsView } from "../api.ts";
 
 const Brand = () => (
@@ -15,6 +15,56 @@ const Brand = () => (
 type Job = "chatModel" | "extractModel" | "visionModel" | "embedModel";
 const JOB_LABEL: Record<Job, string> = { chatModel: "writes", extractModel: "reads", visionModel: "reads pictures", embedModel: "recalls by meaning" };
 const isEmbedding = (m: GuideModel) => (m.kind ?? "").toLowerCase().includes("embed");
+const TRIAL_KEY = "loom-scribe-trial-minutes";
+const active = (j: MeasureJob | null) => !!j && (j.state === "loading" || j.state === "running");
+const minutes = (ms: number) => (ms < 90_000 ? `${Math.max(1, Math.round(ms / 1000))} seconds` : `${Math.round(ms / 60_000)} minutes`);
+
+/** The run of Measure it in progress or just finished: how far it is, and what came of it. */
+function MeasurePanel({ job, onStop, onDismiss }: { job: MeasureJob; onStop: () => void; onDismiss: () => void }) {
+  const each = job.done > 0 ? job.ms / job.done : 0;
+  const r = job.result;
+  return (
+    <section className="builder-block measure-panel" aria-labelledby="measure-title" role="status">
+      <h2 id="measure-title">Measuring {job.model}</h2>
+      {job.state === "loading" && (
+        <p>
+          <span className="builder-spinner" aria-hidden="true" /> Loading it alone on the card. What was loaded is put back afterwards.
+        </p>
+      )}
+      {job.state === "running" && (
+        <>
+          <p>
+            <span className="builder-spinner" aria-hidden="true" /> {job.done} of {job.total || "…"} readings
+            {each ? `, ${(each / 1000).toFixed(1)} seconds each, about ${minutes(each * (job.total - job.done))} left` : ""}.
+            {job.trial && job.trialMinutes > 0 ? ` Its first 3 readings must take under ${job.trialMinutes} minutes together, or it stops there.` : ""}
+          </p>
+          <progress max={job.total || 1} value={job.done} />
+          <p className="field-hint">Story replies wait their turn while it runs, and are slower than usual.</p>
+        </>
+      )}
+      {job.state === "done" && r && (
+        <p>
+          {r.stopped === "slow"
+            ? `Too slow: its first readings ran past ${job.trialMinutes} minutes, so it was stopped there. In play every reply would wait on it.`
+            : `Done: ${r.changes}/${r.changesWanted} changes found, ${r.conflicts}/${r.conflictsWanted} conflicts caught, ${r.secondsPerReading} seconds a reading${r.failed ? `, ${r.failed} readings failed` : ""}. The lists now go by this.`}
+        </p>
+      )}
+      {job.state === "cancelled" && <p>Stopped after {job.done} of {job.total} readings.{r && r.changesWanted >= 16 ? " The lists go by what it read." : " That is too few to judge it by."}</p>}
+      {job.state === "failed" && <p className="banner-inline">It could not be measured: {job.error}</p>}
+      <div className="model-actions">
+        {active(job) ? (
+          <button type="button" className="btn" onClick={onStop}>
+            Stop
+          </button>
+        ) : (
+          <button type="button" className="btn btn-quiet" onClick={onDismiss}>
+            Close
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
 
 /**
  * Every model on this computer, with what was measured of it and whether it fits the card, and the buttons to choose
@@ -28,6 +78,8 @@ export function ModelsPage() {
   const [gpuInput, setGpuInput] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [job, setJob] = useState<MeasureJob | null>(null);
+  const [trialMinutes, setTrialMinutes] = useState(() => Number(localStorage.getItem(TRIAL_KEY) ?? DEFAULT_TRIAL_MINUTES));
 
   const refresh = useCallback(async () => {
     try {
@@ -40,6 +92,18 @@ export function ModelsPage() {
     }
   }, []);
   useEffect(() => void refresh(), [refresh]);
+  useEffect(() => void api.measuring().then((r) => setJob(r.job), () => {}), []);
+  // While a model is measured, ask how far it is every two seconds; when it ends, the lists change with its result.
+  const running = active(job);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(async () => {
+      const { job: now } = await api.measuring().catch(() => ({ job: null }));
+      setJob(now);
+      if (!active(now)) void refresh();
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [running, refresh]);
 
   const act = async (what: string, job: () => Promise<unknown>) => {
     setBusy(what);
@@ -62,12 +126,19 @@ export function ModelsPage() {
       return api.loadModel(m.id, context, others);
     });
   const unload = (m: GuideModel) => act(`Unloading ${m.id}…`, () => api.unloadModel(m.id));
+  const measure = (m: GuideModel) => {
+    setError("");
+    api.measureModel(m.id, trialMinutes).then((r) => setJob(r.job), (err) => setError(errorText(err)));
+  };
+  const stopMeasuring = () => void api.stopMeasuring().then((r) => setJob(r.job), (err) => setError(errorText(err)));
+  const canMeasure = (m: GuideModel) => !isEmbedding(m) && m.fits !== "no" && (m.onDisk || !guide?.canLoad);
   const saveGpu = () => act("Saving…", async () => setSettings(await api.saveSettings({ gpuMemoryGb: Number(gpuInput) || 0 })));
 
   const jobsOf = (id: string) => (settings ? (Object.keys(JOB_LABEL) as Job[]).filter((j) => settings[j] === id || (j === "extractModel" && !settings.extractModel && settings.chatModel === id)) : []);
   const models = guide?.models ?? [];
   const suggested = models.filter((m) => m.suggested);
-  const rest = models.filter((m) => !m.suggested);
+  const rest = models.filter((m) => !m.suggested && m.fits !== "no");
+  const tooBig = models.filter((m) => !m.suggested && m.fits === "no");
 
   const card = (m: GuideModel) => {
     const jobs = jobsOf(m.id);
@@ -88,10 +159,17 @@ export function ModelsPage() {
         </p>
         {m.tested ? (
           <p className="model-scores">
-            {m.tested.note} {m.tested.changes}/32 changes found, {m.tested.conflicts}/9 conflicts caught, {m.tested.secondsPerReading} seconds a reading.
+            {m.tested.note}{" "}
+            {(m.tested.changesWanted ?? 32) >= 16
+              ? `${m.tested.changes}/${m.tested.changesWanted ?? 32} changes found, ${m.tested.conflicts}/${m.tested.conflictsWanted ?? 9} conflicts caught${m.tested.secondsPerReading ? `, ${m.tested.secondsPerReading} seconds a reading` : ""}.`
+              : m.tested.secondsPerReading
+                ? `About ${m.tested.secondsPerReading} seconds a reading.`
+                : ""}
           </p>
+        ) : m.measured ? (
+          <p className="field-hint">Measuring was stopped after {m.measured.read} of {m.measured.total} readings, too few to judge it by.</p>
         ) : (
-          !isEmbedding(m) && <p className="field-hint">Not measured. BENCH.md says how to measure it.</p>
+          !isEmbedding(m) && <p className="field-hint">Not measured yet.</p>
         )}
         <div className="model-actions">
           {isEmbedding(m) ? (
@@ -113,9 +191,14 @@ export function ModelsPage() {
               )}
             </>
           )}
+          {canMeasure(m) && (
+            <button type="button" className="btn btn-quiet" disabled={!!busy || running} onClick={() => measure(m)} title="Runs the reading benchmark on it, about 30 minutes to 2 hours">
+              {m.tested?.here || m.measured ? "Measure again" : "Measure it"}
+            </button>
+          )}
           {guide?.canLoad && m.onDisk && (
             <>
-              <button type="button" className="btn btn-quiet" disabled={!!busy || (m.loaded && m.contextLength === context)} onClick={() => void load(m)}>
+              <button type="button" className="btn btn-quiet" disabled={!!busy || running || (m.loaded && m.contextLength === context)} onClick={() => void load(m)}>
                 {m.loaded ? `Load again at ${context.toLocaleString()}` : "Load"}
               </button>
               {m.loaded && (
@@ -149,6 +232,7 @@ export function ModelsPage() {
           </div>
         )}
         {error && <p className="banner-inline">{error}</p>}
+        {job && <MeasurePanel job={job} onStop={stopMeasuring} onDismiss={() => setJob(null)} />}
 
         <section className="builder-block" aria-labelledby="card-title">
           <h2 id="card-title">This computer</h2>
@@ -185,6 +269,25 @@ export function ModelsPage() {
               </>
             )}
           </div>
+          <label className="field models-trial">
+            <span className="field-label">Measure it gives up after</span>
+            <span>
+              <input
+                type="number"
+                min={0}
+                max={120}
+                step={1}
+                value={trialMinutes}
+                onChange={(e) => {
+                  const n = Math.max(0, Math.min(120, Number(e.target.value) || 0));
+                  setTrialMinutes(n);
+                  localStorage.setItem(TRIAL_KEY, String(n));
+                }}
+              />{" "}
+              minutes
+            </span>
+            <span className="field-hint">When a model's first 3 readings take longer than this together, it is too slow for play and the rest is skipped. 0 never gives up.</span>
+          </label>
           {guide && !guide.canLoad && <p className="field-hint">Loom Scribe loads models itself only from LM Studio on this computer, with its command line (lms). Load them in your model server instead.</p>}
         </section>
 
@@ -214,8 +317,7 @@ export function ModelsPage() {
                       Get it in LM Studio's Discover tab, or run <code>lms get {guide.starter.get}</code>.{" "}
                     </>
                   )}
-                  To measure a model you have instead, run{" "}
-                  <code>loom-scribe bench --model &lt;id&gt;</code> with it loaded (BENCH.md says what the figures mean).
+                  Or measure a model you have, with <strong>Measure it</strong> below.
                 </p>
               </li>
             </ul>
@@ -225,7 +327,7 @@ export function ModelsPage() {
         {suggested.length > 0 && (
           <section className="builder-block" aria-labelledby="suggested-title">
             <h2 id="suggested-title">Suggested{guide?.gpu ? ` for ${guide.gpu.memoryGb} GB` : ""}</h2>
-            <p className="field-hint">Measured as good at following the story (BENCH.md), and they fit this card.</p>
+            <p className="field-hint">Measured as good at following the story, in BENCH.md or on this computer, and they fit this card.</p>
             <ul className="model-list">{suggested.map(card)}</ul>
           </section>
         )}
@@ -260,6 +362,16 @@ export function ModelsPage() {
             <h2 id="rest-title">{suggested.length ? "Every other model" : "Models"}</h2>
             <ul className="model-list">{rest.map(card)}</ul>
           </section>
+        )}
+
+        {tooBig.length > 0 && (
+          <details className="builder-block models-too-big">
+            <summary>
+              Too large for {guide?.gpu ? `${guide.gpu.memoryGb} GB` : "this card"} ({tooBig.length})
+            </summary>
+            <p className="field-hint">Most of each would run in main memory, many times slower. They are left out of the lists in Settings.</p>
+            <ul className="model-list">{tooBig.map(card)}</ul>
+          </details>
         )}
       </section>
     </main>

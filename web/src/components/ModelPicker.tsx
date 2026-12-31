@@ -35,7 +35,8 @@ export function ModelPicker(props: {
   const suggested = embeddings ? [] : forJob.filter((m) => m.suggested);
   // With nothing to suggest (no measured model on this computer), every model is shown.
   const everything = showAll || suggested.length === 0;
-  const rest = forJob.filter((m) => !suggested.includes(m));
+  // A model too large for the card is left out: most of it would run in main memory. The one chosen is still listed, below.
+  const rest = forJob.filter((m) => !suggested.includes(m) && m.fits !== "no");
   const shown = new Set([...suggested, ...(everything ? rest : [])].map((m) => m.id));
   const chosen = value && !shown.has(value) ? all.find((m) => m.id === value) : undefined;
   return (

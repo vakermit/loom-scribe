@@ -232,6 +232,9 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | `GET /api/models/guide` | | `{ gpu, models, missing, canLoad }`: every model the server lists or LM Studio has on disk, each with `sizeGb`, `loaded`, `contextLength`, `tested` (benchmark figures), `fits` (`yes`, `tight` or `no` with 8K context) and `suggested`; measured models worth downloading; and whether Loom Scribe can load models itself |
 | `POST /api/models/load` | `{ id, contextLength?, unload?: string[] }` | Loads a model on disk with LM Studio's command line, first unloading those in `unload`. The guide. Only for LM Studio on this computer |
 | `POST /api/models/unload` | `{ id }` | Unloads it. The guide |
+| `POST /api/models/measure` | `{ id, trialMinutes? }` | Starts the benchmark on a model in the background (409 while one runs). `{ job }` |
+| `GET /api/models/measure` | | `{ job }`: the run in progress or last finished, with `state`, `done`, `total`, `ms` and, when done, `result`; or null |
+| `DELETE /api/models/measure` | | Stops the run. `{ job }` |
 | `PUT /api/worlds/:id/models` | `{ chat, extract }` | Sets the models the world is played with. Playing sets them too. `{ world }` |
 | `GET /api/backups` | | `{ backups, folder, keep }`: the copies of the whole database in the data folder, newest first, each with `name`, `bytes`, `at` and `kind` (`auto`, `manual` or `before-restore`) |
 | `POST /api/backups` | | Makes a copy now and returns the same list. There is no route to restore one: that is `loom-scribe restore`, with the app stopped. |

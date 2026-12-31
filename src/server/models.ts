@@ -3,7 +3,8 @@
  * whether it fits this machine's card. Loading and unloading go through LM Studio's command line, and only for
  * LM Studio on this computer: a model server elsewhere loads its own models.
  */
-import { CATALOG, STARTER, SUGGESTED_TAGS, findInCatalog, fits, type ModelTag } from "../shared/catalog.ts";
+import type { BenchResult } from "../bench/run.ts";
+import { CATALOG, STARTER, SUGGESTED_TAGS, findInCatalog, fits, tagFor, type ModelTag } from "../shared/catalog.ts";
 import type { GuideModel, ModelGuide } from "../shared/types.ts";
 import type { LmsModel } from "../launcher.ts";
 import type { Gpu } from "./gpu.ts";
@@ -21,7 +22,16 @@ export interface LmsLike {
 const ORDER: Record<ModelTag, number> = { best: 0, fast: 1, good: 2, slow: 3, weak: 4 };
 const GB = 1024 ** 3;
 
-export async function modelGuide(deps: { provider: Provider; lms?: LmsLike; gpu: ModelGuide["gpu"] }): Promise<Omit<ModelGuide, "canLoad">> {
+/** What a run on this computer says of a model, when it read enough to judge by: at least half the changes asked for. */
+function testedHere(r: BenchResult, name: string, note: string): GuideModel["tested"] | undefined {
+  const figures = { changes: r.changes, conflicts: r.conflicts, secondsPerReading: r.secondsPerReading, here: true, ...(r.changesWanted !== 32 || r.conflictsWanted !== 9 ? { changesWanted: r.changesWanted, conflictsWanted: r.conflictsWanted } : {}) };
+  if (r.stopped === "slow") return { name, tag: "slow", note: "Too slow on this computer: its first readings ran past the time allowed, so it would hold up every reply.", ...figures };
+  if (r.changesWanted < 16) return undefined;
+  const when = new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return { name, tag: tagFor(r), note: `Measured on this computer on ${when}${r.stopped ? `, ${r.read} of ${r.total} readings` : ""}.${note ? ` ${note}` : ""}`, ...figures };
+}
+
+export async function modelGuide(deps: { provider: Provider; lms?: LmsLike; gpu: ModelGuide["gpu"]; measured?: Record<string, BenchResult> }): Promise<Omit<ModelGuide, "canLoad">> {
   const [served, disk, inMemory] = await Promise.all([
     deps.provider.listModels().catch(() => []),
     deps.lms?.onDisk().catch(() => []) ?? [],
@@ -51,8 +61,15 @@ export async function modelGuide(deps: { provider: Provider; lms?: LmsLike; gpu:
   for (const g of byId.values()) {
     const entry = findInCatalog(g.id);
     if (entry) g.tested = { name: entry.name, tag: entry.tag, note: entry.note, changes: entry.changes, conflicts: entry.conflicts, secondsPerReading: entry.secondsPerReading };
+    // A run on this computer outranks BENCH.md: it is this card's speed, and it may be a model BENCH.md never measured.
+    const here = deps.measured?.[g.id];
+    if (here) {
+      const { model: _m, at, read, total, stopped, changes, changesWanted, conflicts, conflictsWanted, secondsPerReading, failed } = here;
+      g.measured = { at, read, total, ...(stopped ? { stopped } : {}), changes, changesWanted, conflicts, conflictsWanted, secondsPerReading, failed };
+      g.tested = testedHere(here, entry?.name ?? g.id, entry?.note ?? "") ?? g.tested;
+    }
     if (g.sizeGb && gpuGb) g.fits = fits(g.sizeGb, gpuGb);
-    g.suggested = !!entry && SUGGESTED_TAGS.has(entry.tag) && g.fits !== "no" && g.kind !== "embeddings";
+    g.suggested = !!g.tested && SUGGESTED_TAGS.has(g.tested.tag) && g.fits !== "no" && g.kind !== "embeddings";
   }
   const models = [...byId.values()].sort(
     (a, b) =>

@@ -404,7 +404,21 @@ export interface GuideModel {
   /** On this computer, as LM Studio's command line lists it. False for a model only the server lists. */
   onDisk: boolean;
   /** From the benchmark, for a model it measured. */
-  tested?: { name: string; tag: "best" | "fast" | "good" | "slow" | "weak"; note: string; changes: number; conflicts: number; secondsPerReading: number };
+  tested?: {
+    name: string;
+    tag: "best" | "fast" | "good" | "slow" | "weak";
+    note: string;
+    changes: number;
+    conflicts: number;
+    secondsPerReading: number;
+    /** Of how many, when not the full 32 changes and 9 conflicts (a run cut short). */
+    changesWanted?: number;
+    conflictsWanted?: number;
+    /** Measured on this computer, with Measure it, rather than taken from BENCH.md. */
+    here?: boolean;
+  };
+  /** The last run of Measure it on this computer, whatever came of it. */
+  measured?: { at: string; read: number; total: number; stopped?: "slow" | "cancelled"; changes: number; changesWanted: number; conflicts: number; conflictsWanted: number; secondsPerReading: number; failed: number };
   /** Whether it fits the card with 8K context. Absent when the size or the card is not known. */
   fits?: "yes" | "tight" | "no";
   /** Measured as good and fits, or might. */
@@ -420,6 +434,23 @@ export interface ModelGuide {
   canLoad: boolean;
   /** The model to start with, when no model on this computer has been measured. */
   starter?: { name: string; note: string; link: string; get: string; fileGb: number; /** Its id, when it is on this computer already. */ have?: string };
+}
+
+/** A run of Measure it, in progress or finished. */
+export interface MeasureJob {
+  model: string;
+  state: "loading" | "running" | "done" | "failed" | "cancelled";
+  startedAt: string;
+  finishedAt?: string;
+  done: number;
+  total: number;
+  /** Time spent reading so far, in ms. */
+  ms: number;
+  /** In the trial readings, which decide whether the model is quick enough to go on. */
+  trial: boolean;
+  trialMinutes: number;
+  error?: string;
+  result?: GuideModel["measured"] & { model: string; stopped?: "slow" | "cancelled" };
 }
 
 export type RollOutcome = "disaster" | "failure" | "partial" | "success" | "triumph";

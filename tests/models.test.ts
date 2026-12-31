@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { fits, findInCatalog, CATALOG } from "../src/shared/catalog.ts";
+import { fits, findInCatalog, CATALOG, tagFor } from "../src/shared/catalog.ts";
+import { runBench, type BenchResult } from "../src/bench/run.ts";
+import { Measurer, getMeasured } from "../src/server/measure.ts";
+import type { Provider } from "../src/server/providers/types.ts";
 import { macGpu, parseNvidiaSmi } from "../src/server/gpu.ts";
 import { loadModel, type LmsLike } from "../src/server/models.ts";
 import type { LmsModel } from "../src/launcher.ts";
@@ -179,5 +182,99 @@ describe("a world remembers its models", () => {
     expect(after.settings.temperature).toBe(0.9);
     expect(after.settings.models.chat).toBe("big-model");
     expect("models" in exportTemplate(after).settings).toBe(false);
+  });
+});
+
+describe("measuring a model", () => {
+  const result = (r: Partial<BenchResult>): BenchResult => ({ model: "m", at: "2026-12-31T23:00:00Z", changes: 30, changesWanted: 32, conflicts: 8, conflictsWanted: 9, secondsPerReading: 4, failed: 0, read: 80, total: 80, ...r });
+
+  test("the tag rule gives the catalog's own entries their tags", () => {
+    for (const e of CATALOG.filter((e) => e.changes > 0 && e.tag !== "best")) expect(tagFor({ ...e, changesWanted: 32, conflictsWanted: 9 })).toBe(e.tag);
+    expect(tagFor({ changes: 32, changesWanted: 32, conflicts: 9, conflictsWanted: 9, secondsPerReading: 9 })).toBe("best");
+    // A run cut short is judged on the same scale: 15 of 16 is 30 of 32.
+    expect(tagFor({ changes: 15, changesWanted: 16, conflicts: 4, conflictsWanted: 5, secondsPerReading: 5 })).toBe("fast");
+    expect(tagFor({ changes: 20, changesWanted: 32, conflicts: 9, conflictsWanted: 9, secondsPerReading: 5 })).toBe("weak");
+  });
+
+  test("a model slower than the trial allows is stopped after its first readings", async () => {
+    let asked = 0;
+    const slow: Provider = {
+      id: "slow",
+      listModels: async () => [],
+      chat: (_req, signal) =>
+        new Promise((resolve, reject) => {
+          asked++;
+          const t = setTimeout(() => resolve("{}"), 80);
+          signal?.addEventListener("abort", () => (clearTimeout(t), reject(new Error("aborted"))));
+        }),
+      chatStream: async function* () {},
+      forward: async () => new Response(null, { status: 501 }),
+    };
+    // 0.002 minutes is 120 ms: one reading of 80 ms fits, the second runs past it.
+    const r = await runBench({ provider: slow, model: "slow-model", trialMinutes: 0.002, log: () => {} });
+    expect(r?.stopped).toBe("slow");
+    expect(r!.read).toBeLessThan(3);
+    expect(asked).toBeLessThan(8);
+  });
+
+  test("Measure it loads the model alone, keeps the result, and puts back what was loaded", async () => {
+    const { lms, calls } = fakeLms(
+      [{ key: "omega-12b", modelKey: "omega-12b", sizeBytes: 7 * GB }, { key: "story-12b", modelKey: "story-12b", sizeBytes: 7 * GB }],
+      [{ key: "story-12b", modelKey: "story-12b", contextLength: 16384 }],
+    );
+    let seen: { trialMinutes?: number } = {};
+    const measurer = new Measurer(async (o) => {
+      seen = o;
+      o.onProgress?.({ done: 40, total: 80, ms: 1000, trial: false });
+      return result({ model: o.model, changes: 31, conflicts: 9, secondsPerReading: 5 });
+    });
+    const t = testApp({ lms, measurer, gpu: async () => ({ name: "Test card", memoryGb: 16 }) });
+    const started = await t.json("POST", "/api/models/measure", { id: "omega-12b" });
+    expect(started.job).toMatchObject({ model: "omega-12b", state: "loading", trialMinutes: 8 });
+    expect((await t.call("POST", "/api/models/measure", { id: "story-12b" })).status).toBe(409);
+    await measurer.running;
+    expect(seen.trialMinutes).toBe(8);
+    expect(calls).toEqual(["unload story-12b", "load omega-12b 8192", "unload omega-12b", "load story-12b 16384"]);
+    const { job } = await t.json("GET", "/api/models/measure");
+    expect(job).toMatchObject({ state: "done", done: 40, result: { changes: 31 } });
+    expect(Object.keys(getMeasured(t.db))).toEqual(["omega-12b"]);
+    // The guide now suggests it, from this computer's figures.
+    const guide = await t.json("GET", "/api/models/guide");
+    const omega = guide.models.find((m: any) => m.id === "omega-12b");
+    expect(omega.tested).toMatchObject({ tag: "fast", here: true, changes: 31 });
+    expect(omega.suggested).toBe(true);
+    expect(omega.measured.read).toBe(80);
+  });
+
+  test("a model stopped in the trial is marked slow; one stopped by hand early is not judged", async () => {
+    const { lms } = fakeLms([{ key: "a-31b", modelKey: "a-31b", sizeBytes: 12 * GB }, { key: "b-12b", modelKey: "b-12b", sizeBytes: 7 * GB }]);
+    let next: Partial<BenchResult> = { stopped: "slow", read: 1, changes: 1, changesWanted: 1, conflicts: 0, conflictsWanted: 0, secondsPerReading: 300 };
+    const measurer = new Measurer(async (o) => result({ model: o.model, ...next }));
+    const t = testApp({ lms, measurer, gpu: async () => ({ name: "Test card", memoryGb: 16 }) });
+    await t.json("POST", "/api/models/measure", { id: "a-31b", trialMinutes: 5 });
+    await measurer.running;
+    next = { stopped: "cancelled", read: 6, changes: 5, changesWanted: 6, conflicts: 1, conflictsWanted: 1 };
+    await t.json("POST", "/api/models/measure", { id: "b-12b" });
+    await measurer.running;
+    const guide = await t.json("GET", "/api/models/guide");
+    const a = guide.models.find((m: any) => m.id === "a-31b");
+    const b = guide.models.find((m: any) => m.id === "b-12b");
+    expect(a.tested).toMatchObject({ tag: "slow", here: true });
+    expect(a.suggested).toBe(false);
+    expect(b.tested).toBeUndefined();
+    expect(b.measured).toMatchObject({ stopped: "cancelled", read: 6 });
+    expect((await t.json("GET", "/api/models/measure")).job.state).toBe("cancelled");
+  });
+
+  test("stopping a run by hand", async () => {
+    const measurer = new Measurer(async (o) => {
+      await new Promise((r) => o.signal?.addEventListener("abort", r));
+      return result({ model: o.model, stopped: "cancelled", read: 2 });
+    });
+    const t = testApp({ measurer });
+    await t.json("POST", "/api/models/measure", { id: "test-model" });
+    expect((await t.json("DELETE", "/api/models/measure")).job.model).toBe("test-model");
+    await measurer.running;
+    expect(measurer.job?.state).toBe("cancelled");
   });
 });
