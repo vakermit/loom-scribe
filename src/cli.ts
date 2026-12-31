@@ -25,6 +25,7 @@ import {
   waitFor,
   writeState,
 } from "./launcher.ts";
+import { detectGpu } from "./server/gpu.ts";
 import { embedded } from "./embedded.ts";
 import { backupDir, listBackups, makeBackup, restoreBackup } from "./server/backup.ts";
 import { VERSION, createApp, type RemoteListener } from "./server/app.ts";
@@ -516,7 +517,8 @@ if (command === "serve") {
     },
     listening: () => remoteServer?.port,
   };
-  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir, remote, localPort: port });
+  const lmsBin = findLms();
+  const app = createApp({ db: openDb(dbPath), staticDir: join(root, "dist", "web"), assets: embedded(), dataDir, remote, localPort: port, lms: lmsBin ? new Lms(lmsBin) : undefined, gpu: () => detectGpu() });
   // A fault in one request must not end the session: say what happened and keep serving.
   process.on("uncaughtException", (err) => console.error("[loom-scribe] unexpected error, still running:", err));
   process.on("unhandledRejection", (err) => console.error("[loom-scribe] unexpected error, still running:", err));

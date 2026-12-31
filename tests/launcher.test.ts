@@ -146,7 +146,7 @@ describe("launcher pieces", () => {
     expect(await lms.serverRunning()).toBe(true);
     expect((await lms.onDisk()).map((m) => [m.key, m.type])).toEqual([["story-12b", "llm"], ["embed-small", "embedding"]]);
     // A loaded model is addressed by the identifier it was loaded under.
-    expect(await lms.loaded()).toEqual([{ key: "story", type: "llm", name: "story-12b", sizeBytes: 7000000000, contextLength: 8192 }]);
+    expect(await lms.loaded()).toEqual([{ key: "story", type: "llm", name: "story-12b", sizeBytes: 7000000000, contextLength: 8192, vision: false, modelKey: "story-12b" }]);
     await lms.load("story-12b", 16384);
     expect(calls.at(-1)).toEqual(["load", "story-12b", "-c", "16384", "-y"]);
     const broken = new Lms("lms", async () => ({ code: 1, out: "lms: command failed" }));

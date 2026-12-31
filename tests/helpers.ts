@@ -1,3 +1,5 @@
+import type { LmsLike } from "../src/server/models.ts";
+import type { Gpu } from "../src/server/gpu.ts";
 import type { ModelInfo, TurnEvent } from "../src/shared/types.ts";
 import { createApp } from "../src/server/app.ts";
 import type { Fetch } from "../src/server/lookup.ts";
@@ -121,10 +123,10 @@ export class ScriptedProvider implements Provider {
 }
 
 /** `fetch` stands in for the internet, for the builder's lookups. */
-export function testApp(options: { fetch?: Fetch } = {}) {
+export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Promise<Gpu | undefined> } = {}) {
   const db = openDb(":memory:");
   const provider = new ScriptedProvider();
-  const app = createApp({ db, provider, fetch: options.fetch });
+  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu });
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app(
       new Request(`http://localhost:4747${path}`, {

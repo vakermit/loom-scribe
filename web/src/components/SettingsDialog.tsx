@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BackupInfo, ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
+import type { BackupInfo, ModelGuide, ModelInfo, World, WorldBundle, WorldSettings, Sampler } from "../../../src/shared/types.ts";
 import { api, errorText } from "../api.ts";
+import { ModelPicker } from "./ModelPicker.tsx";
 import type { SettingsPatch, SettingsView, WorldView } from "../api.ts";
 import { TEXT_SIZES, type TextSize, setTextSize, storedTextSize } from "../textSize.ts";
 import { type Theme, setTheme, storedTheme } from "../theme.ts";
@@ -34,6 +35,8 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
   const [lookup, setLookup] = useState(settings.lookup);
   const [proxyWorldId, setProxyWorldId] = useState(settings.proxyWorldId);
   const [models, setModels] = useState<ModelInfo[] | null>(null);
+  const [guide, setGuide] = useState<ModelGuide | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [modelError, setModelError] = useState("");
   const [worldSettings, setWorldSettings] = useState<WorldSettings | null>(view?.world.settings ?? null);
   const [theme, setThemeChoice] = useState<Theme>(storedTheme);
@@ -46,11 +49,13 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
 
   const loadModels = useCallback(async () => {
     setModelError("");
-    try {
-      setModels(await api.models());
-    } catch (err) {
+    // The guide lists what is on disk even with the server off; the server's own list is the fallback.
+    const [listed, guided] = await Promise.allSettled([api.models(), api.modelGuide()]);
+    setGuide(guided.status === "fulfilled" ? guided.value : null);
+    if (listed.status === "fulfilled") setModels(listed.value);
+    else {
       setModels(null);
-      setModelError(errorText(err));
+      if (guided.status !== "fulfilled" || guided.value.models.length === 0) setModelError(errorText(listed.reason));
     }
   }, []);
 
@@ -307,17 +312,25 @@ export function SettingsDialog({ settings, view, worlds, onClose, onSettings, on
                 <label className="field-label" htmlFor="chat-model">
                   Chat model
                 </label>
-                {modelSelect("chat-model", chatModel, setChatModel, "(choose a model)")}
+                <ModelPicker id="chat-model" value={chatModel} onChange={setChatModel} emptyLabel="(choose a model)" guide={guide} models={models} showAll={showAll} />
                 <span className="field-hint">Writes the story.</span>
               </div>
               <div className="field">
                 <label className="field-label" htmlFor="extract-model">
                   Extraction model
                 </label>
-                {modelSelect("extract-model", extractModel, setExtractModel, "(same as chat model)")}
+                <ModelPicker id="extract-model" value={extractModel} onChange={setExtractModel} emptyLabel="(same as chat model)" guide={guide} models={models} showAll={showAll} />
                 <span className="field-hint">Reads each reply for changes. A small fast model keeps turns quick.</span>
               </div>
             </div>
+            <p className="field-hint models-more">
+              {guide?.gpu ? `Suggested: the models measured as good that fit this ${guide.gpu.memoryGb} GB card. ` : "Suggested: the models measured as good. "}
+              <label className="inline-check">
+                <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show every model
+              </label>
+              {" · "}
+              <a href="/models">The Models page</a> has them all, with their sizes and scores.
+            </p>
             <div className="field">
               <label className="field-label" htmlFor="read-limit">
                 Longest reading, in seconds

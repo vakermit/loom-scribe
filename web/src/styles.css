@@ -2686,3 +2686,100 @@ pre {
     grid-column: 1;
   }
 }
+
+/* Models: the page, the suggested lists, and the bar that offers a world's own models */
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.models-more {
+  margin-top: 4px;
+}
+
+.models-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+}
+
+.models-settings .field {
+  margin: 0;
+  max-width: 260px;
+}
+
+.model-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+}
+
+.model-loaded {
+  border-color: var(--accent);
+}
+
+.model-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.model-head h3 {
+  margin: 0;
+  font-size: calc(15px * var(--text-scale));
+  overflow-wrap: anywhere;
+}
+
+.model-tag-best,
+.model-tag-fast {
+  color: var(--accent);
+}
+
+.model-tag-slow,
+.model-tag-weak {
+  color: var(--text-dim);
+}
+
+.model-scores {
+  margin: 4px 0;
+}
+
+.model-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.world-models {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-soft);
+}
+
+.world-models p {
+  margin: 0;
+  flex: 1 1 280px;
+}
+
+.page-plain {
+  margin: 0 0 10px;
+  max-width: 70ch;
+}

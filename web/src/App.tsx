@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Change, Message, Template, TurnEvent, World, WorldEvent } from "../../src/shared/types.ts";
 import type { TurnOptions } from "./api.ts";
+import { WorldModelsBar } from "./components/WorldModelsBar.tsx";
 import { worldTree } from "../../src/shared/tree.ts";
 import { api, errorText, portraitUrl } from "./api.ts";
 import type { EventAction, SettingsView, WorldPatch, WorldView } from "./api.ts";
@@ -574,6 +575,8 @@ export function App() {
           {panelOpen ? "Story" : `Record${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
         </button>
       </header>
+
+      {view && settings && <WorldModelsBar view={view} settings={settings} onSettings={setSettings} onView={setView} />}
 
       {error && (
         <div className="banner" role="alert">

@@ -2,6 +2,8 @@
 
 Loom Scribe uses one model to write the story and, unless you choose another, the same model to read each reply for changes to the record. This page suggests a model for each size of graphics card, and says how much memory each choice takes and which file to download.
 
+In Loom Scribe itself, the model lists in Settings suggest the measured models that fit your card, and the Models page lists every model on the computer with its figures ([Settings](settings.md#which-models-are-listed)).
+
 Each model below was run on [the benchmark](../BENCH.md), at the size of file shown as **measured**. Other sizes of the same model were not measured. These are community finetunes of open models, made for fiction and roleplay with the usual refusals taken out. Read each model's page for its licence and what it is meant for.
 
 ## The short version

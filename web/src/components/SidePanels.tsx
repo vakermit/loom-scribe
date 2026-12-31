@@ -359,6 +359,12 @@ export function DebugPanel({
         </tbody>
       </table>
       <dl className="facts">
+        {debug.model && (
+          <>
+            <dt>Written by</dt>
+            <dd>{debug.model}</dd>
+          </>
+        )}
         <dt>World state</dt>
         <dd>{sent} tokens</dd>
         <dt>System prompt</dt>

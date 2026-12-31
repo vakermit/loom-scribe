@@ -136,7 +136,7 @@ export function ScreenImport({ busy, work, into, templateId }: { busy: boolean; 
 
   return (
     <div className="screen-import">
-      <p className="remote-plain">
+      <p className="page-plain">
         Add the screenshots of a roleplay from any app, in order. A model that reads images copies the chat out of each one, the pages are joined where they overlap, and you check it before the builder plans a
         world that carries on from where the chat ends. The pictures are not kept.
       </p>

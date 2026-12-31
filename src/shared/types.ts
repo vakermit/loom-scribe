@@ -220,6 +220,18 @@ export interface WorldSettings {
   nudge: boolean;
   /** Ids of entries the narrator is shown every turn, wherever the scene is and whoever is in it. Changed through the pins route only. */
   pinned: string[];
+  /**
+   * The models this world was last played with, kept as it is played; with its context length, temperature and
+   * sampling above, it is how the world was set up to run. Changed through the world models route only.
+   */
+  models: WorldModels;
+}
+
+export interface WorldModels {
+  /** The narrator. Empty until the world is first played. */
+  chat: string;
+  /** The reader. Empty means the narrator reads too. */
+  extract: string;
 }
 
 export interface World {
@@ -309,6 +321,8 @@ export interface TurnDebug {
   direction?: string;
   /** The character the player asked to hear from in this reply. */
   speaker?: string;
+  /** The model that wrote the reply. */
+  model?: string;
   /** Why recall by meaning was not used on this turn, when it was asked for. */
   recallNote?: string;
   /** This turn carried the request to let something give, because the player had asked three questions running. */
@@ -359,6 +373,8 @@ export interface AppSettings {
   lookup: boolean;
   /** A model that reads images, for importing a chat from screenshots. Empty until one is chosen. */
   visionModel: string;
+  /** Graphics memory in GB, to say which models fit. 0 means read it from the card. */
+  gpuMemoryGb: number;
 }
 
 /** A copy of the whole database in the data folder's `backups` folder. */
@@ -374,6 +390,34 @@ export interface ModelInfo {
   loaded?: boolean;
   contextLength?: number;
   kind?: string;
+}
+
+/** A model as the Models page and the suggested lists show it: what the server says, what is on disk, and what was measured. */
+export interface GuideModel {
+  id: string;
+  /** "llm", "vlm" or "embeddings", where known. */
+  kind?: string;
+  loaded: boolean;
+  /** The context it is loaded with, for a loaded model. */
+  contextLength?: number;
+  sizeGb?: number;
+  /** On this computer, as LM Studio's command line lists it. False for a model only the server lists. */
+  onDisk: boolean;
+  /** From the benchmark, for a model it measured. */
+  tested?: { name: string; tag: "best" | "fast" | "good" | "slow" | "weak"; note: string; changes: number; conflicts: number; secondsPerReading: number };
+  /** Whether it fits the card with 8K context. Absent when the size or the card is not known. */
+  fits?: "yes" | "tight" | "no";
+  /** Measured as good and fits, or might. */
+  suggested: boolean;
+}
+
+export interface ModelGuide {
+  gpu: { name: string; memoryGb: number; source: "detected" | "set" } | null;
+  models: GuideModel[];
+  /** Measured models that would fit and are not on this computer, to download. */
+  missing: { name: string; tag: string; note: string; link?: string; fileGb: number }[];
+  /** Whether Loom Scribe can load and unload models itself: LM Studio on this computer, with its command line. */
+  canLoad: boolean;
 }
 
 export type RollOutcome = "disaster" | "failure" | "partial" | "success" | "triumph";

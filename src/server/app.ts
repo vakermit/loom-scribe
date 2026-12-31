@@ -26,7 +26,10 @@ import { transcriptMessages, addPiece, deleteDraft, editPiece, fillPiece, getDra
 import { seedChanges } from "./seed.ts";
 import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { checkImage, readScreenshot } from "./screens.ts";
-import { setCustomTypes,
+import { loadModel, modelGuide, unloadModel, type LmsLike } from "./models.ts";
+import type { Gpu } from "./gpu.ts";
+import { isLocalUrl } from "../launcher.ts";
+import { setWorldModels, setCustomTypes,
   type ProviderConfig,
   addMessage,
   createSession,
@@ -78,6 +81,10 @@ export interface AppOptions {
   localPort?: number;
   /** How the builder's lookups reach Wikipedia and Fandom. Tests give a pretend one. */
   fetch?: Fetch;
+  /** LM Studio's command line, to list models on disk and load them. Without it the Models page can only list and choose. */
+  lms?: LmsLike;
+  /** Reads the card's graphics memory. Asked once. Without it, only a size set in Settings is known. */
+  gpu?: () => Promise<Gpu | undefined>;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -203,6 +210,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     setInterval(copy, 60 * 60 * 1000).unref();
   }
 
+  let detected: Promise<Gpu | undefined> | undefined;
+  const gpuOf = async (config: ProviderConfig) => {
+    if (config.gpuMemoryGb > 0) return { name: "Set in Settings", memoryGb: config.gpuMemoryGb, source: "set" as const };
+    detected ??= options.gpu ? options.gpu().catch(() => undefined) : Promise.resolve(undefined);
+    const gpu = await detected;
+    return gpu ? { ...gpu, source: "detected" as const } : null;
+  };
+  /** Loom Scribe loads models itself only from LM Studio on this computer. */
+  const lmsFor = (config: ProviderConfig) => (options.lms && config.provider === "lmstudio" && isLocalUrl(config.baseUrl) ? options.lms : undefined);
+
   const deps = () => {
     const config = getProviderConfig(db);
     const provider = options.provider ?? createProvider(config.provider, config);
@@ -219,6 +236,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     readLimit: config.readLimit,
     lookup: config.lookup,
     visionModel: config.visionModel,
+    gpuMemoryGb: config.gpuMemoryGb,
     proxyWorldId: config.proxyWorldId,
     providers: listProviders(),
   });
@@ -318,11 +336,34 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         }
         if (typeof b.readLimit === "number" && Number.isFinite(b.readLimit)) patch.readLimit = Math.min(3600, Math.max(0, Math.round(b.readLimit)));
         if (typeof b.lookup === "boolean") patch.lookup = b.lookup;
+        if (typeof b.gpuMemoryGb === "number" && Number.isFinite(b.gpuMemoryGb)) patch.gpuMemoryGb = Math.min(1024, Math.max(0, Math.round(b.gpuMemoryGb * 10) / 10));
         if (patch.provider) createProvider(patch.provider, { baseUrl: "", apiKey: "" });
         return settings(setProviderConfig(db, patch));
       },
     ],
     ["GET", /^\/api\/models$/, async () => ({ models: await deps().provider.listModels() })],
+    [
+      "GET",
+      /^\/api\/models\/guide$/,
+      async () => {
+        const { config, provider } = deps();
+        const lms = lmsFor(config);
+        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config) })), canLoad: !!lms };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/models\/(load|unload)$/,
+      async ({ p, body }) => {
+        const { config, provider } = deps();
+        const lms = lmsFor(config);
+        if (!lms) throw new HttpError(400, "Loom Scribe loads models only from LM Studio on this computer, with its command line installed. Load it in your model server instead.");
+        const b = await body();
+        if (p[0] === "load") await loadModel(lms, b);
+        else await unloadModel(lms, b.id);
+        return { ...(await modelGuide({ provider, lms, gpu: await gpuOf(config) })), canLoad: true };
+      },
+    ],
     ["GET", /^\/api\/backups$/, () => ({ backups: dataDir ? listBackups(dataDir) : [], folder: dataDir ? backupDir(dataDir) : "", keep: KEEP })],
     [
       "POST",
@@ -784,6 +825,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         if (book.entities.length === 0) notes.unshift("Nothing in this file could be used as lore.");
         recordEvents(db, world.id, template, seedChanges(template, fresh, entities).map((change) => ({ change, source: "seed" as const })));
         return { lorebook: { name: book.name, added: fresh.length, notes }, ...worldView(world.id) };
+      },
+    ],
+    [
+      // The models a world is played with, set by the author: "keep these for this world". Playing sets them too.
+      "PUT",
+      /^\/api\/worlds\/([\w-]+)\/models$/,
+      async ({ p, body }) => {
+        const b = await body();
+        const name = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+        return { world: setWorldModels(db, getWorld(db, p[0]!).id, { chat: name(b.chat), extract: name(b.extract) }) };
       },
     ],
     [

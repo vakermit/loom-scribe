@@ -1,4 +1,4 @@
-import type { AdventureDraft, BackupInfo, BinnedWorld, SearchResult,
+import type { ModelGuide, WorldModels, AdventureDraft, BackupInfo, BinnedWorld, SearchResult,
   CustomTypeInput,
   AppSettings,
   Change,
@@ -49,6 +49,7 @@ export interface SettingsPatch {
   proxyWorldId?: string;
   lookup?: boolean;
   visionModel?: string;
+  gpuMemoryGb?: number;
 }
 
 export interface WorldView {
@@ -215,6 +216,10 @@ export const api = {
   settings: () => request<SettingsView>("GET", "/api/settings"),
   saveSettings: (patch: SettingsPatch) => request<SettingsView>("PUT", "/api/settings", patch),
   models: async () => (await request<{ models: ModelInfo[] }>("GET", "/api/models")).models,
+  modelGuide: () => request<ModelGuide>("GET", "/api/models/guide"),
+  loadModel: (id: string, contextLength?: number, unload: string[] = []) => request<ModelGuide>("POST", "/api/models/load", { id, contextLength, unload }),
+  unloadModel: (id: string) => request<ModelGuide>("POST", "/api/models/unload", { id }),
+  setWorldModels: (worldId: string, models: WorldModels) => request<{ world: World }>("PUT", `/api/worlds/${worldId}/models`, models),
   templates: () => request<Template[]>("GET", "/api/templates"),
 
   worlds: () => request<World[]>("GET", "/api/worlds"),

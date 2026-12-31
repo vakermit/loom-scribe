@@ -1,4 +1,4 @@
-import type { BinnedWorld, Message, MessageVersion, Origin, Session, TurnDebug, World, WorldSettings, Opening, Sampler } from "../shared/types.ts";
+import type { BinnedWorld, Message, MessageVersion, Origin, Session, TurnDebug, World, WorldModels, WorldSettings, Opening, Sampler } from "../shared/types.ts";
 import type { DB } from "./db.ts";
 import { listEvents } from "./events.ts";
 import { cleanCustomTypes, getTemplate } from "./templates.ts";
@@ -22,6 +22,7 @@ export const DEFAULT_WORLD_SETTINGS: WorldSettings = {
   customTypes: {},
   openings: [],
   pinned: [],
+  models: { chat: "", extract: "" },
 };
 
 export const DEFAULT_STYLE =
@@ -186,6 +187,8 @@ export function updateWorld(
   if (patch.settings && "openings" in patch.settings) patch = { ...patch, settings: { ...patch.settings, openings: w.settings.openings } };
   // Pins too: a pin made while the settings form was open is not undone by saving the form.
   if (patch.settings && "pinned" in patch.settings) patch = { ...patch, settings: { ...patch.settings, pinned: w.settings.pinned } };
+  // And the models, which playing records: a form opened before the last reply would put back the ones before it.
+  if (patch.settings && "models" in patch.settings) patch = { ...patch, settings: { ...patch.settings, models: w.settings.models } };
   db.query("UPDATE worlds SET name = ?, premise = ?, style = ?, player_id = ?, settings = ? WHERE id = ?").run(
     patch.name?.trim() || w.name,
     patch.premise ?? w.premise,
@@ -194,6 +197,14 @@ export function updateWorld(
     JSON.stringify({ ...w.settings, ...patch.settings }),
     id,
   );
+  return getWorld(db, id);
+}
+
+/** The models a world is played with. Unchanged models write nothing. */
+export function setWorldModels(db: DB, id: string, models: WorldModels): World {
+  const w = getWorld(db, id);
+  if (w.settings.models.chat === models.chat && w.settings.models.extract === models.extract) return w;
+  db.query("UPDATE worlds SET settings = ? WHERE id = ?").run(JSON.stringify({ ...w.settings, models: { chat: models.chat, extract: models.extract } }), id);
   return getWorld(db, id);
 }
 
@@ -403,6 +414,8 @@ export interface ProviderConfig {
   lookup: boolean;
   /** A model that reads images, for importing a chat from screenshots. */
   visionModel: string;
+  /** Graphics memory in GB, set by hand. 0 means read it from the card. */
+  gpuMemoryGb: number;
 }
 
 const DEFAULT_PROVIDER: ProviderConfig = {
@@ -416,6 +429,7 @@ const DEFAULT_PROVIDER: ProviderConfig = {
   readLimit: 120,
   lookup: false,
   visionModel: "",
+  gpuMemoryGb: 0,
 };
 
 export function getProviderConfig(db: DB): ProviderConfig {

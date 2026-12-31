@@ -24,7 +24,7 @@ export interface TemplateFile {
 }
 
 /** Settings that belong to one story and not to the setup. */
-const STORY_ONLY = new Set<keyof WorldSettings>(["openings", "pinned"]);
+const STORY_ONLY = new Set<keyof WorldSettings>(["openings", "pinned", "models"]);
 
 export function exportTemplate(world: World): TemplateFile {
   const settings: Record<string, unknown> = {};

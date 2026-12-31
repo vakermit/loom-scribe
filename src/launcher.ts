@@ -132,6 +132,10 @@ export interface LmsModel {
   sizeBytes: number;
   /** Loaded models only. */
   contextLength?: number;
+  /** LM Studio says it reads images. */
+  vision?: boolean;
+  /** The model's own key. For a loaded model `key` is what it was loaded as, which can differ. */
+  modelKey?: string;
 }
 
 export type Run = (cmd: string[]) => Promise<{ code: number; out: string }>;
@@ -164,6 +168,8 @@ const parseModels = (text: string): LmsModel[] => {
       name: String(m.displayName ?? m.modelKey ?? ""),
       sizeBytes: Number(m.sizeBytes) || 0,
       contextLength: typeof m.contextLength === "number" ? m.contextLength : undefined,
+      vision: m.vision === true,
+      modelKey: String(m.modelKey ?? m.identifier ?? ""),
     }));
   } catch {
     return [];

@@ -35,6 +35,18 @@ On a phone or a narrow window the page is one column: the story, with **Record**
 
 Using a different extraction model means your model server must be able to serve both. In LM Studio that means having both loaded, or letting it load models on demand, which adds a wait when it swaps.
 
+### Which models are listed
+
+The chat and extraction lists show only the **suggested** models: those [the benchmark](../BENCH.md) measured as good at following the story, that are on this computer, and that fit the graphics card with 8K of context. Each says what it is best at and how long a reading takes. Tick **Show every model** for the rest. With nothing measured on this computer, every model is listed.
+
+The graphics memory is read from the card: NVIDIA's own tool (nvidia-smi), or on a Mac the share of its memory the graphics side may use. Anywhere else, or to override it, set it on the Models page.
+
+### The Models page
+
+**The Models page** (linked under the model lists, or at `/models`) lists every model on this computer: its size, whether it fits the card, whether it is loaded and with how much context, its benchmark figures if it was measured, and whether it reads pictures. From there a model can be chosen to write, to read, to read pictures or to recall by meaning. Measured models that would fit and are not on this computer are listed under **Worth downloading**, with their page.
+
+With LM Studio on this computer and its command line (lms) installed, the page also loads and unloads models, with the context length you choose. **Unload the other chat models first** is on by default, as a 16 GB card holds one large model at a time. With any other model server, load models there.
+
 ### Providers
 
 All four talk to the model through the server's OpenAI-compatible `/v1` address. What differs is how much each can tell you in the model list.
@@ -53,6 +65,8 @@ All four talk to the model through the server's OpenAI-compatible `/v1` address.
 The Ollama module has been run against a real Ollama (model list, chat, streaming, and whole turns with narration and reading). The KoboldCpp module was written from KoboldCpp's API reference and tested against a stand-in server; it has not been run against KoboldCpp itself.
 
 ## This world
+
+A world keeps its own context length, temperature and sampling (below), and remembers the models it was last played with: each reply records the chat and extraction models on the world, and the model in the reply's details (Debug on). When you open a world and other models are chosen, a bar says so and offers to **Load** the world's model at the world's context length (unloading the one it replaces) or to **Keep** the current ones for this world. It also says when the chosen model is loaded with another context length than the world is set to, and offers to load it again or to set the world to match. A world template file leaves the models out, as they belong to one computer.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

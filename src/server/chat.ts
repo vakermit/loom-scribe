@@ -14,6 +14,7 @@ import {
   listMessages,
   setCorrections,
   setVersions,
+  setWorldModels,
   updateMessage,
   samplerParams,
 } from "./store.ts";
@@ -663,6 +664,7 @@ async function* generateReply(
   if (direction) debug.direction = direction;
   if (roll) debug.roll = roll;
   if (speaker) debug.speaker = speaker.name;
+  debug.model = config.chatModel;
   let reply = yield* narrate(ctx.messages);
   // A small model now and then hands back a reply it has already given, word for word: most often the one before, and
   // in a scene that stands still one from a few turns back. It gets one more try, told what went wrong.
@@ -705,6 +707,8 @@ async function* generateReply(
     throw new HttpError(502, "The model returned an empty reply");
   }
   setCorrections(db, sessionId, []);
+  // The world remembers what it was played with, so opening it again can offer to load the same.
+  setWorldModels(db, world.id, { chat: config.chatModel, extract: config.extractModel });
   let message = addMessage(db, sessionId, "assistant", reply);
   // A regenerated reply goes to the end of the versions that came before it.
   const keepVersion = (text: string) => {
