@@ -640,7 +640,7 @@ export function App() {
           {settings.chatModel || "No model selected"}
         </button>
         {shelf?.setUp && (
-          <button type="button" className="btn btn-quiet" title={shelf.unlocked ? "Close every private world in this tab and the others" : "Open your private worlds in this tab"} onClick={() => (shelf.unlocked ? void lockShelf() : setUnlocking({}))}>
+          <button type="button" className="btn btn-quiet" title={shelf.unlocked ? (shelf.remote ? "Close every private world, here and on the computer" : "Close every private world in this tab and the others") : shelf.remote ? "Private worlds open here when the computer shares them" : "Open your private worlds in this tab"} onClick={() => (shelf.unlocked ? void lockShelf() : setUnlocking({}))}>
             {shelf.unlocked ? "Lock private" : "Unlock private"}
           </button>
         )}

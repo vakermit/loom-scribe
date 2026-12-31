@@ -73,6 +73,8 @@ export interface ShelfStatus {
   where: string;
   /** What this tab let through the gate until the next lock. */
   allowed: string[];
+  /** This is a remote device: it cannot unlock, and is let in while the computer shares its unlock with it. */
+  remote?: boolean;
 }
 
 /** Sent when the gate held back a private world's turn, with the reason as the event's detail. */
@@ -198,7 +200,20 @@ export interface RemoteView {
   customBase: string;
   base: string | null;
   url: string | null;
-  devices: { ip: string; lastSeen: string }[];
+  devices: RemoteDevice[];
+  /** The computer's private worlds are unlocked, so they can be shared with a device. */
+  shelfUnlocked: boolean;
+}
+
+export interface RemoteDevice {
+  id: string;
+  ip: string;
+  lastSeen: string;
+  label: string;
+  /** Reaches this computer over https or Tailscale. */
+  encrypted: boolean;
+  /** This computer shares its unlock with it. */
+  shared: boolean;
 }
 
 /** A draft as the builder's list shows it. */
@@ -242,6 +257,7 @@ export const api = {
   remote: () => request<RemoteView>("GET", "/api/remote"),
   saveRemote: (patch: { enabled?: boolean; port?: number; base?: string }) => request<RemoteView>("PUT", "/api/remote", patch),
   newRemoteLink: () => request<RemoteView>("POST", "/api/remote/token"),
+  shareWithDevice: (id: string, share: boolean, acceptPlain?: boolean) => request<RemoteView>("POST", `/api/remote/devices/${encodeURIComponent(id)}/share`, { share, acceptPlain }),
   remoteQrUrl: (n: number) => `/api/remote/qr?n=${n}`,
   pair: (token: string) => request<{ ok: true }>("POST", "/api/remote/pair", { token }),
   settings: () => request<SettingsView>("GET", "/api/settings"),

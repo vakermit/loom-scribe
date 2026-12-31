@@ -4,6 +4,14 @@ What changed in each version, newest first. Dates are year-month-day.
 
 ## Unreleased
 
+### Added
+
+- Private worlds on a phone. The computer unlocks them and shares that unlock with one signed-in device from the Remote access page; the password never leaves the computer. Over plain Wi-Fi, sharing asks you to tick that others on the network could read the story. Every lock, from the computer or the phone, ends every share, and so do Stop sharing, turning remote access off and a new link. A shared phone plays but cannot unlock, change the password, or change or copy a private world.
+
+### Security
+
+- A remote device can no longer set the private-worlds password, turn off LM Studio's logging, delete its logs, or let a world past a privacy warning: those are done on the computer.
+
 ### Changed
 
 - Looking no longer starts LM Studio. Any `lms` command starts LM Studio in the background when it is closed, so `doctor`, `privacy`, the Models page and Settings now check whether it is running first, and leave it closed when it is. `doctor` then says LM Studio is not open instead of calling your models missing. Starting Loom Scribe with `loom-scribe start`, and loading a model, still start it.

@@ -2159,6 +2159,36 @@ pre {
   justify-self: start;
 }
 
+.remote-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.remote-device-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.remote-shared {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.remote-warning {
+  flex-basis: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.remote-warning p {
+  margin: 0 0 8px;
+}
+
 .remote-devices,
 .remote-notes ul {
   margin: 6px 0 0 18px;

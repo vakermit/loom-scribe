@@ -124,6 +124,10 @@ export interface RequestFrom {
 }
 
 /** Requests in a private world that send its story to the model. */
+/** What a remote device is told of a private world the computer has not shared with it. */
+const REMOTE_LOCKED = "This world is private. To open it here, unlock your private worlds on the computer running Loom Scribe, then share the unlock with this device on its Remote access page.";
+/** What a remote device may not do even while it is shared with: set or change the password, unlock, or change or copy a private world. */
+const LOCAL_ONLY = /^\/api\/(shelf\/(setup|unlock|password)|privacy\/(allow|lmstudio-logs-delete|lmstudio-logging-off)|worlds\/[\w-]+\/(private(\/old-backups)?|export-sealed)|worlds\/import-sealed)$/;
 const MODEL_ROUTE = /^\/api\/(sessions\/[\w-]+\/(turn|continue|opening|read|regenerate|suggest)|builder\/[\w-]+\/(opening|outline|read|weave|pieces\/[\w-]+\/fill)|worlds\/[\w-]+\/upgrade)$/;
 
 /**
@@ -229,7 +233,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
   redactLogs(() => shelf.current() !== undefined);
   /** The unlock this browser tab was given: a header, or for a picture or a download, part of the address. */
   const unlockOf = (req: Request, url: URL) => req.headers.get("x-loom-unlock") ?? (req.method === "GET" ? url.searchParams.get("u") : null);
-  const hasUnlocked = (req: Request, url: URL) => (options.everyWorldPrivate ? shelf.unlocked : shelf.checkToken(unlockOf(req, url)));
+  /** The devices this computer shares its unlock with, by device id. Every lock ends every share. */
+  const shared = new Set<string>();
+  shelf.onLock(() => shared.clear());
+  /** A tab on this computer has its own unlock; a remote device is let in only while the computer shares it. */
+  const hasUnlocked = (req: Request, url: URL) => {
+    if (options.everyWorldPrivate) return shelf.unlocked;
+    if (!fromRemote.get(req)) return shelf.checkToken(unlockOf(req, url));
+    const device = guard.deviceOf(req);
+    return device !== undefined && shared.has(device) && shelf.inUse();
+  };
   const needUnlocked = (req: Request, url: URL) => {
     if (!hasUnlocked(req, url)) throw new HttpError(423, "Unlock your private worlds first.");
   };
@@ -241,7 +254,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       if (row) return row.w ?? undefined;
       if (!shelf.hasPrivate()) return undefined;
       // Not in the main database: it may be in a private world, which only an unlocked tab may look in.
-      if (!hasUnlocked(req, url)) throw new HttpError(423, LOCKED);
+      if (!hasUnlocked(req, url)) throw new HttpError(423, fromRemote.get(req) ? REMOTE_LOCKED : LOCKED);
       return shelf.ownerIn(sql, arg);
     };
     let m: RegExpExecArray | null;
@@ -293,7 +306,9 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       customBase: config.base,
       base: base ?? null,
       url: config.enabled && config.token && base ? pairUrl(base, config.token) : null,
-      devices: guard.devices(),
+      devices: guard.devices().map((d) => ({ ...d, shared: shared.has(d.id) })),
+      /** Whether this computer's private worlds are unlocked, so that they can be shared. */
+      shelfUnlocked: shelf.unlocked,
     };
   };
   const staticDir = options.staticDir && existsSync(options.staticDir) ? resolve(options.staticDir) : undefined;
@@ -430,7 +445,28 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
           if (b.enabled && !getRemote(db).token) patch.token = newToken();
         }
         setRemote(db, patch);
+        if (patch.enabled === false) shared.clear();
         if (patch.enabled !== undefined || patch.port !== undefined) openRemote();
+        return remoteView();
+      },
+    ],
+    [
+      // Shares this computer's unlock with one signed-in device, or stops. Asked for from an unlocked tab here.
+      "POST",
+      /^\/api\/remote\/devices\/([\w-]+)\/share$/,
+      async ({ req, url, p, body }) => {
+        const b = await body();
+        const id = p[0]!;
+        if (b.share !== true) {
+          shared.delete(id);
+          return remoteView();
+        }
+        needUnlocked(req, url);
+        const device = guard.device(id);
+        if (!device) throw new HttpError(404, "That device has not been seen since Loom Scribe started. Open Loom Scribe on it first.");
+        if (!device.encrypted && b.acceptPlain !== true)
+          throw new HttpError(409, "This device reaches the computer over plain Wi-Fi, which is not encrypted: anyone else on the network who watches its traffic could read the story. Tick that you accept this to share anyway.");
+        shared.add(id);
         return remoteView();
       },
     ],
@@ -441,6 +477,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         // A new link, and every device signed in with the old one is out.
         setRemote(db, { token: newToken() });
         guard.forget();
+        shared.clear();
         return remoteView();
       },
     ],
@@ -714,7 +751,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       /^\/api\/shelf$/,
       ({ req, url }) => {
         const mine = hasUnlocked(req, url);
-        return { ...shelf.status(mine), allowed: mine ? gate.allowedNow : [] };
+        return { ...shelf.status(mine), allowed: mine ? gate.allowedNow : [], remote: fromRemote.get(req) === true };
       },
     ],
     [
@@ -731,7 +768,6 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       "POST",
       /^\/api\/shelf\/unlock$/,
       async ({ req, body }) => {
-        if (fromRemote.get(req)) throw new HttpError(423, "Private worlds open only on the computer Loom Scribe runs on.");
         const b = await body();
         return { token: await shelf.unlock({ password: typeof b.password === "string" ? b.password : undefined, recoveryKey: typeof b.recoveryKey === "string" ? b.recoveryKey : undefined }) };
       },
@@ -1337,7 +1373,7 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
     return new Response(Bun.file(join(staticDir, "index.html")));
   }
 
-  return async (req, from = {}) => {
+  const handle = async (req: Request, from: RequestFrom): Promise<Response> => {
     const url = new URL(req.url);
     let inPrivate: string | undefined;
     try {
@@ -1345,6 +1381,8 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         fromRemote.set(req, true);
         const answer = await guard.check(req, url, from.ip ?? "unknown");
         if (answer) return answer;
+        // The password, and what changes or copies a private world, stay with the computer.
+        if (LOCAL_ONLY.test(url.pathname)) throw new HttpError(403, "That is done on the computer running Loom Scribe, not from here.");
       } else assertLocal(req);
       const isApi = url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/");
       if (!isApi) return await serveStatic(url.pathname);
@@ -1355,11 +1393,10 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       }
       const worldId = await worldOfRequest(req, url);
       if (worldId !== undefined && shelf.isPrivate(worldId)) {
-        if (from.remote) throw new HttpError(423, "Private worlds open only on the computer Loom Scribe runs on.");
         // The page must be Loom Scribe's own, port and all: another program on this computer is another site.
         const origin = req.headers.get("origin");
         if (origin && new URL(origin).host !== req.headers.get("host")) throw new HttpError(403, "Cross-site requests are not allowed");
-        if (!hasUnlocked(req, url)) throw new HttpError(423, LOCKED);
+        if (!hasUnlocked(req, url)) throw new HttpError(423, from.remote ? REMOTE_LOCKED : LOCKED);
         inPrivate = worldId;
         // A private world leaves only sealed.
         if (req.method === "GET" && /\/(export|template|card)$/.test(url.pathname))
@@ -1400,5 +1437,21 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       if (status === 500) console.error(...(inPrivate ? ["[loom-scribe] fault in a private world:", err instanceof Error ? err.name : "unknown"] : [err]));
       return Response.json({ error: err instanceof Error ? err.message : String(err), ...(status === 423 ? { locked: true } : {}), ...(status === GATE_STATUS ? { gate: true } : {}) }, { status });
     }
+  };
+
+  return (req, from = {}) => {
+    if (!from.remote) return handle(req, from);
+    // A device new to this computer is given the cookie that names it, with its first answer.
+    return handle(req, from).then((res) => {
+      const cookie = guard.cookieFor(req);
+      if (cookie) {
+        try {
+          res.headers.append("set-cookie", cookie);
+        } catch {
+          // An answer passed on from the model server cannot be changed; the next request sets it.
+        }
+      }
+      return res;
+    });
   };
 }

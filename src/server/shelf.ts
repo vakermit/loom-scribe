@@ -90,6 +90,8 @@ export interface ShelfStatus {
   /** Hidden worlds are left out while the shelf is locked. */
   worlds: ShelfWorld[];
   where: string;
+  /** Asked from a remote device, which cannot unlock and is let in only while the computer shares its unlock. */
+  remote?: boolean;
 }
 
 const b64 = (b: Uint8Array) => Buffer.from(b).toString("base64");
@@ -175,7 +177,12 @@ export class Shelf {
 
   /** True for a token this shelf gave out since it was last unlocked. */
   checkToken(token: string | null | undefined): boolean {
-    if (!token || !this.key || this.closing || !this.tokens.has(token)) return false;
+    return !!token && this.tokens.has(token) && this.inUse();
+  }
+
+  /** True while unlocked and not locking, counted as use: for a device the unlock is shared with. */
+  inUse(): boolean {
+    if (!this.key || this.closing) return false;
     this.touch();
     return true;
   }

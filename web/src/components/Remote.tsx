@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type RemoteView } from "../api.ts";
+import { api, type RemoteDevice, type RemoteView } from "../api.ts";
+import { UnlockDialog } from "./Shelf.tsx";
 
 const Brand = () => (
   <span className="brand remote-brand">
@@ -59,6 +60,74 @@ export function SignedOut() {
   );
 }
 
+/**
+ * One signed-in device, and the switch that shares this computer's private worlds with it. Over plain Wi-Fi the story
+ * can be read by others on the network, so sharing there asks for a tick first, every time.
+ */
+function DeviceRow({ d, canShare, onView }: { d: RemoteDevice; canShare: boolean; onView: (v: RemoteView) => void }) {
+  const [asking, setAsking] = useState(false);
+  const [accept, setAccept] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const share = async (on: boolean) => {
+    setBusy(true);
+    setError("");
+    try {
+      onView(await api.shareWithDevice(d.id, on, on && !d.encrypted ? accept : undefined));
+      setAsking(false);
+      setAccept(false);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li className="remote-device">
+      <span>
+        <strong>{d.label}</strong> at {d.ip}, last at {new Date(d.lastSeen).toLocaleTimeString()} · {d.encrypted ? "encrypted" : "plain Wi-Fi"}
+      </span>
+      {d.shared ? (
+        <span className="remote-device-actions">
+          <span className="remote-shared">Private worlds shared</span>
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void share(false)}>
+            Stop sharing
+          </button>
+        </span>
+      ) : (
+        canShare &&
+        !asking && (
+          <span className="remote-device-actions">
+            <button type="button" className="btn" disabled={busy} onClick={() => (d.encrypted ? void share(true) : setAsking(true))}>
+              Share private worlds
+            </button>
+          </span>
+        )
+      )}
+      {asking && !d.shared && (
+        <div className="remote-warning" role="alert">
+          <p>
+            This device reaches this computer over plain Wi-Fi, which is not encrypted. Anyone else on this network who
+            watches its traffic could read the story of every private world you open on it.
+          </p>
+          <label className="inline-check">
+            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} /> I accept that, on this network, for this time
+          </label>
+          <div className="row-actions">
+            <button type="button" className="btn btn-quiet" onClick={() => (setAsking(false), setAccept(false))}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" disabled={!accept || busy} onClick={() => void share(true)}>
+              Share
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <p className="banner-inline">{error}</p>}
+    </li>
+  );
+}
+
 /** The /admin page: turning remote access on and off, the link and its code. Only answers on this computer. */
 export function Admin() {
   const [view, setView] = useState<RemoteView | null>(null);
@@ -71,6 +140,13 @@ export function Admin() {
   const [typing, setTyping] = useState(false);
   // Changes with every new view, so that the picture of the code is fetched again.
   const [n, setN] = useState(0);
+  /** Whether private worlds are set up, and unlocked in this tab: sharing them is asked for from an unlocked tab. */
+  const [shelf, setShelf] = useState<{ setUp: boolean; mine: boolean } | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
+  const loadShelf = useCallback(() => {
+    void api.shelf().then((s) => setShelf({ setUp: s.setUp, mine: s.unlocked }), () => setShelf(null));
+  }, []);
+  useEffect(loadShelf, [loadShelf]);
 
   const show = useCallback((next: RemoteView) => {
     setView(next);
@@ -285,13 +361,34 @@ export function Admin() {
         {view.enabled && view.devices.length > 0 && (
           <div>
             <h3>Seen since the app started</h3>
+            {shelf?.setUp &&
+              (shelf.mine ? (
+                <p className="field-hint">
+                  Sharing private worlds lets that device open them until they are locked here or left unused for a while. The password stays on this computer.
+                </p>
+              ) : (
+                <p className="field-hint">
+                  To share private worlds with a device, unlock them in this tab first.{" "}
+                  <button type="button" className="link-btn" onClick={() => setUnlocking(true)}>
+                    Unlock private worlds
+                  </button>
+                </p>
+              ))}
             <ul className="remote-devices">
               {view.devices.map((d) => (
-                <li key={d.ip}>
-                  {d.ip}, last at {new Date(d.lastSeen).toLocaleTimeString()}
-                </li>
+                <DeviceRow key={d.id} d={d} canShare={!!shelf?.setUp && shelf.mine} onView={show} />
               ))}
             </ul>
+            {unlocking && (
+              <UnlockDialog
+                onClose={() => setUnlocking(false)}
+                onUnlocked={() => {
+                  setUnlocking(false);
+                  loadShelf();
+                  void api.remote().then(show, () => undefined);
+                }}
+              />
+            )}
           </div>
         )}
 

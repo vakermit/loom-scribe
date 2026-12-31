@@ -4,7 +4,7 @@ The web UI talks to the server over a small JSON API. You can use the same API f
 
 All addresses are on `http://localhost:4747` unless you changed the port. The server answers on localhost only and refuses requests that come from another site's pages. There is no authentication there, because nothing outside your machine can reach it.
 
-With [remote access](remote.md) on, the same API is also on the remote port (4748 unless changed), and there every route under `/api` and `/v1` needs the key from the link: as the cookie a signed-in browser sends, or as `Authorization: Bearer <key>`. Without it the answer is 401 with `{ error, signIn: true }`. The routes under `/api/remote` answer only on this machine, except `/api/remote/pair`.
+With [remote access](remote.md) on, the same API is also on the remote port (4748 unless changed), and there every route under `/api` and `/v1` needs the key from the link: as the cookie a signed-in browser sends, or as `Authorization: Bearer <key>`. Without it the answer is 401 with `{ error, signIn: true }`. The routes under `/api/remote` answer only on this machine, except `/api/remote/pair`. So do unlocking, setting or changing the password, making a world private or not, sealed export and import, old backups and the privacy actions (403 from a remote device). A private world answers a remote device only while this computer shares its unlock with it, and 423 otherwise.
 
 Errors come back with an HTTP status and a JSON body of the form `{ "error": "what went wrong" }`. The API is at version 0.1 and may change.
 
@@ -232,10 +232,10 @@ In a draft, links between entries are names, not ids; they become ids when it is
 | `GET /api/models/guide` | | `{ gpu, models, missing, canLoad }`: every model the server lists or LM Studio has on disk, each with `sizeGb`, `loaded`, `contextLength`, `tested` (benchmark figures), `fits` (`yes`, `tight` or `no` with 8K context) and `suggested`; measured models worth downloading; and whether Loom Scribe can load models itself |
 | `POST /api/models/load` | `{ id, contextLength?, unload?: string[] }` | Loads a model on disk with LM Studio's command line, first unloading those in `unload`. The guide. Only for LM Studio on this computer |
 | `POST /api/models/unload` | `{ id }` | Unloads it. The guide |
-| `GET /api/shelf` | | Private worlds as this tab sees them: `{ setUp, unlocked, idleMinutes, worlds: [{ id, label, hidden, name? }] }`. Hidden worlds and names are left out until this tab unlocks |
+| `GET /api/shelf` | | Private worlds as this tab sees them: `{ setUp, unlocked, idleMinutes, worlds: [{ id, label, hidden, name? }], allowed, remote }`. Hidden worlds and names are left out until this tab unlocks. `remote` is true on the remote port, where `unlocked` means this computer shares its unlock with the device |
 | `POST /api/shelf/setup` | `{ password }` | Sets the password: `{ recoveryKey, token }`. 409 if one is set |
 | `POST /api/shelf/unlock` | `{ password }` or `{ recoveryKey }` | `{ token }` for this tab, sent back as the `X-Loom-Unlock` header (or `?u=` on a picture or a download). 401 when wrong |
-| `POST /api/shelf/lock` | | Seals and closes every private world, and ends every tab's unlock |
+| `POST /api/shelf/lock` | | Seals and closes every private world, and ends every tab's unlock and every device's share. A shared device may ask for it too |
 | `POST /api/privacy/allow` | | Lets private worlds' requests through the gate, for the reasons that stand now, until the next lock: `{ allowed }`. A request the gate holds gets 428 with `{ error, gate: true }` |
 | `POST /api/worlds/:id/export-sealed` | `{ password }` | The world as a sealed `.loomx` file under that password |
 | `POST /api/worlds/import-sealed` | the file; password in `X-Loom-File-Password` | Opens a sealed file as a new private world. 401 when the password is wrong |
@@ -262,8 +262,9 @@ All but the last answer only on this machine's own port.
 
 | Route | Body | Returns |
 | --- | --- | --- |
-| `GET /api/remote` | | `{ enabled, port, listening, available, error?, addresses, customBase, base, url, devices }`. `url` is the sign-in link, present while remote access is on. `devices` are the addresses seen signed in since the app started. |
+| `GET /api/remote` | | `{ enabled, port, listening, available, error?, addresses, customBase, base, url, devices, shelfUnlocked }`. `url` is the sign-in link, present while remote access is on. `devices` are the devices seen signed in since the app started, each `{ id, ip, lastSeen, label, encrypted, shared }`: `encrypted` when it came over https or Tailscale, `shared` while this computer shares its private worlds with it. |
 | `PUT /api/remote` | Any of `enabled` (true or false), `port` (1024 to 65535, or 0 for the app's port plus one), `base` (an http or https address to put in the link, or empty for the first one found) | The same view |
+| `POST /api/remote/devices/:id/share` | `{ share, acceptPlain? }` | Shares this computer's unlock with one device, or stops (`share: false`). Sharing needs this tab unlocked (423 otherwise), a device seen since the app started (404), and `acceptPlain: true` for a device over plain Wi-Fi (409 without it). Every lock, turning remote access off and a new link end every share. The same view. |
 | `POST /api/remote/token` | | A new key, so a new link; every device is signed out. The same view. |
 | `GET /api/remote/qr` | | The link's QR code as SVG. 404 while remote access is off. |
 | `POST /api/remote/pair` | `{ token }` | On the remote port only: signs the device in, setting the cookie. 401 for a wrong key, 429 after twenty wrong keys from one address in a quarter of an hour. |

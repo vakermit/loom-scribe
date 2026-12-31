@@ -60,6 +60,19 @@ Do not forward the port on your router. Anyone on the internet could then reach 
 - **The key never travels in a request line.** It sits after the `#` in the link, which a browser keeps to itself. The page sends it once to sign in, removes it from the address bar, and from then on the device sends a cookie that scripts cannot read and that other sites cannot use.
 - **A device that keeps guessing is shut out.** Twenty wrong keys from one address and that address is refused for a quarter of an hour. The key is 192 random bits, so this is about keeping the log quiet, not about stopping a guess that could work.
 
+## Private worlds on a phone
+
+A phone never takes the password. Private worlds are unlocked on the computer, and the computer shares that unlock with one device at a time:
+
+1. On the computer, unlock your private worlds, then open **Remote access** (the page `/admin`).
+2. Open Loom Scribe on the phone once, so that it is listed under **Seen since the app started**.
+3. Beside it, choose **Share private worlds**. A device that reaches the computer over plain Wi-Fi asks you first to tick that someone else on the network could read the story; one over Tailscale or https does not.
+4. On the phone, choose **Check again**, or reload.
+
+The share ends when the private worlds lock: **Lock private** on the computer or on the phone (which locks both), leaving them unused for a while on either, or restarting Loom Scribe. It ends too with **Stop sharing**, turning remote access off, or a new link. Each device is told apart by a cookie of its own, so sharing with one phone lets no other device in, even one signed in with the same link.
+
+A shared phone can play, read and search its private worlds. It cannot unlock them, set or change the password, make a world private or not, export or import a sealed copy, delete old backups, or let a world past a privacy warning: those are done on the computer.
+
 ## For other programs
 
 The OpenAI-compatible endpoint can be reached from another device too. Give the key (the part of the link after `#`) as a bearer key, the way such programs take an API key, and use the remote port:

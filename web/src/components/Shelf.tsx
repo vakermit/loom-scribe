@@ -31,6 +31,43 @@ export function UnlockDialog({ onClose, onUnlocked }: { onClose: () => void; onU
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // A remote device never takes the password: the computer shares its unlock with it instead.
+  const [remote, setRemote] = useState(false);
+  useEffect(() => {
+    void api.shelf().then((s) => setRemote(!!s.remote), () => undefined);
+  }, []);
+  const checkShared = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      if ((await api.shelf()).unlocked) onUnlocked();
+      else setError("Not shared with this device yet.");
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (remote) {
+    return (
+      <Dialog title="Private worlds" onClose={onClose}>
+        <div className="shelf-form">
+          {error && <p className="banner-inline">{error}</p>}
+          <p>
+            Private worlds are unlocked on the computer running Loom Scribe, never here: the password does not travel. On
+            that computer, unlock them, open <strong>Remote access</strong> (the page /admin), and switch on{" "}
+            <strong>Share private worlds</strong> beside this device.
+          </p>
+          <p className="field-hint">The share ends when the computer locks them, or after a while with no use here or there.</p>
+          <div className="row-actions">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void checkShared()}>
+              {busy ? "Looking…" : "Check again"}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);

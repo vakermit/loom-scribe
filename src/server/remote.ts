@@ -27,6 +27,8 @@ export interface RemoteConfig {
 const DEFAULT: RemoteConfig = { enabled: false, token: "", port: 0, base: "" };
 
 export const COOKIE = "loom_remote";
+/** Which device this is, so the computer can share its private worlds with one device and not every one signed in. */
+export const DEVICE_COOKIE = "loom_device";
 /** How long a device stays signed in without being used. */
 const COOKIE_DAYS = 30;
 /** Wrong tokens from one address before it is refused for a while. A token cannot be guessed; this keeps the log quiet. */
@@ -184,8 +186,26 @@ export function credentialOf(req: Request): string | undefined {
 }
 
 export interface Device {
+  /** Random, from the device's own cookie: the name the computer shares private worlds by. */
+  id: string;
   ip: string;
   lastSeen: string;
+  /** What kind of device and browser, from what it says of itself: only to tell devices apart in the list. */
+  label: string;
+  /** It reaches this computer over https or Tailscale, so the story is not readable by others on the network. */
+  encrypted: boolean;
+}
+
+/** "iPhone, Safari" and the like, from a browser's User-Agent. */
+export function deviceLabel(agent: string): string {
+  const os = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Windows/.test(agent) ? "Windows" : /Mac OS X|Macintosh/.test(agent) ? "Mac" : /Linux/.test(agent) ? "Linux" : "";
+  const browser = /Edg\//.test(agent) ? "Edge" : /Firefox\/|FxiOS/.test(agent) ? "Firefox" : /Chrome\/|CriOS/.test(agent) ? "Chrome" : /Safari\//.test(agent) ? "Safari" : "";
+  return [os, browser].filter(Boolean).join(", ") || "A device";
+}
+
+/** Whether a request came over a link others on the network cannot read: https, or the Tailscale range. */
+export function cameEncrypted(req: Request, url: URL, ip: string): boolean {
+  return url.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https" || kindOf(ip.replace(/^::ffff:/, "")) === "Tailscale";
 }
 
 const json = (body: unknown, status: number, headers: Record<string, string> = {}) =>
@@ -197,7 +217,23 @@ const json = (body: unknown, status: number, headers: Record<string, string> = {
  */
 export function createRemoteGuard(db: DB) {
   const failures = new Map<string, { count: number; since: number }>();
-  const seen = new Map<string, string>();
+  const seen = new Map<string, Device>();
+  /** The device each let-in request is from, and whether its cookie must be set on the answer. */
+  const ofRequest = new WeakMap<Request, { id: string; cookie?: string }>();
+  /** The name last given to an address that has not sent it back yet: a program that keeps no cookies is one device, not one a request. */
+  const unconfirmed = new Map<string, string>();
+  const note = (req: Request, url: URL, ip: string) => {
+    const had = cookieOf(req, DEVICE_COOKIE);
+    const kept = had && /^[\w-]{22,64}$/.test(had) ? had : undefined;
+    if (kept) for (const [at, id] of unconfirmed) if (id === kept) unconfirmed.delete(at);
+    const id = kept ?? unconfirmed.get(ip) ?? randomBytes(16).toString("base64url");
+    if (!kept) unconfirmed.set(ip, id);
+    const https = url.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
+    const cookie = id === had ? undefined : `${DEVICE_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_DAYS * 86400}${https ? "; Secure" : ""}`;
+    ofRequest.set(req, { id, cookie });
+    seen.set(id, { id, ip, lastSeen: new Date().toISOString(), label: deviceLabel(req.headers.get("user-agent") ?? ""), encrypted: cameEncrypted(req, url, ip) });
+    return cookie;
+  };
   const locked = (ip: string) => {
     const f = failures.get(ip);
     if (f && Date.now() - f.since > LOCKOUT_MS) failures.delete(ip);
@@ -238,10 +274,13 @@ export function createRemoteGuard(db: DB) {
         return json({ error: "That link is not the current one. Ask the computer running Loom Scribe for the link again." }, 401);
       }
       failures.delete(ip);
-      seen.set(ip, new Date().toISOString());
+      const device = note(req, url, ip);
       const https = url.protocol === "https:" || req.headers.get("x-forwarded-proto") === "https";
       const cookie = `${COOKIE}=${encodeURIComponent(config.token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${COOKIE_DAYS * 86400}${https ? "; Secure" : ""}`;
-      return json({ ok: true }, 200, { "set-cookie": cookie });
+      const headers = new Headers({ "set-cookie": cookie });
+      if (device) headers.append("set-cookie", device);
+      ofRequest.delete(req);
+      return Response.json({ ok: true }, { status: 200, headers });
     }
     if (path === "/api/remote" || path.startsWith("/api/remote/")) {
       return json({ error: "Remote access is managed on the computer running Loom Scribe, not from here." }, 403);
@@ -253,13 +292,18 @@ export function createRemoteGuard(db: DB) {
       if (given) failed(ip);
       return signIn();
     }
-    seen.set(ip, new Date().toISOString());
+    note(req, url, ip);
     return undefined;
   }
 
   return {
     check,
-    devices: (): Device[] => [...seen].map(([ip, lastSeen]) => ({ ip, lastSeen })).sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)),
-    forget: () => seen.clear(),
+    devices: (): Device[] => [...seen.values()].sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)),
+    device: (id: string) => seen.get(id),
+    /** The device a let-in request came from. */
+    deviceOf: (req: Request) => ofRequest.get(req)?.id,
+    /** The cookie that names a device new to this computer, to set on the answer to its request. */
+    cookieFor: (req: Request) => ofRequest.get(req)?.cookie,
+    forget: () => (seen.clear(), unconfirmed.clear()),
   };
 }
