@@ -28,6 +28,7 @@ import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { checkImage, readScreenshot } from "./screens.ts";
 import { loadModel, modelGuide, unloadModel, type LmsLike } from "./models.ts";
 import { Measurer, getMeasured } from "./measure.ts";
+import { privacyChecks, privacyFacts } from "./privacy.ts";
 import type { Gpu } from "./gpu.ts";
 import { isLocalUrl } from "../launcher.ts";
 import { setWorldModels, setCustomTypes,
@@ -88,6 +89,8 @@ export interface AppOptions {
   gpu?: () => Promise<Gpu | undefined>;
   /** Runs Measure it. Tests give one with a pretend benchmark. */
   measurer?: Measurer;
+  /** The home folder LM Studio's settings are read from. Tests give a pretend one. */
+  home?: string;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -356,6 +359,16 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
       },
     ],
     ["GET", /^\/api\/models\/measure$/, () => ({ job: measurer.job })],
+    [
+      "GET",
+      /^\/api\/privacy$/,
+      async () => {
+        const { config } = deps();
+        const lms = config.provider === "lmstudio" ? options.lms : undefined;
+        const facts = await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus ? () => lms.linkStatus!() : undefined, home: options.home });
+        return { checks: privacyChecks(facts) };
+      },
+    ],
     [
       "POST",
       /^\/api\/models\/measure$/,

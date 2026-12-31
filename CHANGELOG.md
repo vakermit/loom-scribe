@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Added
+
+- **Where your stories may be kept.** `loom-scribe doctor` and the Models page check whether LM Studio writes your prompts to its log files (logging of sensitive data, verbose logging, incoming tokens), how large its log folder is, whether LM Link may run a "local" model on another device, whether the model server is off this computer, and Ollama's and KoboldCpp's debug logging, with the steps to stop each. It reads only settings and file sizes, and changes nothing. See [Privacy](docs/privacy.md).
+
 ## 0.8.0 (2026-12-31)
 
 ### Added

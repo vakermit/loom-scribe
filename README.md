@@ -59,6 +59,7 @@ For development, `bun run dev` runs the API server and the Vite dev server toget
 | [Settings](docs/settings.md) | Every connection and world setting, with defaults |
 | [Adventure builder](docs/builder.md) | Turning a few sentences into a whole world or a new adventure, with the model, before anything goes in |
 | [Choosing a model](docs/models.md) | Suggested models for 8, 16 and 32 GB graphics cards, how much memory each takes, and which file to download |
+| [Privacy](docs/privacy.md) | What the model server may keep of your stories, such as LM Studio's prompt logs, and how to check and stop it |
 | [Remote access](docs/remote.md) | Playing from your phone or another computer, signed in by a link or QR code |
 | [How it works](docs/how-it-works.md) | What happens in a turn: context, reading the reply, contradictions, the summary |
 | [API and proxy](docs/api.md) | The HTTP API, the turn event stream, and the OpenAI-compatible endpoint for other frontends |

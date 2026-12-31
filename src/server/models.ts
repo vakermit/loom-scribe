@@ -17,6 +17,8 @@ export interface LmsLike {
   loaded(): Promise<LmsModel[]>;
   load(key: string, contextLength?: number): Promise<{ code: number; out: string }>;
   unload(key: string): Promise<boolean>;
+  /** What `lms link status` says. */
+  linkStatus?(): Promise<string>;
 }
 
 const ORDER: Record<ModelTag, number> = { best: 0, fast: 1, good: 2, slow: 3, weak: 4 };

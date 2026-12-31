@@ -219,6 +219,7 @@ export const api = {
   modelGuide: () => request<ModelGuide>("GET", "/api/models/guide"),
   loadModel: (id: string, contextLength?: number, unload: string[] = []) => request<ModelGuide>("POST", "/api/models/load", { id, contextLength, unload }),
   unloadModel: (id: string) => request<ModelGuide>("POST", "/api/models/unload", { id }),
+  privacy: () => request<{ checks: { level: "ok" | "warn" | "fail" | "info"; title: string; fix?: string }[] }>("GET", "/api/privacy"),
   measuring: () => request<{ job: MeasureJob | null }>("GET", "/api/models/measure"),
   measureModel: (id: string, trialMinutes: number) => request<{ job: MeasureJob }>("POST", "/api/models/measure", { id, trialMinutes }),
   stopMeasuring: () => request<{ job: MeasureJob | null }>("DELETE", "/api/models/measure"),

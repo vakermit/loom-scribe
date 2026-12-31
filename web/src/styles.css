@@ -2798,3 +2798,27 @@ pre {
   cursor: pointer;
   font-weight: 600;
 }
+
+.privacy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.privacy-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  overflow-wrap: anywhere;
+}
+
+.privacy-list li.privacy-warn,
+.privacy-list li.privacy-fail {
+  border-left: 3px solid var(--danger);
+}

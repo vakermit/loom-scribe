@@ -2,6 +2,7 @@
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
+import { privacyChecks, privacyFacts } from "./server/privacy.ts";
 import { DEFAULT_TRIAL_MINUTES } from "./shared/catalog.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
@@ -283,8 +284,10 @@ async function doctor(): Promise<boolean> {
   const bin = config.provider === "lmstudio" ? findLms() : undefined;
   const lms = bin ? new Lms(bin) : undefined;
   console.log(`Loom Scribe ${VERSION}\nData: ${dataDir}\n`);
-  return printChecks(
-    diagnose({
+  // Where the story may be kept outside Loom Scribe: the model server's logs and LM Link.
+  const privacy = privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus }));
+  return printChecks([
+    ...diagnose({
       bundled,
       bunVersion: Bun.version,
       depsInstalled: bundled || existsSync(join(root, "node_modules", "react")),
@@ -312,7 +315,8 @@ async function doctor(): Promise<boolean> {
             git: await gitState(root).then((g) => ({ ...g, behind: g.behind.length, changed: g.changed.length })),
           }),
     }),
-  );
+    ...privacy,
+  ]);
 }
 
 /** Never let git stop to ask for a password: a public repository needs none. */

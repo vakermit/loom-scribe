@@ -200,6 +200,11 @@ export class Lms {
   load = async (key: string, contextLength?: number) =>
     this.exec([this.bin, "load", key, ...(contextLength ? ["-c", String(contextLength)] : []), "-y"]);
   unload = async (key: string) => (await this.exec([this.bin, "unload", key])).code === 0;
+  /** What `lms link status` says, as text. */
+  linkStatus = async () => {
+    const r = await this.exec([this.bin, "link", "status"]);
+    return r.out;
+  };
 }
 
 /** True for a model server on this machine, which is the only kind `start` and `stop` will touch. */
