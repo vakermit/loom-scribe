@@ -14,6 +14,16 @@ export function guideLabel(m: GuideModel): string {
   return notes.length ? `${name} · ${notes.join(" · ")}` : name;
 }
 
+/** The models a list for one job leaves out until every model is asked for: they fit the card but are not suggested. */
+export function hiddenCount(guide: ModelGuide | null, embeddings = false): number {
+  if (!guide || embeddings) return 0;
+  const forJob = guide.models.filter((m) => !isEmbedding(m.kind));
+  if (!forJob.some((m) => m.suggested)) return 0;
+  return forJob.filter((m) => !m.suggested && m.fits !== "no").length;
+}
+
+const SHOW_ALL = "\u0000show-every-model";
+
 /**
  * A model list for one job: the suggested models (measured as good, and they fit this card), then, when asked for,
  * every other model. Without a guide (a server that is not answering) it is the plain list, or a box to type an id.
@@ -27,8 +37,10 @@ export function ModelPicker(props: {
   models: ModelInfo[] | null;
   showAll: boolean;
   embeddings?: boolean;
+  /** Called when the person picks "Show N more models" at the foot of a suggested-only list. */
+  onShowAll?: () => void;
 }) {
-  const { id, value, onChange, emptyLabel, guide, models, showAll, embeddings = false } = props;
+  const { id, value, onChange, emptyLabel, guide, models, showAll, embeddings = false, onShowAll } = props;
   if (!guide && !models) return <input id={id} type="text" value={value} placeholder="model id" onChange={(e) => onChange(e.target.value)} />;
   const all: GuideModel[] = guide?.models ?? (models ?? []).map((m) => ({ id: m.id, kind: m.kind, loaded: !!m.loaded, contextLength: m.contextLength, onDisk: false, suggested: false }));
   const forJob = all.filter((m) => (embeddings ? isEmbedding(m.kind) || !m.kind : !isEmbedding(m.kind)));
@@ -40,7 +52,7 @@ export function ModelPicker(props: {
   const shown = new Set([...suggested, ...(everything ? rest : [])].map((m) => m.id));
   const chosen = value && !shown.has(value) ? all.find((m) => m.id === value) : undefined;
   return (
-    <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select id={id} value={value} onChange={(e) => (e.target.value === SHOW_ALL ? onShowAll?.() : onChange(e.target.value))}>
       <option value="">{emptyLabel}</option>
       {value && !shown.has(value) && <option value={value}>{chosen ? guideLabel(chosen) : `${value} (not listed)`}</option>}
       {suggested.length > 0 && (
@@ -60,6 +72,9 @@ export function ModelPicker(props: {
             </option>
           ))}
         </optgroup>
+      )}
+      {!everything && onShowAll && rest.length > 0 && (
+        <option value={SHOW_ALL}>{`Show ${rest.length} more model${rest.length === 1 ? "" : "s"}…`}</option>
       )}
     </select>
   );

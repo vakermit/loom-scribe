@@ -2,6 +2,12 @@
 
 What changed in each version, newest first. Dates are year-month-day.
 
+## Unreleased
+
+### Changed
+
+- The model lists in Settings are easier to widen. Each list ends with "Show N more models…", and the switch below them reads "Show every model (N more)" in a bordered box, so the models that fit the card but are not suggested are easy to find.
+
 ## 0.9.0 (2026-12-31)
 
 ### Added

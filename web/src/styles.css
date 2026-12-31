@@ -2696,7 +2696,27 @@ pre {
 }
 
 .models-more {
-  margin-top: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+
+/* The switch that widens the model lists: a bordered button-like box, so it reads as a control and not a hint */
+.show-every {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.show-every.is-on {
+  background: var(--accent-soft);
 }
 
 .models-settings {
