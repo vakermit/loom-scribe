@@ -2,7 +2,8 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { logFolder, parseLinkStatus, privacyChecks, privacyFacts, readLmLogging, type PrivacyFacts } from "../src/server/privacy.ts";
+import { readFileSync } from "node:fs";
+import { logFolder, parseLinkStatus, privacyChecks, privacyFacts, readLmLogging, turnOffLmLogging, type PrivacyFacts } from "../src/server/privacy.ts";
 import { testApp } from "./helpers.ts";
 
 const homes: string[] = [];
@@ -60,7 +61,7 @@ describe("what the checks say", () => {
   test("logging prompts is a warning, with the steps to turn it off; the old logs are pointed out", () => {
     const checks = privacyChecks(lmFacts({ logging: { found: true, logSensitiveData: true, verbose: true, logIncomingTokens: false }, logs: { path: "/h/.lmstudio/server-logs", bytes: 121 * 1024 ** 2, files: 90 } }));
     expect(checks[0]).toMatchObject({ level: "warn", title: "LM Studio writes your prompts to its log files on disk (prompts and replies, verbose logging)" });
-    expect(checks[0]!.fix).toContain("turn off logging of sensitive data");
+    expect(checks[0]!.fix).toContain("loom-scribe privacy --lmstudio-logging off");
     expect(checks[1]).toMatchObject({ level: "warn", title: "LM Studio's log folder holds 121 MB in 90 files: /h/.lmstudio/server-logs" });
     expect(checks[1]!.fix).toContain("Deleting is not wiping");
   });
@@ -104,5 +105,29 @@ describe("the privacy route", () => {
     await t.json("PUT", "/api/settings", { provider: "openai-compatible", baseUrl: "http://10.0.0.9:8080/v1" });
     const { checks } = await t.json("GET", "/api/privacy");
     expect(checks.map((c: { level: string }) => c.level)).toEqual(["warn"]);
+  });
+});
+
+describe("turning LM Studio's prompt logging off", () => {
+  test("refused while LM Studio runs; then the three switches go off, the rest stays, and the old file is kept", async () => {
+    const home = fakeHome({ port: 1234, logSensitiveData: true, verbose: true, logIncomingTokens: true, fileLoggingMode: "succinct" });
+    const dir = join(home, ".lmstudio");
+    await expect(turnOffLmLogging(dir, async () => true)).rejects.toThrow("Quit LM Studio fully first");
+    expect(readLmLogging(dir).logSensitiveData).toBe(true);
+    expect(await turnOffLmLogging(dir, async () => false)).toEqual({ found: true, logSensitiveData: false, verbose: false, logIncomingTokens: false });
+    const now = JSON.parse(readFileSync(join(dir, ".internal", "http-server-config.json"), "utf8"));
+    expect(now).toMatchObject({ port: 1234, fileLoggingMode: "succinct" });
+    expect(JSON.parse(readFileSync(join(dir, ".internal", "http-server-config.json.before-loom-scribe"), "utf8")).logSensitiveData).toBe(true);
+  });
+
+  test("by the route, with LM Studio quit", async () => {
+    const home = fakeHome({ logSensitiveData: true, verbose: false, logIncomingTokens: false });
+    let running = true;
+    const t = testApp({ home, lmStudioRunning: async () => running });
+    expect((await t.call("POST", "/api/privacy/lmstudio-logging-off")).status).toBe(409);
+    running = false;
+    const r = await t.json("POST", "/api/privacy/lmstudio-logging-off");
+    expect(r.checks[0]).toMatchObject({ level: "ok", title: "LM Studio does not log your prompts" });
+    expect((await t.call("POST", "/api/privacy/lmstudio-logging-off")).status).toBe(200);
   });
 });

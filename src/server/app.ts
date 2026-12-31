@@ -28,7 +28,7 @@ import { fandomHost, lookUp, type Fetch } from "./lookup.ts";
 import { checkImage, readScreenshot } from "./screens.ts";
 import { loadModel, modelGuide, unloadModel, type LmsLike } from "./models.ts";
 import { Measurer, getMeasured } from "./measure.ts";
-import { privacyChecks, privacyFacts } from "./privacy.ts";
+import { lmStudioHome, privacyChecks, privacyFacts, turnOffLmLogging } from "./privacy.ts";
 import type { Gpu } from "./gpu.ts";
 import { isLocalUrl } from "../launcher.ts";
 import { setWorldModels, setCustomTypes,
@@ -91,6 +91,8 @@ export interface AppOptions {
   measurer?: Measurer;
   /** The home folder LM Studio's settings are read from. Tests give a pretend one. */
   home?: string;
+  /** Whether LM Studio runs, before its settings are changed. Tests give a pretend one. */
+  lmStudioRunning?: (dir: string) => Promise<boolean>;
 }
 
 /** The second listener, for remote devices: every network interface, its own port. */
@@ -366,7 +368,21 @@ export function createApp(options: AppOptions): (req: Request, from?: RequestFro
         const { config } = deps();
         const lms = config.provider === "lmstudio" ? options.lms : undefined;
         const facts = await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: lms?.linkStatus ? () => lms.linkStatus!() : undefined, home: options.home });
-        return { checks: privacyChecks(facts) };
+        return { checks: privacyChecks(facts), canTurnOff: facts.lmStudio?.logging.found === true };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/privacy\/lmstudio-logging-off$/,
+      async () => {
+        try {
+          await turnOffLmLogging(lmStudioHome(options.home), options.lmStudioRunning);
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          throw status ? new HttpError(status, (err as Error).message) : err;
+        }
+        const { config } = deps();
+        return { checks: privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, home: options.home })), canTurnOff: true };
       },
     ],
     [

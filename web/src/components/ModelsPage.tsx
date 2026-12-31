@@ -79,7 +79,7 @@ export function ModelsPage() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [job, setJob] = useState<MeasureJob | null>(null);
-  const [privacy, setPrivacy] = useState<Awaited<ReturnType<typeof api.privacy>>["checks"] | null>(null);
+  const [privacy, setPrivacy] = useState<Awaited<ReturnType<typeof api.privacy>> | null>(null);
   const [trialMinutes, setTrialMinutes] = useState(() => Number(localStorage.getItem(TRIAL_KEY) ?? DEFAULT_TRIAL_MINUTES));
 
   const refresh = useCallback(async () => {
@@ -94,7 +94,8 @@ export function ModelsPage() {
   }, []);
   useEffect(() => void refresh(), [refresh]);
   useEffect(() => void api.measuring().then((r) => setJob(r.job), () => {}), []);
-  useEffect(() => void api.privacy().then((r) => setPrivacy(r.checks), () => setPrivacy(null)), [settings?.provider, settings?.baseUrl]);
+  useEffect(() => void api.privacy().then(setPrivacy, () => setPrivacy(null)), [settings?.provider, settings?.baseUrl]);
+  const loggingOff = () => act("Turning LM Studio's prompt logging off…", async () => setPrivacy(await api.lmStudioLoggingOff()));
   // While a model is measured, ask how far it is every two seconds; when it ends, the lists change with its result.
   const running = active(job);
   useEffect(() => {
@@ -293,16 +294,23 @@ export function ModelsPage() {
           {guide && !guide.canLoad && <p className="field-hint">Loom Scribe loads models itself only from LM Studio on this computer, with its command line (lms). Load them in your model server instead.</p>}
         </section>
 
-        {privacy && privacy.length > 0 && (
+        {privacy && privacy.checks.length > 0 && (
           <section className="builder-block" aria-labelledby="privacy-title">
             <h2 id="privacy-title">Where your stories may be kept</h2>
             <p className="field-hint">Loom Scribe sends the world and the story so far to the model server with every turn. These are the copies that server may keep. Loom Scribe reads only its settings and the size of its logs, and changes nothing.</p>
             <ul className="privacy-list">
-              {privacy.map((c) => (
+              {privacy.checks.map((c) => (
                 <li key={c.title} className={`privacy-${c.level}`}>
                   <strong>{c.level === "warn" || c.level === "fail" ? "Look at this: " : c.level === "ok" ? "Good: " : ""}</strong>
                   {c.title}
                   {c.fix && c.level !== "ok" && <span className="field-hint">{c.fix}</span>}
+                  {privacy.canTurnOff && c.level === "warn" && c.title.startsWith("LM Studio writes your prompts") && (
+                    <span>
+                      <button type="button" className="btn" disabled={!!busy} onClick={() => void loggingOff()}>
+                        Turn it off
+                      </button>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

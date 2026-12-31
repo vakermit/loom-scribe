@@ -124,10 +124,10 @@ export class ScriptedProvider implements Provider {
 }
 
 /** `fetch` stands in for the internet, for the builder's lookups. */
-export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Promise<Gpu | undefined>; measurer?: Measurer } = {}) {
+export function testApp(options: { fetch?: Fetch; lms?: LmsLike; gpu?: () => Promise<Gpu | undefined>; measurer?: Measurer; home?: string; lmStudioRunning?: (dir: string) => Promise<boolean> } = {}) {
   const db = openDb(":memory:");
   const provider = new ScriptedProvider();
-  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer });
+  const app = createApp({ db, provider, fetch: options.fetch, lms: options.lms, gpu: options.gpu, measurer: options.measurer, home: options.home, lmStudioRunning: options.lmStudioRunning });
   const call = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) =>
     app(
       new Request(`http://localhost:4747${path}`, {

@@ -2,9 +2,10 @@
  * Where story text may be kept outside Loom Scribe: the model server's own logs and settings. LM Studio can write
  * every prompt (the whole world record, the history and what the player typed) to its log files, and LM Link can run
  * a model at localhost:1234 on another device. This reads LM Studio's settings and its log folder's size, never the
- * logs themselves, and says what to change. Nothing here changes another program's settings or files.
+ * logs themselves, and says what to change. The one change it makes, and only when asked, is to turn LM Studio's
+ * prompt logging off in its server settings file, with LM Studio quit and a copy of the file kept.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Check } from "../launcher.ts";
@@ -90,6 +91,48 @@ export function parseLinkStatus(out: string): "on" | "off" | "unknown" {
   return "unknown";
 }
 
+const configPath = (dir: string) => join(dir, ".internal", "http-server-config.json");
+
+/** Whether LM Studio (the app or its background service) is running: it would write its settings back over a change. */
+export async function lmStudioRunning(dir: string, platform = process.platform): Promise<boolean> {
+  try {
+    const pid = Number(readFileSync(join(dir, ".internal", "llmster-pid.lock"), "utf8").trim());
+    if (pid > 0) {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        // Not running, or not ours to signal; the process list says.
+      }
+    }
+  } catch {
+    // No lock file.
+  }
+  try {
+    const cmd = platform === "win32" ? ["tasklist", "/FO", "CSV", "/NH"] : ["ps", "-A", "-o", "comm="];
+    const out = await new Response(Bun.spawn(cmd, { stdout: "pipe", stderr: "ignore" }).stdout).text();
+    return /lm studio|llmster/i.test(out);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turns off LM Studio's logging of prompts, verbose output and incoming tokens, by its server settings file. Refused
+ * while LM Studio runs. The file as it was is kept beside it, and the new one is written whole and renamed into place.
+ */
+export async function turnOffLmLogging(dir: string, running: (dir: string) => Promise<boolean> = lmStudioRunning): Promise<LmLogging> {
+  const path = configPath(dir);
+  if (!existsSync(path)) throw Object.assign(new Error("LM Studio's server settings file was not found, so there is nothing to change. Check its Developer settings instead."), { status: 404 });
+  if (await running(dir)) throw Object.assign(new Error("Quit LM Studio fully first, from its window and from its icon by the clock, then try again. It writes its settings back when it closes."), { status: 409 });
+  const config = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+  copyFileSync(path, `${path}.before-loom-scribe`);
+  const next = { ...config, logSensitiveData: false, verbose: false, logIncomingTokens: false };
+  writeFileSync(`${path}.tmp`, JSON.stringify(next, null, 2));
+  renameSync(`${path}.tmp`, path);
+  return readLmLogging(dir);
+}
+
 export async function privacyFacts(input: { provider: string; baseUrl: string; linkStatus?: () => Promise<string>; home?: string; env?: Record<string, string | undefined> }): Promise<PrivacyFacts> {
   const facts: PrivacyFacts = { provider: input.provider, baseUrl: input.baseUrl };
   const dir = lmStudioHome(input.home);
@@ -130,7 +173,7 @@ export function privacyChecks(f: PrivacyFacts): Check[] {
       out.push({
         level: "warn",
         title: `LM Studio writes your prompts to its log files on disk (${on.join(", ")})`,
-        fix: "In LM Studio's Developer section, open the server's settings and turn off logging of sensitive data, verbose logging and logging of incoming tokens. Then quit LM Studio fully and open it again: it also keeps the latest lines in memory.",
+        fix: "Quit LM Studio fully (also from its icon by the clock) and run `loom-scribe privacy --lmstudio-logging off`, or use Turn it off on the Models page: it changes those three settings in LM Studio's server settings file and keeps a copy of the file. Or, in LM Studio, turn on Developer Mode (Settings, Developer) to find them in the server's settings. Restarting LM Studio also clears the lines it keeps in memory.",
       });
     else if (logging.logSensitiveData === false && logging.verbose === false)
       out.push({ level: "ok", title: "LM Studio does not log your prompts" });

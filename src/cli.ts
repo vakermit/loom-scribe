@@ -2,7 +2,7 @@
 import { accessSync, constants, existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { runBench } from "./bench/run.ts";
-import { privacyChecks, privacyFacts } from "./server/privacy.ts";
+import { lmStudioHome, privacyChecks, privacyFacts, turnOffLmLogging } from "./server/privacy.ts";
 import { DEFAULT_TRIAL_MINUTES } from "./shared/catalog.ts";
 import { runRecallBench } from "./bench/recall.ts";
 import {
@@ -62,6 +62,7 @@ Usage:
   loom-scribe status [--data <dir>]
   loom-scribe open   [--port 4747] [--data <dir>]
   loom-scribe doctor [--fix] [--port 4747] [--data <dir>]
+  loom-scribe privacy [--lmstudio-logging off] [--data <dir>]
   loom-scribe update
   loom-scribe upgrade [--data <dir>]
   loom-scribe setup  [--data <dir>] [--yes]
@@ -82,6 +83,8 @@ open    Open the app in your browser, starting it first if need be.
 doctor  Check the installation, the model server and the models, and say what to fix. Changes
         nothing, so it is safe to run any time. --fix also does what the installer would for
         this folder, and only what is missing: install the dependencies, build the web UI.
+privacy Say where the model server may keep your stories: LM Studio's prompt logs, LM Link, a server
+        elsewhere. --lmstudio-logging off turns LM Studio's prompt logging off, with LM Studio quit.
 update  Ask GitHub whether there is a newer version, and list what it brings. Changes nothing.
 upgrade Get the newer version: back up the database, git pull, install the dependencies, build
         the web UI, then run doctor. Stop the app first. It will not pull over files you have
@@ -582,6 +585,20 @@ if (command === "serve") {
   process.exit((await setup()) ? 0 : 1);
 } else if (command === "admin" || command === "/admin") {
   process.exit((await admin()) ? 0 : 1);
+} else if (command === "privacy") {
+  const config = getProviderConfig(openDb(dbPath));
+  if (flag("lmstudio-logging") === "off") {
+    try {
+      await turnOffLmLogging(lmStudioHome());
+      console.log("LM Studio's logging of prompts, verbose output and incoming tokens is now off. The settings file as it was is kept beside it, ending in .before-loom-scribe.\n");
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : String(err));
+      process.exit(1);
+    }
+  }
+  const bin = config.provider === "lmstudio" ? findLms() : undefined;
+  const checks = privacyChecks(await privacyFacts({ provider: config.provider, baseUrl: config.baseUrl, linkStatus: bin ? new Lms(bin).linkStatus : undefined }));
+  process.exit(printChecks(checks.length ? checks : [{ level: "ok", title: "Nothing found that keeps your stories outside Loom Scribe" }]) ? 0 : 1);
 } else if (command === "doctor") {
   process.exit((await doctor()) ? 0 : 1);
 } else if (command === "update") {

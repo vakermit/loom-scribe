@@ -22,13 +22,13 @@ Loom Scribe keeps your worlds in one database on this computer and sends nothing
 - whether the model server's address is on this computer;
 - `OLLAMA_DEBUG` for Ollama, and a reminder about `--debugmode` for KoboldCpp.
 
-Loom Scribe reads those settings and sizes and nothing else: it never opens the logs, and it changes no other program's settings or files.
+Loom Scribe reads those settings and sizes and nothing else: it never opens the logs. The only change it makes to another program is the one below, and only when you ask.
 
 ## What to do
 
-1. In LM Studio's Developer section, open the server's settings and turn off logging of sensitive data, verbose logging and logging of incoming tokens. Quit LM Studio fully and open it again, which also clears the lines it keeps in memory.
+1. Turn LM Studio's prompt logging off. The switches may be hidden until LM Studio's Developer Mode is on (Settings, Developer). The simpler way: quit LM Studio fully, from its window and from its icon by the clock, then run `loom-scribe privacy --lmstudio-logging off`, or use **Turn it off** on the Models page. That sets logging of sensitive data, verbose logging and logging of incoming tokens to off in LM Studio's server settings file (`.lmstudio/.internal/http-server-config.json`), keeps the file as it was beside it (ending in `.before-loom-scribe`), and is refused while LM Studio runs, as LM Studio writes its settings back when it closes. Opening LM Studio again also clears the lines it kept in memory.
 2. Decide about the old logs. Those written while prompts were logged hold your stories. To remove them, quit LM Studio fully and delete what is in its `server-logs` folder. Deleting is not wiping: copies may stay in the recycle bin, in OneDrive or in backups of your home folder.
 3. If LM Link is on and you want every prompt to stay on this computer, run `lms link disable`.
-4. Run `loom-scribe doctor` again to see the result.
+4. Run `loom-scribe privacy` (or `loom-scribe doctor`) again to see the result.
 
 Your own Windows or macOS account, and full-disk encryption (BitLocker or FileVault), protect the database and LM Studio's folders from anyone who does not sign in as you.
