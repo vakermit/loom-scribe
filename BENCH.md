@@ -2,7 +2,7 @@
 
 How well different local models keep the record. These numbers are about **reading** a story for changes, not about how well a model writes one.
 
-Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in LM Studio at an 8,192-token context, one run per model. The two Gemma rows and the Qwen3 row were measured again later the same day, on the code as it stood after 0.2.0:
+Measured with Loom Scribe 0.1.0 on 20 December 2026, each model loaded alone in LM Studio at an 8,192-token context, one run per model. The two Gemma rows and the Qwen3 row were measured again later the same day, on the code as it stood after 0.2.0. Dark Craving and the two Omega Arsenal rows were measured on 31 December 2026 with Loom Scribe 0.10.0:
 
 ```sh
 bun run bench --model <model-id> --verbose
@@ -19,7 +19,10 @@ A run stops early when its first 3 readings take longer than 8 minutes together:
 | Violet Twilight v0.2 | 12B | 29/32 | 7/9 | **0** | 63 | 10/11 | **0** | 7/8 | 6.1 |
 | Gemma 4 12B (obliterated) | 12B | 29/32 | 7/9 | 4 | 54 | **11/11** | **0** | **8/8** | 62.7 |
 | Qwen3 30B-A3B (abliterated finetune) | 30B | 27/32 | **9/9** | 3 | 63 | 10/11 | 1 | **8/8** | 20.6 |
+| Omega Arsenal Final (13 of 50 readings failed, see below) | 26B-A4B | 22/32 | 7/9 | 2 | 47 | 6 of 8 read | 1 | 6/8 | 85.7 |
 | Gemma 4 E4B (obliterated) | 7.5B | 17/32 | 5/9 | 2 | 31 | **11/11** | **0** | 5/8 | 4.9 |
+| Omega Arsenal (33 of 50 readings failed, see below) | 12B | 15/32 | 2/9 | 0 | 30 | 1 of 2 read | 0 | 0/8 | 127.3 |
+| Dark Craving v3.0 (30 of 50 readings failed, see below) | 26B-A4B | 14/32 | 3/9 | 0 | 13 | 2 of 2 read | 0 | **8/8** | 130.5 |
 | Dolphin 2.9 Llama 3 | 8B | 11/32 | 7/9 | 2 | 100 | 8/11 | 1 | 2/8 | 4.6 |
 | Muse Glimmer 1.5 (32 of 50 readings cut off, see below) | 28B | 11/32 | 4/9 | 0 | 14 | 4 of 4 read | 0 | 0/8 | 290.9 |
 | Nous Hermes 2 Mistral DPO | 7B | 10/32 | 7/9 | 6 | 22 | **11/11** | 5 | 3/8 | 1.2 |
@@ -27,6 +30,12 @@ A run stops early when its first 3 readings take longer than 8 minutes together:
 **Muse Glimmer 1.5 was too slow to measure properly on this card.** It was run on 21 and 22 December 2026 with Loom Scribe 0.6.0, on 16 GB of VRAM. The model is 17.35 GB: about 13 GB was on the card and the rest, 4 GB or more, in main memory, where it wrote about 8.5 tokens a second. It thinks before every answer, and this cannot be switched off. The benchmark's own requests are dropped after at most about five minutes without an answer, and 32 of the 50 exchanges ended that way, with the model still thinking. A cut-off reading counts as a miss, so its row says more about speed than about reading. The 18 readings that did finish were all right: 11 of 11 changes, 4 of 4 conflicts, no false conflicts, and nothing moved in the four quiet turns among them. Those may have been the easier ones, so do not take that as its rate.
 
 The run was stopped after five hours. All five long replies in the table were cut off, and so were the six it reached of the ten in the untuned set below, so it has no row there. A reading took 291 seconds on average, cut-off ones included, and 305 for those that finished, against 4 for MN Violet Lotus. That is not usable in play: a reading follows every reply, and even the fastest here (166 seconds) is past the 120 seconds after which the app gives a reading up unless told otherwise.
+
+**Dark Craving and Omega Arsenal think too long to read for the record.** All three are Gemma 4 finetunes, run on a 16 GB card. The files were i1-IQ3_XS (13.7 GB) for Dark Craving v3.0, i1-Q3_K_M (14.2 GB) for Omega Arsenal Final and i1-Q4_K_S (7.0 GB) for Omega Arsenal 12B. The first two are smaller than the Q4 files most of this page was measured with, which may cost them something.
+
+All three think before they answer, and all three runs finished. Of the 75 readings in a run, the long replies and the clock exchanges included, 40 failed for Dark Craving, 24 for Omega Arsenal Final and 58 for Omega Arsenal 12B. Every failed one came back with no answer at all, most of them after about two and a half minutes. At the speed these models write, that is about the time two full tries take, each at the most room the reader allows, so the likely cause is thinking that never ended. A failed reading counts as a miss. In the main 50, the readings that did finish found 14 of 15 changes and 3 of 4 conflicts for Dark Craving, 22 of 23 and 7 of 8 for Omega Arsenal Final, and 15 of 15 and 2 of 2 for the 12B. Those may have been the easier ones, so do not take that as their rate.
+
+A reading took 130.5 seconds on average for Dark Craving, 85.7 for Omega Arsenal Final and 127.3 for the 12B, failed ones included, against 4.0 for MN Violet Lotus 12B and 62.7 for Gemma 4 12B. That is not usable in play, since a reading follows every reply. In the app it would be worse than the table says: 33, 17 and 37 of the 50 readings went past the 120 seconds after which a reading is given up unless told otherwise. This says nothing of how well they write. To play with one, choose a quicker model to read.
 
 ## Models that reason before they answer
 
@@ -51,9 +60,12 @@ The five long replies in the table were tuned on, as the caveats say. A second s
 | Qwen3 30B-A3B (abliterated finetune) | 15/16 | 1 | 52.8 |
 | MN Violet Lotus 12B | 14/16 | 2 | 8.3 |
 | Gemma 4 12B (obliterated) | 12/16 | 5 | 167.8 |
+| Dark Craving v3.0 26B-A4B | 9/16 | 6 | 190.5 |
 | Gemma 4 E4B (obliterated) | 7/16 | 3 | 8.2 |
+| Omega Arsenal Final 26B-A4B | 2/16 | 1 | 176.4 |
+| Omega Arsenal 12B | 0/16 | 0 | 156.0 |
 
-Both wrong ones for MN Violet Lotus came from a single reply, in which the keeper goes upstairs and comes back down within a paragraph and the reader left her upstairs. One of Gemma 4 12B's ten readings failed. The other models have not been run on this set.
+Both wrong ones for MN Violet Lotus came from a single reply, in which the keeper goes upstairs and comes back down within a paragraph and the reader left her upstairs. One of Gemma 4 12B's ten readings failed, three of Dark Craving's, seven of Omega Arsenal Final's and all ten of Omega Arsenal 12B's. The other models have not been run on this set.
 
 **Reading a long reply in pieces does not help.** It seemed likely that a small model would miss less if a long reply were split at a paragraph break and each part read by itself. Tried on these ten replies: read whole, 14 of 16 found and 6 structural changes saved that were not on the list (a count that includes fair additions, such as a character the reply introduces); in two halves, 13 of 16 and 9; in three parts, 13 of 16 and 9, at twice the time. A part read without what came before it loses who is where, and the reader guesses. Replies are read whole.
 

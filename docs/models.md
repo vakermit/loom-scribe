@@ -56,6 +56,12 @@ So MN Violet Lotus 12B at Q4_K_S with 8K context needs 7.1 + 1.25 + 1 = about 9.
 
 **[Violet Twilight v0.2](https://huggingface.co/Epiculous/Violet_Twilight-v0.2-GGUF)** is another Mistral Nemo 12B finetune, measured at Q4_K_S: 29 of 32, and a different voice if Lotus starts to sound the same.
 
+Three Gemma 4 finetunes were measured on a 16 GB card and read worse. Each thinks before it answers, and many readings ended with no answer:
+
+- **Omega Arsenal Final 26B-A4B** at i1-Q3_K_M (14.2 GB) found 22 of 32 changes, at 86 seconds a reading.
+- **Omega Arsenal 12B** at i1-Q4_K_S (7.0 GB) found 15 of 32, at 127 seconds a reading.
+- **Dark Craving v3.0 26B-A4B** at i1-IQ3_XS (13.7 GB) found 14 of 32, at 131 seconds a reading.
+
 ## 32 GB or more
 
 **WeirdCompound v1.7 24B** at **Q6_K** (19.3 GB) with 32K context is about 25 GB. **Q8_0** (25.1 GB, from [mradermacher/WeirdCompound-v1.7-24b-GGUF](https://huggingface.co/mradermacher/WeirdCompound-v1.7-24b-GGUF)) fits with 8K context, but is unlikely to be better enough to be worth the context it costs.
@@ -112,4 +118,4 @@ For finding earlier passages in other words (**Recall model** in Settings), [nom
 
 ---
 
-<sub>Last reviewed: 21 December 2026, for Loom Scribe 0.5.0. Links, file sizes and memory figures checked against Hugging Face that day. Scores are from [BENCH.md](../BENCH.md), last run 21 December 2026. Newer models and files will have appeared since; run `bun run bench` on any you try.</sub>
+<sub>Last reviewed: 31 December 2026, for Loom Scribe 0.10.0. Links, file sizes and memory figures checked against Hugging Face on 21 December 2026. Scores are from [BENCH.md](../BENCH.md), last run 31 December 2026. Newer models and files will have appeared since; run `bun run bench` on any you try.</sub>
